@@ -308,6 +308,20 @@ impl Session {
         out
     }
 
+    pub fn space_of_folder(&self, folder: Id) -> Option<Id> {
+        self.spaces.iter().find(|s| find_folder(&s.pinned, folder).is_some()).map(|s| s.id)
+    }
+
+    pub fn insert_folder(&mut self, space: Id, parent: Option<Id>, index: usize, folder: Folder) {
+        let Some(s) = self.space_mut(space) else { return };
+        let list = match parent.and_then(|p| find_folder_mut(&mut s.pinned, p)) {
+            Some(f) => &mut f.children,
+            None => &mut s.pinned,
+        };
+        let i = index.min(list.len());
+        list.insert(i, Node::Folder(folder));
+    }
+
     pub fn remove_folder(&mut self, space: Id, folder: Id) -> Vec<Id> {
         let mut removed = Vec::new();
         if let Some(s) = self.space_mut(space) {
@@ -374,6 +388,20 @@ fn remove_from_nodes(nodes: &mut Vec<Node>, tab: Id) -> bool {
     })
 }
 
+pub fn find_folder(nodes: &[Node], folder: Id) -> Option<&Folder> {
+    for n in nodes {
+        if let Node::Folder(f) = n {
+            if f.id == folder {
+                return Some(f);
+            }
+            if let Some(r) = find_folder(&f.children, folder) {
+                return Some(r);
+            }
+        }
+    }
+    None
+}
+
 pub fn find_folder_mut(nodes: &mut [Node], folder: Id) -> Option<&mut Folder> {
     for n in nodes.iter_mut() {
         if let Node::Folder(f) = n {
@@ -388,7 +416,7 @@ pub fn find_folder_mut(nodes: &mut [Node], folder: Id) -> Option<&mut Folder> {
     None
 }
 
-fn take_folder(nodes: &mut Vec<Node>, folder: Id) -> Option<Folder> {
+pub fn take_folder(nodes: &mut Vec<Node>, folder: Id) -> Option<Folder> {
     if let Some(i) = nodes.iter().position(|n| matches!(n, Node::Folder(f) if f.id == folder)) {
         if let Node::Folder(f) = nodes.remove(i) {
             return Some(f);
