@@ -375,6 +375,10 @@ impl App {
         self.mark_tab(tab);
     }
 
+    fn keeps_history(&self, tab: Id) -> bool {
+        self.webview(tab).is_some_and(|wv| unsafe { wv.configuration().websiteDataStore().isPersistent() })
+    }
+
     fn webview(&self, tab: Id) -> Option<Retained<WKWebView>> {
         self.runtime.get(&tab).and_then(|r| r.webview.clone())
     }
@@ -472,7 +476,7 @@ impl App {
     }
 
     pub fn resolve(&self, input: &str) -> String {
-        resolve_input(input, &self.session.settings.search_engine)
+        resolve_input(input, &crate::search::template(&self.session.settings.search_engine))
     }
 
     pub fn close_tab(&mut self, tab: Id) {
@@ -680,6 +684,11 @@ impl App {
                         t.title = title;
                     }
                 }
+                if self.keeps_history(tab) {
+                    if let Some(t) = self.session.tabs.get(&tab) {
+                        crate::history::update_title(&t.url, &t.title);
+                    }
+                }
                 self.save_pending = true;
             }
             TabEvent::Url(url) => {
@@ -714,6 +723,11 @@ impl App {
                 }
             }
             TabEvent::Favicon(url) => {
+                if self.keeps_history(tab) {
+                    if let Some(t) = self.session.tabs.get(&tab) {
+                        crate::history::set_favicon(&t.url, &url);
+                    }
+                }
                 if let Some(t) = self.session.tabs.get_mut(&tab) {
                     t.favicon = Some(url);
                 }
@@ -753,8 +767,13 @@ impl App {
             }
             TabEvent::LinkNavigation { .. } => return,
             TabEvent::Finished => {
-                if let Some(t) = self.session.tabs.get(&tab) {
-                    crate::history::record(&t.url, &t.title);
+                if self.keeps_history(tab) {
+                    if let Some(t) = self.session.tabs.get(&tab) {
+                        crate::history::record(&t.url, &t.title);
+                        if let Some(f) = &t.favicon {
+                            crate::history::set_favicon(&t.url, f);
+                        }
+                    }
                 }
             }
             TabEvent::Failed { message } => {
@@ -855,6 +874,7 @@ impl App {
                     return;
                 }
                 let url = self.resolve(&input);
+                crate::history::note_typed(&url);
                 let new_tab = msg["newTab"].as_bool().unwrap_or(false);
                 match self.active_tab(Some(win)).filter(|_| !new_tab) {
                     Some(tab) => {
@@ -906,6 +926,16 @@ impl App {
                 let q = msg["q"].as_str().unwrap_or("").to_string();
                 let seq = msg["seq"].as_u64().unwrap_or(0);
                 crate::search::query(self, win, &q, seq);
+            }
+            "suggest" => {
+                let q = msg["q"].as_str().unwrap_or("").to_string();
+                let seq = msg["seq"].as_u64().unwrap_or(0);
+                crate::search::suggest(self, win, &q, seq);
+            }
+            "copyText" => {
+                if let Some(text) = msg["text"].as_str() {
+                    self.copy_text(text);
+                }
             }
             _ => crate::features::on_ui(self, win, t, &msg),
         }
