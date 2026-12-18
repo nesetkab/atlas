@@ -330,6 +330,7 @@ function endSwipe() {
 }
 
 $('track').addEventListener('wheel', onWheel, { passive: false });
+$('rail').addEventListener('transitionend', (e) => { if (e.target === $('rail')) sendDragRects(); });
 
 function startRename(kind, id) {
   finishRename(true);
