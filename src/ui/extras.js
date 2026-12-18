@@ -105,26 +105,28 @@
   }
 
   let boostTimer = 0;
+  let boostPending = null;
+  function flushBoost() {
+    clearTimeout(boostTimer);
+    if (boostPending) post({ t: 'boostSet', host: boostPending.host, patch: boostPending.patch });
+    boostPending = null;
+  }
   function patchBoost(patch, now) {
     const st = X.boost;
     if (!st) return;
     Object.assign(st.b, patch);
     st.b.created = st.b.created || Date.now();
+    const merged = boostPending && boostPending.host === st.host ? { ...boostPending.patch, ...patch } : { ...patch };
+    if (boostPending && boostPending.host !== st.host) flushBoost();
+    boostPending = { host: st.host, patch: merged };
     clearTimeout(boostTimer);
-    const send = () => post({ t: 'boostSet', host: st.host, patch: { ...patch } });
-    if (now) send();
-    else boostTimer = setTimeout(send, 280);
+    if (now) flushBoost();
+    else boostTimer = setTimeout(flushBoost, 280);
   }
 
   function closeBoost() {
     if (!X.boost) return;
-    const st = X.boost;
-    clearTimeout(boostTimer);
-    const css = document.getElementById('x-css');
-    const js = document.getElementById('x-js');
-    if (css && js && (css.value !== (st.sent?.css ?? st.b.css) || js.value !== (st.sent?.js ?? st.b.js))) {
-      post({ t: 'boostSet', host: st.host, patch: { css: css.value, js: js.value } });
-    }
+    flushBoost();
     X.boost = null;
     layer.classList.remove('on');
     layer.textContent = '';
@@ -147,12 +149,10 @@
       else if (a === 'zap') { closeBoost(); post({ t: 'boostZap' }); }
       else if (a === 'unzap') { cmd('unzap'); st.b.zaps = st.b.zaps.slice(0, -1); drawBoost(); }
       else if (a === 'clearzaps') { patchBoost({ zaps: [] }, true); drawBoost(); }
-      else if (a === 'delete') { const host = st.host; X.boost = null; layer.classList.remove('on'); layer.textContent = ''; release(); post({ t: 'boostDelete', host }); }
+      else if (a === 'delete') { const host = st.host; clearTimeout(boostTimer); boostPending = null; X.boost = null; layer.classList.remove('on'); layer.textContent = ''; release(); post({ t: 'boostDelete', host }); }
       else if (a === 'list') { closeBoost(); post({ t: 'boostOpenList' }); }
       else if (a === 'run') {
-        const js = document.getElementById('x-js')?.value ?? '';
-        clearTimeout(boostTimer);
-        post({ t: 'boostSet', host: st.host, patch: { js, enabled: true } });
+        patchBoost({ js: document.getElementById('x-js')?.value ?? '', enabled: true }, true);
         post({ t: 'boostRunJs', host: st.host });
       }
       return;

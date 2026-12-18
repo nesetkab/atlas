@@ -127,7 +127,7 @@
       return;
     }
     block(e);
-    const el = cur || pick(e);
+    const el = pick(e) || cur;
     if (!el) return;
     const sel = selectorFor(el);
     stack.push({ el, sel, prev: el.style.getPropertyValue('display'), prio: el.style.getPropertyPriority('display') });
