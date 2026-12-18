@@ -35,6 +35,7 @@ pub enum TabEvent {
     History { back: bool, forward: bool },
     Favicon(String),
     Audio(bool),
+    Dirty(bool),
     Hover(String),
     Internal(Value),
     OpenUrl { url: String, foreground: bool },
@@ -65,6 +66,7 @@ pub struct TabRuntime {
     pub error: Option<String>,
     pub zoom: f64,
     pub last_shown: Option<Instant>,
+    pub dirty: bool,
 }
 
 pub struct App {
@@ -77,6 +79,7 @@ pub struct App {
     dirty_tabs: HashSet<Id>,
     save_pending: bool,
     last_tick_save: Instant,
+    ticks: u64,
 }
 
 thread_local! {
@@ -139,6 +142,7 @@ impl App {
             dirty_tabs: HashSet::new(),
             save_pending: false,
             last_tick_save: Instant::now(),
+            ticks: 0,
         }
     }
 
@@ -357,12 +361,20 @@ impl App {
 
     pub fn open_window_with(&mut self, kind: WindowKind, space: Id, frame: Option<NSRect>) -> Id {
         let id = self.session.alloc_id();
-        let w = BrowserWindow::new(id, kind, space, frame, self.mtm);
-        if let Some(theme) = self.session.space(space).map(|s| s.theme.clone()) {
-            let dark = crate::backdrop::theme_dark(&theme, kind == WindowKind::Incognito, crate::hud::is_dark(&w.root));
-            w.backdrop.apply_theme(&theme, dark, 0.0);
-        }
-        w.layout_backdrop(&[], w.content_rect(self.session.settings.sidebar_width, self.session.settings.sidebar_right));
+        crate::bench::mark("window-create");
+        let theme = self.session.space(space).map(|s| s.theme.clone()).unwrap_or_default();
+        let (sw, right) = (self.session.settings.sidebar_width, self.session.settings.sidebar_right);
+        let w = BrowserWindow::new(id, kind, space, frame, self.mtm, |window, backdrop, bounds| {
+            let appearance = window.contentView().map(|v| crate::hud::is_dark(&v)).unwrap_or(false);
+            backdrop.apply_theme(&theme, crate::backdrop::theme_dark(&theme, kind == WindowKind::Incognito, appearance), 0.0);
+            let sidebar = matches!(kind, WindowKind::Normal | WindowKind::Incognito);
+            backdrop.layout(vec![crate::backdrop::Card { rect: crate::window::content_rect_in(kind, bounds, sidebar, sw, right), active: false }]);
+            window.makeKeyAndOrderFront(None);
+            window.displayIfNeeded();
+            objc2_quartz_core::CATransaction::flush();
+            crate::bench::mark("window-shown");
+        });
+        crate::bench::mark("window-built");
         w.window.makeKeyAndOrderFront(None);
         crate::bench::mark("window");
         self.windows.push(w);
@@ -452,6 +464,8 @@ impl App {
         }
         let rt = self.runtime.entry(tab).or_default();
         rt.webview = Some(wv.clone());
+        rt.last_shown.get_or_insert_with(Instant::now);
+        rt.dirty = false;
         rt.crashed = false;
         rt.error = None;
         rt.zoom = crate::content::site_zoom(&self.session.settings, &url);
@@ -473,6 +487,7 @@ impl App {
             rt.loading = false;
             rt.progress = 0.0;
             rt.audio = false;
+            rt.dirty = false;
         }
         self.mark_tab(tab);
     }
@@ -848,7 +863,16 @@ impl App {
             TabEvent::Loading(l) => {
                 if let Some(rt) = self.runtime.get_mut(&tab) {
                     rt.loading = l;
+                    if l {
+                        rt.dirty = false;
+                    }
                 }
+            }
+            TabEvent::Dirty(on) => {
+                if let Some(rt) = self.runtime.get_mut(&tab) {
+                    rt.dirty = on;
+                }
+                return;
             }
             TabEvent::History { back, forward } => {
                 if let Some(rt) = self.runtime.get_mut(&tab) {
@@ -1196,6 +1220,11 @@ impl App {
                     self.archive_tab(t);
                 }
             }
+            "hibernateBackground" => {
+                self.hibernate_background();
+                crate::memory::relieve();
+                self.mark_full();
+            }
             "unloadTab" => {
                 if let Some(t) = arg.as_u64() {
                     if self.windows.iter().any(|w| w.active == Some(t)) {
@@ -1265,22 +1294,46 @@ impl App {
                 self.archive_tab(t);
             }
         }
-        if settings.hibernate_after_minutes > 0.0 {
-            let limit = std::time::Duration::from_secs_f64(settings.hibernate_after_minutes * 60.0);
-            let idle: Vec<Id> = self
-                .runtime
-                .iter()
-                .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio)
-                .filter(|(_, rt)| rt.last_shown.map_or(true, |s| s.elapsed() > limit))
-                .map(|(id, _)| *id)
-                .collect();
-            for t in idle {
-                self.unload_tab(t);
-            }
+        for t in self.tabs_to_hibernate(&settings, &visible) {
+            self.unload_tab(t);
+        }
+        self.ticks += 1;
+        if self.ticks == 15 {
+            crate::memory::relieve();
         }
         if self.save_pending && self.last_tick_save.elapsed().as_secs() >= 2 {
             self.save_now();
         }
+    }
+
+    fn tabs_to_hibernate(&self, settings: &crate::state::Settings, visible: &HashSet<Id>) -> Vec<Id> {
+        let mut idle: Vec<(Id, Instant)> = self
+            .runtime
+            .iter()
+            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio && !rt.dirty)
+            .map(|(id, rt)| (*id, rt.last_shown.unwrap_or_else(Instant::now)))
+            .collect();
+        idle.sort_by_key(|(_, shown)| *shown);
+        let limit = std::time::Duration::from_secs_f64(settings.hibernate_after_minutes.max(0.0) * 60.0);
+        let (mut out, keep): (Vec<(Id, Instant)>, Vec<(Id, Instant)>) =
+            idle.into_iter().partition(|(_, shown)| settings.hibernate_after_minutes > 0.0 && shown.elapsed() > limit);
+        if settings.max_loaded_tabs > 0 {
+            let loaded = self.runtime.values().filter(|r| r.webview.is_some()).count() - out.len();
+            let mut excess = loaded.saturating_sub(settings.max_loaded_tabs);
+            let recent = std::time::Duration::from_secs(30 * 60);
+            for (id, shown) in keep {
+                if excess == 0 {
+                    break;
+                }
+                let pinned = !matches!(self.session.locate(id), Some(Location::Unpinned { .. }) | None);
+                if pinned && shown.elapsed() < recent {
+                    continue;
+                }
+                out.push((id, shown));
+                excess -= 1;
+            }
+        }
+        out.into_iter().map(|(id, _)| id).collect()
     }
 
     pub fn hibernate_background(&mut self) {
@@ -1288,7 +1341,7 @@ impl App {
         let idle: Vec<Id> = self
             .runtime
             .iter()
-            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio)
+            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio && !rt.dirty)
             .map(|(id, _)| *id)
             .collect();
         for t in idle {
@@ -1329,11 +1382,16 @@ define_class!(
         #[unsafe(method(applicationDidFinishLaunching:))]
         fn did_finish_launching(&self, _n: &NSNotification) {
             crate::bench::mark("launched");
+            crate::memory::watch();
             let mtm = MainThreadMarker::new().unwrap();
             APP.with(|a| *a.borrow_mut() = Some(App::new(mtm)));
+            crate::bench::mark("session");
             crate::menu::install(mtm);
+            crate::bench::mark("menu");
             crate::history::init();
+            crate::bench::mark("history");
             crate::features::init();
+            crate::bench::mark("features");
             dispatch(Event::Launched);
             start_timer();
             let app = NSApplication::sharedApplication(mtm);

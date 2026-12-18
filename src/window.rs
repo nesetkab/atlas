@@ -245,7 +245,7 @@ pub struct BrowserWindow {
 }
 
 impl BrowserWindow {
-    pub fn new(id: Id, kind: WindowKind, space: Id, frame: Option<NSRect>, mtm: MainThreadMarker) -> Self {
+    pub fn new(id: Id, kind: WindowKind, space: Id, frame: Option<NSRect>, mtm: MainThreadMarker, show: impl FnOnce(&NSWindow, &Backdrop, NSRect)) -> Self {
         let size = match kind {
             WindowKind::Little => NSSize::new(520.0, 640.0),
             WindowKind::Popup => NSSize::new(500.0, 640.0),
@@ -289,11 +289,12 @@ impl BrowserWindow {
             WindowKind::Popup => "#popup",
             WindowKind::Normal => "",
         };
+        let backdrop = Backdrop::new(root.bounds(), kind == WindowKind::Popup, mtm);
+        root.addSubview(&backdrop.view);
+        show(&window, &backdrop, root.bounds());
         let chrome = ChromeView::new(id, mtm, hash);
         chrome.setFrame(root.bounds());
         chrome.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
-        let backdrop = Backdrop::new(root.bounds(), kind == WindowKind::Popup, mtm);
-        root.addSubview(&backdrop.view);
         root.addSubview(&chrome);
         let delegate: Retained<WindowDelegate> =
             unsafe { msg_send![super(WindowDelegate::alloc(mtm).set_ivars(WindowDelegateIvars { window: Cell::new(id) })), init] };
@@ -324,18 +325,7 @@ impl BrowserWindow {
     }
 
     pub fn content_rect(&self, sidebar_width: f64, sidebar_right: bool) -> NSRect {
-        let b = self.root.bounds();
-        let (w, h) = (b.size.width, b.size.height);
-        if self.kind == WindowKind::Popup {
-            return NSRect::new(NSPoint::new(0.0, POPUP_BAR), NSSize::new(w, (h - POPUP_BAR).max(100.0)));
-        }
-        let top = match self.kind {
-            WindowKind::Little => LITTLE_BAR,
-            _ => MARGIN,
-        };
-        let side = if self.sidebar_visible { sidebar_width } else { MARGIN };
-        let x = if sidebar_right { MARGIN } else { side };
-        NSRect::new(NSPoint::new(x, top), NSSize::new((w - side - MARGIN).max(100.0), (h - top - MARGIN).max(100.0)))
+        content_rect_in(self.kind, self.root.bounds(), self.sidebar_visible, sidebar_width, sidebar_right)
     }
 
     pub fn is_split(&self) -> bool {
@@ -540,4 +530,18 @@ impl BrowserWindow {
     pub fn is_key(&self) -> bool {
         self.window.isKeyWindow()
     }
+}
+
+pub fn content_rect_in(kind: WindowKind, b: NSRect, sidebar_visible: bool, sidebar_width: f64, sidebar_right: bool) -> NSRect {
+    let (w, h) = (b.size.width, b.size.height);
+    if kind == WindowKind::Popup {
+        return NSRect::new(NSPoint::new(0.0, POPUP_BAR), NSSize::new(w, (h - POPUP_BAR).max(100.0)));
+    }
+    let top = match kind {
+        WindowKind::Little => LITTLE_BAR,
+        _ => MARGIN,
+    };
+    let side = if sidebar_visible { sidebar_width } else { MARGIN };
+    let x = if sidebar_right { MARGIN } else { side };
+    NSRect::new(NSPoint::new(x, top), NSSize::new((w - side - MARGIN).max(100.0), (h - top - MARGIN).max(100.0)))
 }

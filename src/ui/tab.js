@@ -47,6 +47,10 @@
   document.addEventListener('play', guard, true);
   document.addEventListener('volumechange', guard, true);
   for (const e of ['play', 'playing', 'pause', 'ended', 'volumechange', 'emptied']) document.addEventListener(e, media, true);
+  let dirty = false;
+  const typed = (t) => t && (t.isContentEditable || t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !/^(search|checkbox|radio|range|button|submit|reset|color|file|hidden)$/.test(t.type)));
+  document.addEventListener('input', (e) => { if (!dirty && typed(e.target)) { dirty = true; post({ t: 'dirty', on: true }); } }, true);
+  document.addEventListener('submit', () => { if (dirty) { dirty = false; post({ t: 'dirty', on: false }); } }, true);
   let hover = '';
   document.addEventListener('mouseover', (e) => {
     const a = e.target.closest && e.target.closest('a[href]');

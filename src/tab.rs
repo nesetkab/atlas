@@ -211,6 +211,7 @@ define_class!(
                 let ev = match msg {
                     TabScriptMsg::Favicon { url } => TabEvent::Favicon(url),
                     TabScriptMsg::Audio { playing } => TabEvent::Audio(playing),
+                    TabScriptMsg::Dirty { on } => TabEvent::Dirty(on),
                     TabScriptMsg::Hover { url } => TabEvent::Hover(url),
                     TabScriptMsg::Internal { payload } => {
                         if name != "atlasInternal" {
@@ -283,6 +284,7 @@ fn create_webview_for(webview: &WKWebView, config: &WKWebViewConfiguration, acti
 enum TabScriptMsg {
     Favicon { url: String },
     Audio { playing: bool },
+    Dirty { on: bool },
     Hover { url: String },
     Internal { payload: serde_json::Value },
 }

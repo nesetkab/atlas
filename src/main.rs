@@ -12,6 +12,7 @@ mod find;
 mod history;
 mod import;
 mod hud;
+mod memory;
 mod menu;
 mod pages;
 mod scheme;
