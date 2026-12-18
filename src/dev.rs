@@ -26,7 +26,10 @@ pub fn poll(app: &mut App) {
                 bw.chrome.eval_js(js);
             }
         } else if let Some(out) = v["windowId"].as_str() {
-            let id = win.and_then(|w| app.window(w)).map(|w| w.window.windowNumber()).unwrap_or(0);
+            let id = match v["kind"].as_str() {
+                Some(kind) => app.windows.iter().rev().find(|w| w.kind.name() == kind).map(|w| w.window.windowNumber()).unwrap_or(0),
+                None => win.and_then(|w| app.window(w)).map(|w| w.window.windowNumber()).unwrap_or(0),
+            };
             let _ = std::fs::write(out, id.to_string());
         } else if let Some(out) = v["dumpState"].as_str() {
             let _ = std::fs::write(out, serde_json::to_string_pretty(&app.session).unwrap_or_default());
