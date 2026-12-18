@@ -353,6 +353,7 @@ impl App {
         let id = self.session.alloc_id();
         let w = BrowserWindow::new(id, kind, space, frame, self.mtm);
         w.window.makeKeyAndOrderFront(None);
+        crate::bench::mark("window");
         self.windows.push(w);
         self.key_window = Some(id);
         self.mark_full();
@@ -872,6 +873,7 @@ impl App {
             }
             TabEvent::LinkNavigation { .. } => return,
             TabEvent::Finished => {
+                crate::bench::mark("tab-finished");
                 if self.keeps_history(tab) && !self.is_incognito_tab(tab) {
                     if let Some(t) = self.session.tabs.get(&tab) {
                         crate::history::record(&t.url, &t.title);
@@ -964,6 +966,7 @@ impl App {
         let id = msg["id"].as_u64();
         match t {
             "ready" => {
+                crate::bench::mark("chrome-ready");
                 if let Some(w) = self.window_mut(win) {
                     w.ready = true;
                 }
@@ -1003,6 +1006,7 @@ impl App {
                 }
             }
             "overlay" => self.set_overlay(win, msg["on"].as_bool().unwrap_or(false)),
+            "painted" => crate::bench::mark("chrome-paint"),
             "log" => eprintln!("[chrome {win}] {}", msg["msg"].as_str().unwrap_or("")),
             "dragRects" => {
                 if let Some(w) = self.window(win) {
@@ -1318,6 +1322,7 @@ define_class!(
     unsafe impl NSApplicationDelegate for AppDelegate {
         #[unsafe(method(applicationDidFinishLaunching:))]
         fn did_finish_launching(&self, _n: &NSNotification) {
+            crate::bench::mark("launched");
             let mtm = MainThreadMarker::new().unwrap();
             APP.with(|a| *a.borrow_mut() = Some(App::new(mtm)));
             crate::menu::install(mtm);
@@ -1328,6 +1333,7 @@ define_class!(
             let app = NSApplication::sharedApplication(mtm);
             #[allow(deprecated)]
             app.activateIgnoringOtherApps(true);
+            crate::bench::mark("launch-done");
         }
 
         #[unsafe(method(applicationShouldTerminateAfterLastWindowClosed:))]

@@ -1,4 +1,5 @@
 mod app;
+mod bench;
 mod chrome;
 mod content;
 mod dev;
@@ -19,5 +20,6 @@ mod views;
 mod window;
 
 fn main() {
+    bench::mark("main");
     app::run();
 }

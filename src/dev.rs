@@ -1,6 +1,6 @@
 use crate::app::App;
 use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
-use objc2_foundation::NSPoint;
+use objc2_foundation::{NSObjectProtocol, NSPoint};
 use serde_json::Value;
 
 fn post_mouse(app: &App, v: &Value, action: &str) {
@@ -54,6 +54,27 @@ fn post_mouse(app: &App, v: &Value, action: &str) {
     }
 }
 
+fn web_pid(wv: &objc2_web_kit::WKWebView) -> i32 {
+    let sel = objc2::sel!(_webProcessIdentifier);
+    if !wv.respondsToSelector(sel) {
+        return 0;
+    }
+    unsafe { objc2::msg_send![wv, _webProcessIdentifier] }
+}
+
+fn process_map(app: &App) -> String {
+    let mut out = String::new();
+    for w in &app.windows {
+        out += &format!("{} chrome-{}\n", web_pid(&w.chrome), w.id);
+    }
+    for (id, rt) in &app.runtime {
+        if let Some(wv) = &rt.webview {
+            out += &format!("{} tab-{id}\n", web_pid(wv));
+        }
+    }
+    out
+}
+
 pub fn poll(app: &mut App) {
     let Ok(path) = std::env::var("ATLAS_DEV") else { return };
     let Ok(text) = std::fs::read_to_string(&path) else { return };
@@ -87,6 +108,8 @@ pub fn poll(app: &mut App) {
             let _ = std::fs::write(out, id.to_string());
         } else if let Some(action) = v["mouse"].as_str() {
             post_mouse(app, &v, action);
+        } else if let Some(out) = v["pids"].as_str() {
+            let _ = std::fs::write(out, process_map(app));
         } else if let Some(out) = v["dumpState"].as_str() {
             let _ = std::fs::write(out, serde_json::to_string_pretty(&app.session).unwrap_or_default());
         }

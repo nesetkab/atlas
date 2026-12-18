@@ -277,6 +277,10 @@ window.atlas = {
         S.win = msg.window;
         S.data = msg.data;
         render();
+        if (!S.painted) {
+          S.painted = true;
+          requestAnimationFrame(() => setTimeout(() => post({ t: 'painted' })));
+        }
         break;
       case 'window':
         S.win = msg.window;
