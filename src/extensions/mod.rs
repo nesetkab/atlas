@@ -1,4 +1,5 @@
 mod bridge;
+mod crypto;
 mod install;
 mod prompts;
 mod ui;
@@ -117,6 +118,7 @@ fn ensure_controller() -> Retained<WKWebExtensionController> {
         return c;
     }
     let mtm = mtm();
+    crypto::install();
     let storage = with(|s| {
         if NSUUID::from_string(&ns(&s.saved.storage)).is_none() {
             s.saved.storage = NSUUID::new().UUIDString().to_string();

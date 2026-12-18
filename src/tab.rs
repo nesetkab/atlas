@@ -231,7 +231,7 @@ define_class!(
     }
 );
 
-fn web_crypto_master_key() -> Vec<u8> {
+pub fn web_crypto_master_key() -> Vec<u8> {
     let path = crate::util::data_dir().join("webcrypto.key");
     if let Ok(bytes) = std::fs::read(&path) {
         if bytes.len() == 16 {
