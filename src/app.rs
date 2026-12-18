@@ -1343,6 +1343,11 @@ impl App {
         let now = now_ms();
         let settings = self.session.settings.clone();
         let visible: HashSet<Id> = self.windows.iter().flat_map(|w| w.shown_tabs()).collect();
+        for t in &visible {
+            if let Some(d) = self.session.tabs.get_mut(t) {
+                d.last_active = now;
+            }
+        }
         if settings.archive_after_hours > 0.0 {
             let cutoff = now.saturating_sub((settings.archive_after_hours * 3_600_000.0) as u64);
             let stale: Vec<Id> = self
@@ -1353,7 +1358,7 @@ impl App {
                 .flat_map(|s| s.unpinned.iter().copied())
                 .filter(|t| !visible.contains(t))
                 .filter(|t| self.session.tabs.get(t).is_some_and(|d| d.last_active < cutoff))
-                .filter(|t| !self.runtime.get(t).is_some_and(|r| r.audio))
+                .filter(|t| !self.runtime.get(t).is_some_and(|r| r.audio || r.dirty))
                 .collect();
             for t in stale {
                 self.archive_tab(t);
