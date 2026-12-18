@@ -34,8 +34,11 @@ const PIP_JS: &str = r#"(() => {
 const UNPIP_JS: &str = r#"(() => {
   if (!window.__atlasAutoPip) return '';
   window.__atlasAutoPip = false;
+  const vids = [...document.querySelectorAll('video')].filter((v) => v === document.pictureInPictureElement || v.webkitPresentationMode === 'picture-in-picture');
+  const playing = vids.filter((v) => !v.paused);
   if (document.pictureInPictureElement) document.exitPictureInPicture();
-  for (const v of document.querySelectorAll('video')) if (v.webkitPresentationMode === 'picture-in-picture') v.webkitSetPresentationMode('inline');
+  for (const v of vids) if (v.webkitPresentationMode === 'picture-in-picture') v.webkitSetPresentationMode('inline');
+  setTimeout(() => playing.forEach((v) => v.paused && v.play().catch(() => {})), 400);
   return 'exit';
 })()"#;
 
@@ -81,8 +84,8 @@ pub fn eval_atlas(webview: &WKWebView, js: &str, f: impl FnOnce(Option<String>) 
     eval_in(webview, js, false, f);
 }
 
-pub fn dev_eval(app: &App, js: &str, out: Option<String>, page_world: bool) {
-    let Some(wv) = app.active_tab(app.windows.first().map(|w| w.id)).and_then(|t| webview(app, t)) else { return };
+pub fn dev_eval(app: &App, tab: Option<Id>, js: &str, out: Option<String>, page_world: bool) {
+    let Some(wv) = tab.and_then(|t| webview(app, t)) else { return };
     eval_in(&wv, js, page_world, move |res| {
         let text = res.unwrap_or_default();
         match out {

@@ -26,7 +26,7 @@ pub fn poll(app: &mut App) {
                 bw.chrome.eval_js(js);
             }
         } else if let Some(js) = v["tabEval"].as_str() {
-            crate::content::dev_eval(app, js, v["out"].as_str().map(String::from), v["world"].as_str() == Some("page"));
+            crate::content::dev_eval(app, v["tab"].as_u64().or(app.active_tab(win)), js, v["out"].as_str().map(String::from), v["world"].as_str() == Some("page"));
         } else if let Some(out) = v["windowId"].as_str() {
             let id = win.and_then(|w| app.window(w)).map(|w| w.window.windowNumber()).unwrap_or(0);
             let _ = std::fs::write(out, id.to_string());

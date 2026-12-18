@@ -169,17 +169,37 @@ pub fn highlight(src: &str) -> String {
     out
 }
 
+fn rows(highlighted: &str) -> String {
+    let mut out = String::with_capacity(highlighted.len() + highlighted.len() / 4);
+    let mut open: Option<&str> = None;
+    for line in highlighted.split('\n') {
+        out.push_str("<div class=\"l\"><code>");
+        if let Some(class) = open {
+            out.push_str(&format!("<span class=\"{class}\">"));
+        }
+        out.push_str(line);
+        let last_open = line.rfind("<span class=\"");
+        let last_close = line.rfind("</span>");
+        open = match (last_open, last_close) {
+            (Some(o), c) if c.is_none_or(|c| c < o) => line[o + 13..].split('"').next(),
+            (None, None) => open,
+            _ => None,
+        };
+        if open.is_some() {
+            out.push_str("</span>");
+        }
+        out.push_str("</code></div>");
+    }
+    out
+}
+
 pub fn page(id: u64) -> String {
     let entry = SOURCES.with(|s| s.borrow().get(&id).cloned());
-    let (url, body, lines) = match entry {
-        Some((url, html)) => {
-            let lines = html.lines().count().max(1);
-            (url, highlight(&html), lines)
-        }
-        None => (String::new(), "<span class=\"c\">This source is no longer available. Open the page and choose View Source again.</span>".into(), 1),
+    let (url, body) = match entry {
+        Some((url, html)) => (url, rows(&highlight(&html))),
+        None => (String::new(), rows("<span class=\"c\">This source is no longer available. Open the page and choose View Source again.</span>")),
     };
     let host = crate::util::host_of(&url).to_string();
-    let gutter: String = (1..=lines).map(|n| format!("{n}\n")).collect();
     format!(
         r#"<!doctype html><html><head><meta charset="utf-8"><title>Source of {title}</title><style>
 :root {{ color-scheme: light dark; --bg: #ffffff; --fg: #1d1d1f; --fg2: #8a8a8e; --bar: #f6f6f7; --rule: rgba(0,0,0,.08); --t: #b4366a; --a: #8a5a00; --v: #1f6f43; --c: #8a8a8e; --d: #6b52b0; }}
@@ -187,11 +207,12 @@ pub fn page(id: u64) -> String {
 html, body {{ margin: 0; background: var(--bg); color: var(--fg); }}
 header {{ position: sticky; top: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 16px; background: var(--bar); border-bottom: 1px solid var(--rule); font: 500 12.5px -apple-system, sans-serif; color: var(--fg2); z-index: 1; }}
 header a {{ color: var(--fg); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
-.code {{ display: flex; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }}
-.gutter {{ margin: 0; padding: 12px 12px 40px 16px; text-align: right; color: var(--fg2); opacity: .7; user-select: none; -webkit-user-select: none; border-right: 1px solid var(--rule); }}
-.src {{ margin: 0; padding: 12px 16px 40px; white-space: pre; tab-size: 4; flex: 1; }}
+.code {{ padding: 12px 0 40px; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; counter-reset: line; tab-size: 4; }}
+.l {{ display: grid; grid-template-columns: 56px 1fr; }}
+.l::before {{ counter-increment: line; content: counter(line); text-align: right; padding-right: 14px; color: var(--fg2); opacity: .7; user-select: none; -webkit-user-select: none; border-right: 1px solid var(--rule); }}
+.l > code {{ font: inherit; padding: 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.6em; }}
 .t {{ color: var(--t); }} .a {{ color: var(--a); }} .v {{ color: var(--v); }} .c {{ color: var(--c); font-style: italic; }} .d {{ color: var(--d); }} .p {{ color: var(--fg2); }}
-</style></head><body><header><span>Source</span><a href="{href}">{url}</a></header><div class="code"><pre class="gutter">{gutter}</pre><pre class="src">{body}</pre></div></body></html>"#,
+</style></head><body><header><span>Source</span><a href="{href}">{url}</a></header><div class="code">{body}</div></body></html>"#,
         title = escape(if host.is_empty() { "page" } else { &host }),
         href = escape(&url),
         url = escape(&url),
@@ -201,6 +222,12 @@ header a {{ color: var(--fg); text-decoration: none; overflow: hidden; text-over
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rows_reopen_spans() {
+        let r = rows("<span class=\"c\">a\nb</span>\nc");
+        assert_eq!(r, "<div class=\"l\"><code><span class=\"c\">a</span></code></div><div class=\"l\"><code><span class=\"c\">b</span></code></div><div class=\"l\"><code>c</code></div>");
+    }
 
     #[test]
     fn highlights_tags() {

@@ -7,6 +7,7 @@
   let host = null;
   let saved = null;
   let size = 20;
+  let shadowWrap = null;
 
   const meta = (...names) => {
     for (const n of names) {
@@ -92,20 +93,30 @@
     const hidden = new Set();
     originals.forEach((o, i) => {
       if (o.nodeType === 1 && o.checkVisibility && !o.checkVisibility() && !/^(IMG|PICTURE|SOURCE|BR|WBR)$/.test(o.tagName)) hidden.add(copies[i]);
+      else if (o.tagName === 'IMG' && o.complete && o.getBoundingClientRect().width > 0 && o.getBoundingClientRect().width < 100 && o.getBoundingClientRect().height < 100) hidden.add(copies[i]);
     });
     for (const h of hidden) h.remove();
     absolutize(el);
     el.querySelectorAll(DROP).forEach((n) => n.remove());
     for (const n of [...el.querySelectorAll('*')]) {
-      if (!n.isConnected) continue;
+      if (!el.contains(n)) continue;
       const tag = n.tagName;
       if (/^(P|IMG|PICTURE|SOURCE|FIGURE|FIGCAPTION|PRE|CODE|TABLE|THEAD|TBODY|TR|TD|TH|H[1-6]|BLOCKQUOTE|LI|A|EM|STRONG|B|I|SUP|SUB|BR|HR)$/.test(tag)) continue;
+      if (n.querySelector('img, picture, video, figure')) continue;
       const weight = classWeight(n);
       const len = textLen(n);
       if (weight < 0 && !n.querySelector('p, img, pre') ) n.remove();
       else if (weight < 0 && len < 600 && linkDensity(n) > 0.2) n.remove();
       else if (/^(UL|OL|DIV|SECTION)$/.test(tag) && len < 300 && linkDensity(n) > 0.5) n.remove();
     }
+    const top = (n) => {
+      let cur = n;
+      while (cur.parentElement && cur.parentElement !== el && textLen(cur.parentElement) < 160 && !cur.parentElement.querySelector('img, picture, video, figure')) cur = cur.parentElement;
+      return cur;
+    };
+    for (const t of [...el.querySelectorAll('time')]) if (el.contains(t) && textLen(top(t)) < 160) top(t).remove();
+    for (const a of [...el.querySelectorAll('a')]) if (el.contains(a) && /^\s*\d*\s*comments?\b/i.test(a.textContent) && textLen(top(a)) < 100) top(a).remove();
+    for (const n of [...el.querySelectorAll('p, div, span')]) if (el.contains(n) && /^\s*by\s/i.test(n.textContent) && textLen(n) < 80) n.remove();
     for (const h of el.querySelectorAll('h1, h2')) {
       if (textLen(h) && h.textContent.trim().replace(/\s+/g, ' ') === title) h.remove();
     }
@@ -117,7 +128,7 @@
         n.setAttribute('loading', 'lazy');
       }
     }
-    for (const n of [...el.querySelectorAll('div, section, span')]) {
+    for (const n of [...el.querySelectorAll('div, section, span, li, ul, ol, p')]) {
       if (!n.textContent.trim() && !n.querySelector('img, picture, video, iframe')) n.remove();
     }
     return el;
@@ -198,6 +209,7 @@ h1.title { font-size: 2.05em; line-height: 1.12; letter-spacing: -.015em; font-w
     const content = shadow.querySelector('.content');
     while (body.firstChild) content.appendChild(body.firstChild);
     const wrap = shadow.querySelector('.wrap');
+    shadowWrap = wrap;
     wrap.style.setProperty('--size', size + 'px');
     shadow.addEventListener('click', (e) => {
       const b = e.target.closest && e.target.closest('button[data-act]');
@@ -219,6 +231,7 @@ h1.title { font-size: 2.05em; line-height: 1.12; letter-spacing: -.015em; font-w
     if (!host) return 'off';
     host.remove();
     host = null;
+    shadowWrap = null;
     if (saved) {
       document.documentElement.style.overflow = saved.overflow;
       document.removeEventListener('keydown', saved.key, true);
@@ -234,6 +247,11 @@ h1.title { font-size: 2.05em; line-height: 1.12; letter-spacing: -.015em; font-w
     },
     active() {
       return !!host;
+    },
+    scroll(y) {
+      const wrap = shadowWrap;
+      if (wrap) wrap.scrollTop = y;
+      return wrap ? wrap.scrollHeight : 0;
     },
   };
 })();

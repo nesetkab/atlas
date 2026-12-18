@@ -331,6 +331,9 @@ pub fn new_configuration(store: &WKWebsiteDataStore, mtm: MainThreadMarker) -> R
         prefs.setElementFullscreenEnabled(true);
         prefs.setTabFocusesLinks(false);
         prefs.setFraudulentWebsiteWarningEnabled(true);
+        if prefs.respondsToSelector(objc2::sel!(_setAllowsPictureInPictureMediaPlayback:)) {
+            let _: () = msg_send![&*prefs, _setAllowsPictureInPictureMediaPlayback: true];
+        }
         config.setUpgradeKnownHostsToHTTPS(true);
         let _: () = msg_send![&*prefs, setValue: &*objc2_foundation::NSNumber::new_bool(true), forKey: &*ns("developerExtrasEnabled")];
         config
