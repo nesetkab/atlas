@@ -1,5 +1,58 @@
 use crate::app::App;
+use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
+use objc2_foundation::NSPoint;
 use serde_json::Value;
+
+fn post_mouse(app: &App, v: &Value, action: &str) {
+    let w = match v["kind"].as_str() {
+        Some(kind) => app.windows.iter().rev().find(|w| w.kind.name() == kind),
+        None => app.windows.iter().find(|w| w.is_key()).or(app.windows.first()),
+    };
+    let Some(w) = w else { return };
+    let num = w.window.windowNumber();
+    let mut flags = NSEventModifierFlags::empty();
+    if v["shift"].as_bool().unwrap_or(false) {
+        flags |= NSEventModifierFlags::Shift;
+    }
+    let nsapp = NSApplication::sharedApplication(app.mtm);
+    #[allow(deprecated)]
+    nsapp.activateIgnoringOtherApps(true);
+    w.window.makeKeyAndOrderFront(None);
+    if action == "escape" {
+        let ev = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            NSEventType::KeyDown, NSPoint::new(0.0, 0.0), flags, 0.0, num, None, &crate::util::ns("\u{1b}"), &crate::util::ns("\u{1b}"), false, 53,
+        );
+        if let Some(ev) = ev {
+            nsapp.postEvent_atStart(&ev, false);
+        }
+        return;
+    }
+    let path: Vec<(f64, f64)> = match v["path"].as_array() {
+        Some(p) => p.iter().filter_map(|q| Some((q[0].as_f64()?, q[1].as_f64()?))).collect(),
+        None => vec![(v["x"].as_f64().unwrap_or(0.0), v["y"].as_f64().unwrap_or(0.0))],
+    };
+    let n = path.len();
+    for (i, (x, y)) in path.into_iter().enumerate() {
+        let p = w.root.convertPoint_toView(NSPoint::new(x, y), None);
+        let kinds: &[NSEventType] = if n == 1 {
+            &[NSEventType::LeftMouseDown, NSEventType::LeftMouseUp]
+        } else if i == 0 {
+            &[NSEventType::LeftMouseDown]
+        } else if i + 1 == n {
+            &[NSEventType::LeftMouseDragged, NSEventType::LeftMouseUp]
+        } else {
+            &[NSEventType::LeftMouseDragged]
+        };
+        for k in kinds {
+            let ev = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+                *k, p, flags, 0.0, num, None, 0, 1, 1.0,
+            );
+            if let Some(ev) = ev {
+                nsapp.postEvent_atStart(&ev, false);
+            }
+        }
+    }
+}
 
 pub fn poll(app: &mut App) {
     let Ok(path) = std::env::var("ATLAS_DEV") else { return };
@@ -22,12 +75,18 @@ pub fn poll(app: &mut App) {
         } else if let (Some(msg), Some(w)) = (v.get("ui"), win) {
             app.dev_ui(w, msg.clone());
         } else if let (Some(js), Some(w)) = (v["chromeEval"].as_str(), win) {
-            if let Some(bw) = app.window(w) {
+            let target = v["kind"].as_str().and_then(|k| app.windows.iter().rev().find(|w| w.kind.name() == k)).or(app.window(w));
+            if let Some(bw) = target {
                 bw.chrome.eval_js(js);
             }
         } else if let Some(out) = v["windowId"].as_str() {
-            let id = win.and_then(|w| app.window(w)).map(|w| w.window.windowNumber()).unwrap_or(0);
+            let id = match v["kind"].as_str() {
+                Some(kind) => app.windows.iter().rev().find(|w| w.kind.name() == kind).map(|w| w.window.windowNumber()).unwrap_or(0),
+                None => win.and_then(|w| app.window(w)).map(|w| w.window.windowNumber()).unwrap_or(0),
+            };
             let _ = std::fs::write(out, id.to_string());
+        } else if let Some(action) = v["mouse"].as_str() {
+            post_mouse(app, &v, action);
         } else if let Some(out) = v["dumpState"].as_str() {
             let _ = std::fs::write(out, serde_json::to_string_pretty(&app.session).unwrap_or_default());
         }

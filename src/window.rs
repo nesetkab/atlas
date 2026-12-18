@@ -4,10 +4,11 @@ use crate::state::Id;
 use crate::util::ns;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{define_class, msg_send, AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAutoresizingMaskOptions, NSBackingStoreType, NSColor, NSView, NSWindow, NSWindowDelegate, NSWindowOrderingMode,
-    NSWindowStyleMask, NSWindowTitleVisibility,
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath, NSColor, NSCursor, NSEvent,
+    NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowDelegate, NSWindowOrderingMode, NSWindowStyleMask,
+    NSWindowTitleVisibility,
 };
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use objc2_web_kit::WKWebView;
@@ -15,6 +16,9 @@ use std::cell::Cell;
 
 pub const MARGIN: f64 = 8.0;
 pub const GAP: f64 = 8.0;
+pub const LITTLE_BAR: f64 = 40.0;
+pub const POPUP_BAR: f64 = 30.0;
+pub const MIN_PANE: f64 = 160.0;
 
 define_class!(
     #[unsafe(super(NSView, objc2_app_kit::NSResponder, NSObject))]
@@ -29,6 +33,126 @@ define_class!(
         }
     }
 );
+
+pub struct DividerIvars {
+    window: Cell<Id>,
+    index: Cell<usize>,
+    vertical: Cell<bool>,
+    hot: Cell<bool>,
+    dragging: Cell<bool>,
+}
+
+define_class!(
+    #[unsafe(super(NSView, objc2_app_kit::NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AtlasSplitDivider"]
+    #[ivars = DividerIvars]
+    pub struct SplitDivider;
+
+    impl SplitDivider {
+        #[unsafe(method(isFlipped))]
+        fn is_flipped(&self) -> bool {
+            true
+        }
+
+        #[unsafe(method(acceptsFirstMouse:))]
+        fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool {
+            true
+        }
+
+        #[unsafe(method(mouseDownCanMoveWindow))]
+        fn can_move_window(&self) -> bool {
+            false
+        }
+
+        #[unsafe(method(resetCursorRects))]
+        #[allow(deprecated)]
+        fn reset_cursor_rects(&self) {
+            let cursor = if self.ivars().vertical.get() { NSCursor::resizeUpDownCursor() } else { NSCursor::resizeLeftRightCursor() };
+            self.addCursorRect_cursor(self.bounds(), &cursor);
+        }
+
+        #[unsafe(method(mouseEntered:))]
+        fn mouse_entered(&self, _event: &NSEvent) {
+            self.ivars().hot.set(true);
+            self.setNeedsDisplay(true);
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _event: &NSEvent) {
+            self.ivars().hot.set(false);
+            self.setNeedsDisplay(true);
+        }
+
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &NSEvent) {
+            if event.clickCount() == 2 {
+                let win = self.ivars().window.get();
+                dispatch(Event::Async(Box::new(move |app| crate::views::equalize_split(app, win))));
+                return;
+            }
+            self.ivars().dragging.set(true);
+            self.setNeedsDisplay(true);
+        }
+
+        #[unsafe(method(mouseDragged:))]
+        fn mouse_dragged(&self, event: &NSEvent) {
+            let Some(parent) = (unsafe { self.superview() }) else { return };
+            let p = parent.convertPoint_fromView(event.locationInWindow(), None);
+            let coord = if self.ivars().vertical.get() { p.y } else { p.x };
+            let (win, index) = (self.ivars().window.get(), self.ivars().index.get());
+            dispatch(Event::Async(Box::new(move |app| crate::views::drag_divider(app, win, index, coord))));
+        }
+
+        #[unsafe(method(mouseUp:))]
+        fn mouse_up(&self, _event: &NSEvent) {
+            self.ivars().dragging.set(false);
+            self.setNeedsDisplay(true);
+            dispatch(Event::Async(Box::new(|app| app.mark_full())));
+        }
+
+        #[unsafe(method(drawRect:))]
+        fn draw_rect(&self, _dirty: NSRect) {
+            if !self.ivars().hot.get() && !self.ivars().dragging.get() {
+                return;
+            }
+            let b = self.bounds();
+            let (w, h) = if self.ivars().vertical.get() { (36.0, 3.0) } else { (3.0, 36.0) };
+            let r = NSRect::new(NSPoint::new(b.origin.x + (b.size.width - w) / 2.0, b.origin.y + (b.size.height - h) / 2.0), NSSize::new(w, h));
+            let alpha = if self.ivars().dragging.get() { 0.5 } else { 0.28 };
+            NSColor::labelColor().colorWithAlphaComponent(alpha).setFill();
+            NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(r, 1.5, 1.5).fill();
+        }
+    }
+);
+
+impl SplitDivider {
+    fn new(window: Id, mtm: MainThreadMarker) -> Retained<Self> {
+        let ivars = DividerIvars {
+            window: Cell::new(window),
+            index: Cell::new(0),
+            vertical: Cell::new(false),
+            hot: Cell::new(false),
+            dragging: Cell::new(false),
+        };
+        let this: Retained<Self> = unsafe { msg_send![super(Self::alloc(mtm).set_ivars(ivars)), initWithFrame: NSRect::ZERO] };
+        let options = NSTrackingAreaOptions::MouseEnteredAndExited | NSTrackingAreaOptions::ActiveInKeyWindow | NSTrackingAreaOptions::InVisibleRect;
+        let area = unsafe { NSTrackingArea::initWithRect_options_owner_userInfo(NSTrackingArea::alloc(), NSRect::ZERO, options, Some(&this), None) };
+        this.addTrackingArea(&area);
+        this
+    }
+
+    fn configure(&self, index: usize, vertical: bool, frame: NSRect) {
+        let changed = self.ivars().vertical.replace(vertical) != vertical;
+        self.ivars().index.set(index);
+        self.setFrame(frame);
+        if changed {
+            if let Some(w) = self.window() {
+                w.invalidateCursorRectsForView(self);
+            }
+        }
+    }
+}
 
 pub struct WindowDelegateIvars {
     window: Cell<Id>,
@@ -47,6 +171,11 @@ define_class!(
         #[unsafe(method(windowDidResize:))]
         fn did_resize(&self, _n: &NSNotification) {
             dispatch(Event::Window { window: self.ivars().window.get(), ev: WindowEvent::Resized });
+        }
+
+        #[unsafe(method(windowDidMove:))]
+        fn did_move(&self, _n: &NSNotification) {
+            dispatch(Event::Async(Box::new(|app| app.request_save())));
         }
 
         #[unsafe(method(windowWillClose:))]
@@ -76,6 +205,18 @@ pub enum WindowKind {
     Normal,
     Incognito,
     Little,
+    Popup,
+}
+
+impl WindowKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            WindowKind::Normal => "normal",
+            WindowKind::Incognito => "incognito",
+            WindowKind::Little => "little",
+            WindowKind::Popup => "popup",
+        }
+    }
 }
 
 pub struct BrowserWindow {
@@ -88,6 +229,11 @@ pub struct BrowserWindow {
     pub space: Id,
     pub active: Option<Id>,
     pub split: Vec<Id>,
+    pub split_ratios: Vec<f64>,
+    pub split_vertical: bool,
+    pub private: bool,
+    pub peek: Option<crate::views::Peek>,
+    dividers: Vec<Retained<SplitDivider>>,
     pub sidebar_visible: bool,
     pub sidebar_peek: bool,
     pub overlay: bool,
@@ -100,9 +246,10 @@ impl BrowserWindow {
     pub fn new(id: Id, kind: WindowKind, space: Id, frame: Option<NSRect>, mtm: MainThreadMarker) -> Self {
         let size = match kind {
             WindowKind::Little => NSSize::new(520.0, 640.0),
+            WindowKind::Popup => NSSize::new(500.0, 640.0),
             _ => NSSize::new(1360.0, 860.0),
         };
-        let rect = frame.unwrap_or(NSRect::new(NSPoint::new(120.0, 120.0), size));
+        let rect = NSRect::new(NSPoint::new(120.0, 120.0), size);
         let style = NSWindowStyleMask::Titled
             | NSWindowStyleMask::Closable
             | NSWindowStyleMask::Miniaturizable
@@ -117,12 +264,19 @@ impl BrowserWindow {
         window.setTitle(&ns(match kind {
             WindowKind::Incognito => "Atlas Incognito",
             WindowKind::Little => "Little Atlas",
-            WindowKind::Normal => "Atlas",
+            WindowKind::Popup | WindowKind::Normal => "Atlas",
         }));
-        window.setMinSize(NSSize::new(480.0, 360.0));
+        window.setMinSize(match kind {
+            WindowKind::Little | WindowKind::Popup => NSSize::new(320.0, 280.0),
+            _ => NSSize::new(480.0, 360.0),
+        });
         window.setBackgroundColor(Some(&NSColor::windowBackgroundColor()));
-        if frame.is_none() && kind == WindowKind::Normal {
-            window.center();
+        if kind == WindowKind::Incognito {
+            window.setAppearance(NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua }).as_deref());
+        }
+        match frame {
+            Some(f) => window.setFrame_display(f, false),
+            None => window.center(),
         }
         let root: Retained<RootView> = unsafe { msg_send![RootView::alloc(mtm), initWithFrame: rect] };
         root.setAutoresizesSubviews(true);
@@ -130,6 +284,7 @@ impl BrowserWindow {
         let hash = match kind {
             WindowKind::Little => "#little",
             WindowKind::Incognito => "#incognito",
+            WindowKind::Popup => "#popup",
             WindowKind::Normal => "",
         };
         let chrome = ChromeView::new(id, mtm, hash);
@@ -139,9 +294,6 @@ impl BrowserWindow {
         let delegate: Retained<WindowDelegate> =
             unsafe { msg_send![super(WindowDelegate::alloc(mtm).set_ivars(WindowDelegateIvars { window: Cell::new(id) })), init] };
         window.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
-        if kind == WindowKind::Normal {
-            window.setFrameAutosaveName(&ns("AtlasMainWindow"));
-        }
         BrowserWindow {
             id,
             kind,
@@ -152,7 +304,12 @@ impl BrowserWindow {
             space,
             active: None,
             split: Vec::new(),
-            sidebar_visible: kind != WindowKind::Little,
+            split_ratios: Vec::new(),
+            split_vertical: false,
+            private: kind == WindowKind::Incognito,
+            peek: None,
+            dividers: Vec::new(),
+            sidebar_visible: matches!(kind, WindowKind::Normal | WindowKind::Incognito),
             sidebar_peek: false,
             overlay: false,
             ready: false,
@@ -164,8 +321,11 @@ impl BrowserWindow {
     pub fn content_rect(&self, sidebar_width: f64, sidebar_right: bool) -> NSRect {
         let b = self.root.bounds();
         let (w, h) = (b.size.width, b.size.height);
+        if self.kind == WindowKind::Popup {
+            return NSRect::new(NSPoint::new(0.0, POPUP_BAR), NSSize::new(w, (h - POPUP_BAR).max(100.0)));
+        }
         let top = match self.kind {
-            WindowKind::Little => 38.0,
+            WindowKind::Little => LITTLE_BAR,
             _ => MARGIN,
         };
         let side = if self.sidebar_visible { sidebar_width } else { MARGIN };
@@ -173,26 +333,86 @@ impl BrowserWindow {
         NSRect::new(NSPoint::new(x, top), NSSize::new((w - side - MARGIN).max(100.0), (h - top - MARGIN).max(100.0)))
     }
 
+    pub fn is_split(&self) -> bool {
+        self.split.len() > 1 && self.active.is_some_and(|a| self.split.contains(&a))
+    }
+
     pub fn visible_tabs(&self) -> Vec<Id> {
-        if self.split.len() > 1 && self.active.is_some_and(|a| self.split.contains(&a)) {
+        if self.is_split() {
             self.split.clone()
         } else {
             self.active.into_iter().collect()
         }
     }
 
+    pub fn shown_tabs(&self) -> Vec<Id> {
+        let mut tabs = self.visible_tabs();
+        tabs.extend(self.peek.as_ref().map(|p| p.tab));
+        tabs
+    }
+
+    pub fn pane_ratios(&self, n: usize) -> Vec<f64> {
+        let n = n.max(1);
+        let sum: f64 = self.split_ratios.iter().sum();
+        if self.split_ratios.len() == n && sum > 0.0 && self.split_ratios.iter().all(|r| *r > 0.0) {
+            self.split_ratios.iter().map(|r| r / sum).collect()
+        } else {
+            vec![1.0 / n as f64; n]
+        }
+    }
+
     pub fn tab_frames(&self, sidebar_width: f64, sidebar_right: bool) -> Vec<(Id, NSRect)> {
         let rect = self.content_rect(sidebar_width, sidebar_right);
         let tabs = self.visible_tabs();
-        let n = tabs.len().max(1) as f64;
-        let each = (rect.size.width - GAP * (n - 1.0)) / n;
+        let n = tabs.len().max(1);
+        let ratios = self.pane_ratios(n);
+        let vertical = self.split_vertical && n > 1;
+        let length = if vertical { rect.size.height } else { rect.size.width };
+        let avail = length - GAP * (n as f64 - 1.0);
+        let mut start = 0.0;
         tabs.into_iter()
             .enumerate()
             .map(|(i, id)| {
-                let x = rect.origin.x + i as f64 * (each + GAP);
-                (id, NSRect::new(NSPoint::new(x, rect.origin.y), NSSize::new(each, rect.size.height)))
+                let end = if i + 1 == n { length } else { start + avail * ratios[i] };
+                let (a, b) = (f64::round(start), f64::round(end));
+                start = end + GAP;
+                let frame = if vertical {
+                    NSRect::new(NSPoint::new(rect.origin.x, rect.origin.y + a), NSSize::new(rect.size.width, b - a))
+                } else {
+                    NSRect::new(NSPoint::new(rect.origin.x + a, rect.origin.y), NSSize::new(b - a, rect.size.height))
+                };
+                (id, frame)
             })
             .collect()
+    }
+
+    pub fn sync_dividers(&mut self, frames: &[(Id, NSRect)], mtm: MainThreadMarker) -> bool {
+        let need = frames.len().saturating_sub(1);
+        while self.dividers.len() > need {
+            if let Some(d) = self.dividers.pop() {
+                d.removeFromSuperview();
+            }
+        }
+        let mut added = false;
+        while self.dividers.len() < need {
+            let d = SplitDivider::new(self.id, mtm);
+            self.root.addSubview(&d);
+            self.dividers.push(d);
+            added = true;
+        }
+        let vertical = self.split_vertical;
+        for (i, d) in self.dividers.iter().enumerate() {
+            let (a, b) = (frames[i].1, frames[i + 1].1);
+            let gap = if vertical {
+                let y = a.origin.y + a.size.height;
+                NSRect::new(NSPoint::new(a.origin.x, y), NSSize::new(a.size.width, b.origin.y - y))
+            } else {
+                let x = a.origin.x + a.size.width;
+                NSRect::new(NSPoint::new(x, a.origin.y), NSSize::new(b.origin.x - x, a.size.height))
+            };
+            d.configure(i, vertical, gap);
+        }
+        added
     }
 
     pub fn mount(&mut self, frames: &[(Id, NSRect, Retained<WKWebView>)]) {
@@ -205,8 +425,12 @@ impl BrowserWindow {
                 false
             }
         });
+        let radius = if self.kind == WindowKind::Popup { 0.0 } else { 8.0 };
         for (id, frame, wv) in frames {
             wv.setFrame(*frame);
+            if let Some(layer) = wv.layer() {
+                layer.setCornerRadius(radius);
+            }
             let attached = unsafe { wv.superview() }.is_some_and(|s| std::ptr::eq(&*s, &**self.root as &NSView));
             if !attached {
                 self.root.addSubview_positioned_relativeTo(wv, NSWindowOrderingMode::Above, Some(&self.chrome));
@@ -245,11 +469,15 @@ impl BrowserWindow {
         }
     }
 
-    fn raise_chrome(&self) {
+    pub fn raise_chrome(&self) {
         self.root.addSubview_positioned_relativeTo(&self.chrome, NSWindowOrderingMode::Above, None);
     }
 
     pub fn focus_content(&self) {
+        if let Some(peek) = &self.peek {
+            self.window.makeFirstResponder(Some(&peek.webview));
+            return;
+        }
         if let Some(active) = self.active {
             if let Some((_, wv)) = self.mounted.iter().find(|(id, _)| *id == active) {
                 self.window.makeFirstResponder(Some(wv));

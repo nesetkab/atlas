@@ -73,6 +73,11 @@ define_class!(
                         open_external(&url);
                         return;
                     }
+                    if main_frame && is_link && crate::views::link_wants_peek(tab, &url, flags.contains(NSEventModifierFlags::Shift)) {
+                        handler.call((WKNavigationActionPolicy::Cancel,));
+                        dispatch(Event::Async(Box::new(move |app| crate::views::peek_from_tab(app, tab, &url))));
+                        return;
+                    }
                     if main_frame && is_link {
                         dispatch(Event::Tab { tab, ev: TabEvent::LinkNavigation { url } });
                     }
@@ -223,8 +228,16 @@ define_class!(
 fn create_webview_for(webview: &WKWebView, config: &WKWebViewConfiguration, action: &WKNavigationAction, features: &WKWindowFeatures) -> Option<Retained<WKWebView>> {
     let opener = tab_for(webview)?;
     let url = unsafe { url_string(action.request().URL()) };
-    let popup = unsafe { features.width().is_some() || features.height().is_some() };
-    crate::app::create_popup_tab(opener, config, url, popup)
+    let size = unsafe { (features.width().map(|n| n.doubleValue()), features.height().map(|n| n.doubleValue())) };
+    let popup = size.0.is_some() || size.1.is_some();
+    if !popup {
+        let shift = unsafe { action.modifierFlags() }.contains(NSEventModifierFlags::Shift);
+        if crate::views::link_wants_peek(opener, &url, shift) {
+            dispatch(Event::Async(Box::new(move |app| crate::views::peek_from_tab(app, opener, &url))));
+            return None;
+        }
+    }
+    crate::app::create_popup_tab(opener, config, url, popup.then_some(size))
 }
 
 #[derive(serde::Deserialize)]
@@ -302,7 +315,7 @@ pub fn data_store(store: Option<&str>, mtm: MainThreadMarker) -> Retained<WKWebs
         let ds = unsafe {
             match store {
                 None => WKWebsiteDataStore::defaultDataStore(mtm),
-                Some("ephemeral") => WKWebsiteDataStore::nonPersistentDataStore(mtm),
+                Some(s) if s.starts_with("ephemeral") => WKWebsiteDataStore::nonPersistentDataStore(mtm),
                 Some(uuid) => match NSUUID::from_string(&ns(uuid)) {
                     Some(id) => WKWebsiteDataStore::dataStoreForIdentifier(&id, mtm),
                     None => WKWebsiteDataStore::defaultDataStore(mtm),
@@ -312,6 +325,10 @@ pub fn data_store(store: Option<&str>, mtm: MainThreadMarker) -> Retained<WKWebs
         s.stores.borrow_mut().insert(key, ds.clone());
         ds
     })
+}
+
+pub fn drop_store(key: &str) {
+    with_shared(|s| s.stores.borrow_mut().remove(key));
 }
 
 pub fn new_configuration(store: &WKWebsiteDataStore, mtm: MainThreadMarker) -> Retained<WKWebViewConfiguration> {

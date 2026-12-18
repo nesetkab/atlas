@@ -58,6 +58,7 @@ pub struct Space {
     pub pinned: Vec<Node>,
     pub unpinned: Vec<Id>,
     pub last_tab: Option<Id>,
+    pub ephemeral: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -79,6 +80,7 @@ pub struct Settings {
     pub sidebar_width: f64,
     pub sidebar_right: bool,
     pub developer_mode: bool,
+    pub little_arc_external: bool,
 }
 
 impl Default for Settings {
@@ -92,6 +94,7 @@ impl Default for Settings {
             sidebar_width: 250.0,
             sidebar_right: false,
             developer_mode: false,
+            little_arc_external: false,
         }
     }
 }
@@ -117,6 +120,19 @@ pub struct Session {
     pub settings: Settings,
     pub archived: Vec<TabData>,
     pub closed: Vec<(TabData, Location)>,
+    pub windows: Vec<SavedWindow>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SavedWindow {
+    pub frame: [f64; 4],
+    pub space: Id,
+    pub active: Option<Id>,
+    pub split: Vec<Id>,
+    pub ratios: Vec<f64>,
+    pub vertical: bool,
+    pub sidebar_visible: bool,
 }
 
 impl Session {
