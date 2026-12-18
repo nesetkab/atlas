@@ -1,12 +1,14 @@
-.ext-bar { display: none; align-items: center; gap: 1px; margin-right: 2px; min-width: 0; overflow: hidden; }
+.ext-bar { display: none; flex: none; align-items: center; gap: 1px; margin-right: -1px; }
+.urlbar .ext-bar .icon-btn { opacity: 1; }
+.ext-btn[hidden] { display: none; }
 .ext-bar.on { display: flex; }
 .ext-btn, .ext-more { position: relative; }
-.ext-btn img { width: 16px; height: 16px; object-fit: contain; border-radius: 3px; }
+.ext-btn img { width: 15px; height: 15px; object-fit: contain; border-radius: 3px; }
 .ext-btn.dim img { opacity: 0.45; filter: grayscale(1); }
 .ext-badge {
   position: absolute;
-  right: 0;
-  bottom: 2px;
+  right: -3px;
+  bottom: -1px;
   min-width: 13px;
   height: 12px;
   padding: 0 3px;
@@ -22,7 +24,7 @@
 }
 :root[data-dark] .ext-badge { background: #e9eaee; color: #16171a; }
 .ext-more.offer { color: var(--fg); }
-.ext-more.offer::after { content: ""; position: absolute; top: 6px; right: 5px; width: 5px; height: 5px; border-radius: 3px; background: var(--accent); }
+.ext-more.offer::after { content: ""; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 3px; background: var(--accent); }
 
 .ext-install { display: none; flex: none; margin: -4px 0 10px; }
 .ext-install.on { display: block; }

@@ -9,10 +9,12 @@ fn key() -> Retained<NSData> {
 }
 
 unsafe extern "C-unwind" fn key_sync(_this: *mut AnyObject, _cmd: Sel, _webview: *mut AnyObject) -> *mut NSData {
+    eprintln!("[webcrypto-probe] sync");
     Retained::autorelease_return(key())
 }
 
 unsafe extern "C-unwind" fn key_async(_this: *mut AnyObject, _cmd: Sel, _webview: *mut AnyObject, handler: *mut DynBlock<dyn Fn(*mut NSData)>) {
+    eprintln!("[webcrypto-probe] async");
     let data = key();
     if let Some(h) = unsafe { handler.as_ref() } {
         h.call((Retained::as_ptr(&data) as *mut NSData,));
@@ -32,6 +34,7 @@ pub fn install() {
             let async_ = std::mem::transmute::<Async, Imp>(key_async);
             ffi::class_addMethod(cls, sel!(_webCryptoMasterKeyForWebView:), sync, c"@@:@".as_ptr());
             ffi::class_addMethod(cls, sel!(_webCryptoMasterKeyForWebView:completionHandler:), async_, c"v@:@@?".as_ptr());
+            eprintln!("[webcrypto-probe] installed {:?} {}", name, ffi::class_respondsToSelector(cls, sel!(_webCryptoMasterKeyForWebView:completionHandler:)).as_bool());
         }
     }
 }

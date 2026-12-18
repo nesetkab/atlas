@@ -207,8 +207,13 @@ fn load(id: &str, after: Option<Box<dyn Fn(Result<(), String>)>>) {
     unsafe { WKWebExtension::extensionWithResourceBaseURL_completionHandler(&url, &block, mtm()) };
 }
 
+fn describe(e: &NSError) -> String {
+    let text: Option<Retained<objc2_foundation::NSString>> = unsafe { objc2::msg_send![e, description] };
+    text.map(|t| t.to_string()).unwrap_or_default()
+}
+
 fn error_text(err: *mut NSError) -> String {
-    unsafe { err.as_ref() }.map(|e| e.localizedDescription().to_string()).unwrap_or_else(|| "unknown error".into())
+    unsafe { err.as_ref() }.map(describe).unwrap_or_else(|| "unknown error".into())
 }
 
 fn activate(id: &str, ext: &WKWebExtension) -> Result<(), String> {
@@ -219,11 +224,11 @@ fn activate(id: &str, ext: &WKWebExtension) -> Result<(), String> {
         ctx.setUniqueIdentifier(&ns(id));
         ctx.setInspectable(true);
         for e in ext.errors().iter() {
-            eprintln!("[extensions] {id}: {}", e.localizedDescription());
+            eprintln!("[extensions] {id}: {}", describe(&e));
         }
     }
     apply_permissions(&ctx, &rec);
-    unsafe { controller.loadExtensionContext_error(&ctx) }.map_err(|e| e.localizedDescription().to_string())?;
+    unsafe { controller.loadExtensionContext_error(&ctx) }.map_err(|e| describe(&e))?;
     let name = unsafe { ext.displayName() }.map(|n| n.to_string()).unwrap_or_default();
     let version = unsafe { ext.displayVersion() }.map(|n| n.to_string()).unwrap_or_default();
     update_record(id, |r| {
@@ -330,6 +335,15 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
     match name {
         "extLoadUnpacked" => install::load_unpacked(app, win, arg.as_str()),
         "extInstallStore" => install::from_store(app, win, arg),
+        "extDebug" => {
+            for (id, ctx) in with(|s| s.contexts.clone()) {
+                unsafe {
+                    for e in ctx.errors().iter() {
+                        eprintln!("[extensions] {id}: {}", describe(&e));
+                    }
+                }
+            }
+        }
         "extGetMore" => {
             if let Some(w) = win {
                 app.open_in_new_tab(w, "https://chromewebstore.google.com/category/extensions", true);

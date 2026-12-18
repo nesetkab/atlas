@@ -14,7 +14,7 @@ function extRect(el) {
 
 function extButton(item) {
   const b = document.createElement('button');
-  b.className = 'icon-btn ext-btn';
+  b.className = 'icon-btn small ext-btn';
   b.dataset.ext = item.id;
   b.title = item.label || item.name;
   if (item.actionEnabled === false) b.classList.add('dim');
@@ -36,7 +36,7 @@ function renderExtensions() {
   const els = pinned.map(extButton);
   if (EXT.items.length || offer) {
     const more = document.createElement('button');
-    more.className = 'icon-btn ext-more' + (offer ? ' offer' : '');
+    more.className = 'icon-btn small ext-more' + (offer ? ' offer' : '');
     more.id = 'ext-more';
     more.title = 'Extensions';
     more.innerHTML = EXT_ICONS.puzzle;
@@ -55,8 +55,23 @@ function renderExtensions() {
       chip.textContent = '';
     }
   }
+  fitExtensions();
   if (typeof sendDragRects === 'function') sendDragRects();
 }
+
+function fitExtensions() {
+  const bar = $('extbar');
+  const host = bar?.parentElement;
+  if (!bar || !host) return;
+  const buttons = [...bar.querySelectorAll('.ext-btn')];
+  const slot = 23;
+  const room = host.getBoundingClientRect().width - 150 - slot;
+  const fit = Math.max(0, Math.floor(room / slot));
+  buttons.forEach((b, i) => (b.hidden = i >= fit));
+}
+
+addEventListener('resize', fitExtensions);
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => fitExtensions()).observe($('sidebar'));
 
 window.atlasExt = Object.assign(window.atlasExt || {}, {
   extensions(msg) {
@@ -67,6 +82,7 @@ window.atlasExt = Object.assign(window.atlasExt || {}, {
 });
 
 $('extbar')?.addEventListener('click', (e) => {
+  e.stopPropagation();
   const btn = e.target.closest('button');
   if (!btn) return;
   if (btn.dataset.ext) post({ t: 'extAction', id: btn.dataset.ext, rect: extRect(btn) });

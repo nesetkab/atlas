@@ -115,7 +115,7 @@ fn fail(id: String, message: String) {
 
 fn download(id: String, trust: bool) {
     let url = format!(
-        "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0&acceptformat=crx2,crx3&x=id%3D{id}%26uc"
+        "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=143.0.7499.0&acceptformat=crx2,crx3&x=id%3D{id}%26uc"
     );
     let Some(u) = nsurl(&url) else { return };
     let request = NSURLRequest::requestWithURL(&u);
