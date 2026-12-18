@@ -24,8 +24,18 @@ thread_local! {
 
 pub fn init() {
     let block = RcBlock::new(|ev: NonNull<NSEvent>| -> *mut NSEvent {
+        let event = unsafe { ev.as_ref() };
+        if event.r#type() == objc2_app_kit::NSEventType::KeyDown && event.keyCode() == 48 {
+            let flags = event.modifierFlags();
+            if flags.contains(NSEventModifierFlags::Control) && !flags.contains(NSEventModifierFlags::Command) {
+                let name = if flags.contains(NSEventModifierFlags::Shift) { "mruPrev" } else { "mruNext" };
+                dispatch(Event::Command { name: name.into(), arg: Value::from("hold") });
+                return std::ptr::null_mut();
+            }
+            return ev.as_ptr();
+        }
         if ON.get() {
-            let flags = unsafe { ev.as_ref() }.modifierFlags();
+            let flags = event.modifierFlags();
             if !flags.contains(NSEventModifierFlags::Control) {
                 ON.set(false);
                 dispatch(Event::Command { name: "mruCommit".into(), arg: Value::Null });
@@ -33,7 +43,7 @@ pub fn init() {
         }
         ev.as_ptr()
     });
-    let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::FlagsChanged, &block) };
+    let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::FlagsChanged | NSEventMask::KeyDown, &block) };
     MONITOR.with(|m| *m.borrow_mut() = monitor);
 }
 
