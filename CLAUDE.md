@@ -43,3 +43,6 @@ An Arc-style browser for macOS written in Rust on top of Apple WebKit (WKWebView
 Real keystrokes DO reach the app via System Events once the app is frontmost:
 `osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is PID) to true' -e 'delay 0.3' -e 'tell application "System Events" to keystroke "t" using command down'`.
 Use `key down control` / `key code 48` (Tab) / `key up control` for held modifiers. Always test shortcuts this way, not only through the dev channel: pages can swallow keys before the menu sees them.
+
+## Real mouse input
+`swiftc -O scripts/mouse.swift -o /tmp/atlas-mouse` once, then `/tmp/atlas-mouse click X Y`, `double X Y`, `right X Y`, `drag X0 Y0 X1 Y1` (global screen points). Get window positions with `osascript -e 'tell application "System Events" to get {name, position, size} of windows of (first process whose unix id is PID)'`. Bring the app frontmost first. Injected NSEvents (`{"mouse":...}`) do NOT exercise window dragging, tracking areas or hover correctly — every interactive UI change must be verified with this real mouse helper and a screenshot. The user tests by hand; "verified" means you clicked it for real.
