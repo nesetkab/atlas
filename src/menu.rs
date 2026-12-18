@@ -1,0 +1,271 @@
+use crate::app::{dispatch, Event};
+use crate::util::ns;
+use objc2::rc::Retained;
+use objc2::runtime::{AnyObject, Sel};
+use objc2::{define_class, msg_send, sel, MainThreadMarker, MainThreadOnly};
+use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
+use objc2_foundation::{NSObject, NSObjectProtocol, NSString};
+use std::cell::OnceCell;
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AtlasMenuTarget"]
+    pub struct MenuTarget;
+
+    unsafe impl NSObjectProtocol for MenuTarget {}
+
+    impl MenuTarget {
+        #[unsafe(method(atlasCommand:))]
+        fn atlas_command(&self, sender: &NSMenuItem) {
+            let Some(obj) = sender.representedObject() else { return };
+            let Some(s) = obj.downcast_ref::<NSString>() else { return };
+            let s = s.to_string();
+            let (name, arg) = match s.split_once(':') {
+                Some((n, a)) => (n.to_string(), a.parse::<u64>().map(serde_json::Value::from).unwrap_or(serde_json::Value::from(a))),
+                None => (s, serde_json::Value::Null),
+            };
+            dispatch(Event::Command { name, arg });
+        }
+    }
+);
+
+thread_local! {
+    static TARGET: OnceCell<Retained<MenuTarget>> = const { OnceCell::new() };
+}
+
+const CMD: u8 = 1;
+const SHIFT: u8 = 2;
+const OPT: u8 = 4;
+const CTRL: u8 = 8;
+
+fn flags(m: u8) -> NSEventModifierFlags {
+    let mut f = NSEventModifierFlags::empty();
+    if m & CMD != 0 {
+        f |= NSEventModifierFlags::Command;
+    }
+    if m & SHIFT != 0 {
+        f |= NSEventModifierFlags::Shift;
+    }
+    if m & OPT != 0 {
+        f |= NSEventModifierFlags::Option;
+    }
+    if m & CTRL != 0 {
+        f |= NSEventModifierFlags::Control;
+    }
+    f
+}
+
+enum Item {
+    Cmd(&'static str, &'static str, &'static str, u8),
+    Sys(&'static str, Sel, &'static str, u8),
+    Sep,
+}
+
+use Item::*;
+
+fn build(mtm: MainThreadMarker, title: &str, items: &[Item]) -> Retained<NSMenu> {
+    let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &ns(title));
+    let target = TARGET.with(|t| t.get_or_init(|| unsafe { msg_send![MenuTarget::alloc(mtm), init] }).clone());
+    for item in items {
+        let mi = match item {
+            Sep => NSMenuItem::separatorItem(mtm),
+            Cmd(label, command, key, m) => {
+                let mi = unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(mtm), &ns(label), Some(sel!(atlasCommand:)), &ns(key)) };
+                unsafe { mi.setTarget(Some(&target)) };
+                unsafe { mi.setRepresentedObject(Some(&ns(command) as &AnyObject)) };
+                mi.setKeyEquivalentModifierMask(flags(*m));
+                mi
+            }
+            Sys(label, action, key, m) => {
+                let mi = unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(mtm), &ns(label), Some(*action), &ns(key)) };
+                mi.setKeyEquivalentModifierMask(flags(*m));
+                mi
+            }
+        };
+        menu.addItem(&mi);
+    }
+    menu
+}
+
+fn add_submenu(mtm: MainThreadMarker, bar: &NSMenu, menu: &NSMenu) {
+    let item = NSMenuItem::new(mtm);
+    item.setSubmenu(Some(menu));
+    bar.addItem(&item);
+}
+
+pub fn install(mtm: MainThreadMarker) {
+    let app = NSApplication::sharedApplication(mtm);
+    let bar = NSMenu::new(mtm);
+
+    let app_menu = build(
+        mtm,
+        "Atlas",
+        &[
+            Sys("About Atlas", sel!(orderFrontStandardAboutPanel:), "", 0),
+            Sep,
+            Cmd("Settings…", "settings", ",", CMD),
+            Sep,
+            Sys("Hide Atlas", sel!(hide:), "h", CMD),
+            Sys("Hide Others", sel!(hideOtherApplications:), "h", CMD | OPT),
+            Sys("Show All", sel!(unhideAllApplications:), "", 0),
+            Sep,
+            Sys("Quit Atlas", sel!(terminate:), "q", CMD),
+        ],
+    );
+    add_submenu(mtm, &bar, &app_menu);
+
+    let file = build(
+        mtm,
+        "File",
+        &[
+            Cmd("New Tab", "newTab", "t", CMD),
+            Cmd("New Window", "newWindow", "n", CMD),
+            Cmd("New Incognito Window", "newIncognito", "n", CMD | SHIFT),
+            Cmd("New Little Atlas", "littleArc", "n", CMD | OPT),
+            Cmd("New Note", "newNote", "", 0),
+            Sep,
+            Cmd("Open Location…", "openLocation", "l", CMD),
+            Cmd("Close Tab", "closeTab", "w", CMD),
+            Cmd("Close Window", "closeWindow", "w", CMD | SHIFT),
+            Cmd("Reopen Closed Tab", "reopenClosed", "t", CMD | SHIFT),
+            Sep,
+            Cmd("Print…", "print", "p", CMD),
+        ],
+    );
+    add_submenu(mtm, &bar, &file);
+
+    let edit = build(
+        mtm,
+        "Edit",
+        &[
+            Sys("Undo", sel!(undo:), "z", CMD),
+            Sys("Redo", sel!(redo:), "z", CMD | SHIFT),
+            Sep,
+            Sys("Cut", sel!(cut:), "x", CMD),
+            Sys("Copy", sel!(copy:), "c", CMD),
+            Sys("Paste", sel!(paste:), "v", CMD),
+            Sys("Paste and Match Style", sel!(pasteAsPlainText:), "v", CMD | OPT | SHIFT),
+            Sys("Select All", sel!(selectAll:), "a", CMD),
+            Sep,
+            Cmd("Copy URL", "copyUrl", "c", CMD | SHIFT),
+            Cmd("Copy URL as Markdown", "copyUrlMarkdown", "c", CMD | SHIFT | OPT),
+            Sep,
+            Cmd("Find…", "find", "f", CMD),
+            Cmd("Find Next", "findNext", "g", CMD),
+            Cmd("Find Previous", "findPrev", "g", CMD | SHIFT),
+            Sep,
+            Sys("Emoji & Symbols", sel!(orderFrontCharacterPalette:), " ", CMD | CTRL),
+        ],
+    );
+    add_submenu(mtm, &bar, &edit);
+
+    let view = build(
+        mtm,
+        "View",
+        &[
+            Cmd("Toggle Sidebar", "toggleSidebar", "s", CMD),
+            Cmd("Command Bar", "openLocation", "l", CMD),
+            Sep,
+            Cmd("Reload Page", "reload", "r", CMD),
+            Cmd("Hard Reload", "hardReload", "r", CMD | SHIFT),
+            Cmd("Stop Loading", "stop", ".", CMD),
+            Sep,
+            Cmd("Zoom In", "zoomIn", "=", CMD),
+            Cmd("Zoom Out", "zoomOut", "-", CMD),
+            Cmd("Actual Size", "zoomReset", "0", CMD),
+            Sep,
+            Cmd("Reader Mode", "reader", "r", CMD | OPT | SHIFT),
+            Cmd("Picture in Picture", "pip", "p", CMD | CTRL),
+            Sep,
+            Cmd("Split View", "splitView", "=", CMD | CTRL),
+            Cmd("Close Split", "closeSplit", "-", CMD | CTRL),
+            Sep,
+            Sys("Enter Full Screen", sel!(toggleFullScreen:), "f", CMD | CTRL),
+            Cmd("Developer Tools", "inspector", "i", CMD | OPT),
+            Cmd("View Source", "viewSource", "u", CMD | OPT),
+        ],
+    );
+    add_submenu(mtm, &bar, &view);
+
+    let history = build(
+        mtm,
+        "History",
+        &[
+            Cmd("Back", "back", "[", CMD),
+            Cmd("Forward", "forward", "]", CMD),
+            Sep,
+            Cmd("Show History", "history", "y", CMD),
+            Cmd("Archived Tabs", "archive", "a", CMD | OPT),
+            Cmd("Downloads", "downloads", "j", CMD | SHIFT),
+        ],
+    );
+    add_submenu(mtm, &bar, &history);
+
+    let spaces = build(
+        mtm,
+        "Spaces",
+        &[
+            Cmd("New Space", "newSpace", "", 0),
+            Cmd("Edit Space", "editSpace", "", 0),
+            Sep,
+            Cmd("Next Space", "nextSpace", "\u{F703}", CMD | OPT),
+            Cmd("Previous Space", "prevSpace", "\u{F702}", CMD | OPT),
+            Sep,
+            Cmd("Space 1", "spaceIndex:1", "1", CTRL),
+            Cmd("Space 2", "spaceIndex:2", "2", CTRL),
+            Cmd("Space 3", "spaceIndex:3", "3", CTRL),
+            Cmd("Space 4", "spaceIndex:4", "4", CTRL),
+            Cmd("Space 5", "spaceIndex:5", "5", CTRL),
+        ],
+    );
+    add_submenu(mtm, &bar, &spaces);
+
+    let tabs = build(
+        mtm,
+        "Tabs",
+        &[
+            Cmd("Pin / Unpin Tab", "togglePin", "d", CMD),
+            Cmd("Add to Favorites", "favorite", "d", CMD | SHIFT),
+            Cmd("Archive Tab", "archiveTab", "", 0),
+            Cmd("Duplicate Tab", "duplicateTab", "", 0),
+            Cmd("Mute Tab", "muteTab", "m", CMD | SHIFT),
+            Cmd("Clear Unpinned Tabs", "clearUnpinned", "k", CMD | SHIFT),
+            Sep,
+            Cmd("Next Tab", "nextTab", "\u{F701}", CMD | OPT),
+            Cmd("Previous Tab", "prevTab", "\u{F700}", CMD | OPT),
+            Cmd("Next Tab ", "nextTab", "\t", CTRL),
+            Cmd("Previous Tab ", "prevTab", "\t", CTRL | SHIFT),
+            Sep,
+            Cmd("Tab 1", "selectIndex:1", "1", CMD),
+            Cmd("Tab 2", "selectIndex:2", "2", CMD),
+            Cmd("Tab 3", "selectIndex:3", "3", CMD),
+            Cmd("Tab 4", "selectIndex:4", "4", CMD),
+            Cmd("Tab 5", "selectIndex:5", "5", CMD),
+            Cmd("Tab 6", "selectIndex:6", "6", CMD),
+            Cmd("Tab 7", "selectIndex:7", "7", CMD),
+            Cmd("Tab 8", "selectIndex:8", "8", CMD),
+            Cmd("Last Tab", "selectIndex:9", "9", CMD),
+        ],
+    );
+    add_submenu(mtm, &bar, &tabs);
+
+    let window = build(
+        mtm,
+        "Window",
+        &[
+            Sys("Minimize", sel!(performMiniaturize:), "m", CMD),
+            Sys("Zoom", sel!(performZoom:), "", 0),
+            Sep,
+            Sys("Bring All to Front", sel!(arrangeInFront:), "", 0),
+        ],
+    );
+    add_submenu(mtm, &bar, &window);
+    app.setWindowsMenu(Some(&window));
+
+    let help = build(mtm, "Help", &[Cmd("Keyboard Shortcuts", "shortcuts", "/", CMD)]);
+    add_submenu(mtm, &bar, &help);
+    app.setHelpMenu(Some(&help));
+
+    app.setMainMenu(Some(&bar));
+}

@@ -1,0 +1,1210 @@
+use crate::state::{Id, Location, Node, Session, TabData};
+use crate::tab;
+use crate::util::{host_of, now_ms, resolve_input};
+use crate::window::{BrowserWindow, WindowKind};
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2::{define_class, msg_send, MainThreadMarker, MainThreadOnly};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSPasteboard, NSPasteboardTypeString};
+use objc2_foundation::{NSArray, NSNotification, NSObject, NSObjectProtocol, NSURL};
+use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
+use serde_json::{json, Value};
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::time::Instant;
+
+pub enum Event {
+    Launched,
+    Ui { window: Id, msg: Value },
+    Command { name: String, arg: Value },
+    Tab { tab: Id, ev: TabEvent },
+    Window { window: Id, ev: WindowEvent },
+    OpenUrls(Vec<String>),
+    DownloadsChanged,
+    Tick,
+    Reopen,
+    Terminate,
+    Async(Box<dyn FnOnce(&mut App)>),
+}
+
+pub enum TabEvent {
+    Title(String),
+    Url(String),
+    Progress(f64),
+    Loading(bool),
+    History { back: bool, forward: bool },
+    Favicon(String),
+    Audio(bool),
+    Hover(String),
+    Internal(Value),
+    OpenUrl { url: String, foreground: bool },
+    LinkNavigation { url: String },
+    Finished,
+    Failed { message: String },
+    Crashed,
+    CloseRequested,
+}
+
+pub enum WindowEvent {
+    Resized,
+    Closed,
+    Focused,
+    Fullscreen(bool),
+}
+
+#[derive(Default)]
+pub struct TabRuntime {
+    pub webview: Option<Retained<WKWebView>>,
+    pub loading: bool,
+    pub progress: f64,
+    pub back: bool,
+    pub forward: bool,
+    pub audio: bool,
+    pub muted: bool,
+    pub crashed: bool,
+    pub error: Option<String>,
+    pub zoom: f64,
+    pub last_shown: Option<Instant>,
+}
+
+pub struct App {
+    pub mtm: MainThreadMarker,
+    pub session: Session,
+    pub windows: Vec<BrowserWindow>,
+    pub runtime: HashMap<Id, TabRuntime>,
+    pub key_window: Option<Id>,
+    dirty_full: bool,
+    dirty_tabs: HashSet<Id>,
+    save_pending: bool,
+    last_tick_save: Instant,
+}
+
+thread_local! {
+    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+    static QUEUE: RefCell<VecDeque<Event>> = const { RefCell::new(VecDeque::new()) };
+    static BUSY: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn dispatch(ev: Event) {
+    QUEUE.with(|q| q.borrow_mut().push_back(ev));
+    if BUSY.with(|b| b.replace(true)) {
+        return;
+    }
+    loop {
+        let Some(ev) = QUEUE.with(|q| q.borrow_mut().pop_front()) else { break };
+        APP.with(|a| {
+            if let Some(app) = a.borrow_mut().as_mut() {
+                app.handle(ev);
+            }
+        });
+    }
+    APP.with(|a| {
+        if let Some(app) = a.borrow_mut().as_mut() {
+            app.flush();
+        }
+    });
+    BUSY.with(|b| b.set(false));
+}
+
+pub fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
+    if BUSY.with(|b| b.replace(true)) {
+        return None;
+    }
+    let r = APP.with(|a| a.borrow_mut().as_mut().map(f));
+    BUSY.with(|b| b.set(false));
+    dispatch(Event::Tick);
+    r
+}
+
+pub fn create_popup_tab(opener: Id, config: &WKWebViewConfiguration, url: String, popup: bool) -> Option<Retained<WKWebView>> {
+    with_app(|app| app.open_popup(opener, config, url, popup)).flatten()
+}
+
+impl App {
+    fn new(mtm: MainThreadMarker) -> Self {
+        App {
+            mtm,
+            session: Session::load(),
+            windows: Vec::new(),
+            runtime: HashMap::new(),
+            key_window: None,
+            dirty_full: true,
+            dirty_tabs: HashSet::new(),
+            save_pending: false,
+            last_tick_save: Instant::now(),
+        }
+    }
+
+    fn handle(&mut self, ev: Event) {
+        match ev {
+            Event::Launched => {
+                let space = self.session.active_space;
+                let w = self.open_window(WindowKind::Normal, space);
+                if let Some(t) = self.session.space(space).and_then(|s| s.last_tab) {
+                    self.select_tab(w, t);
+                }
+            }
+            Event::Ui { window, msg } => self.on_ui(window, msg),
+            Event::Command { name, arg } => {
+                let w = self.target_window();
+                self.command(w, &name, &arg);
+            }
+            Event::Tab { tab, ev } => self.on_tab(tab, ev),
+            Event::Window { window, ev } => self.on_window(window, ev),
+            Event::OpenUrls(urls) => {
+                let w = self.target_window().unwrap_or_else(|| self.open_window(WindowKind::Normal, self.session.active_space));
+                for url in urls {
+                    self.open_in_new_tab(w, &url, true);
+                }
+            }
+            Event::DownloadsChanged => self.push_downloads(),
+            Event::Tick => self.tick(),
+            Event::Reopen => {
+                if self.windows.is_empty() {
+                    let space = self.session.active_space;
+                    let w = self.open_window(WindowKind::Normal, space);
+                    if let Some(t) = self.session.space(space).and_then(|s| s.last_tab) {
+                        self.select_tab(w, t);
+                    }
+                }
+            }
+            Event::Terminate => self.save_now(),
+            Event::Async(f) => f(self),
+        }
+    }
+
+    pub fn mark_full(&mut self) {
+        self.dirty_full = true;
+        self.save_pending = true;
+    }
+
+    pub fn mark_tab(&mut self, tab: Id) {
+        self.dirty_tabs.insert(tab);
+    }
+
+    fn flush(&mut self) {
+        if self.dirty_full {
+            self.dirty_full = false;
+            self.dirty_tabs.clear();
+            self.layout_all();
+            let shared = self.shared_state();
+            for w in &self.windows {
+                if w.ready {
+                    let payload = format!("{{\"type\":\"state\",\"window\":{},\"data\":{}}}", self.window_json(w), shared);
+                    w.chrome.send(&payload);
+                }
+            }
+        } else if !self.dirty_tabs.is_empty() {
+            let tabs: serde_json::Map<String, Value> =
+                self.dirty_tabs.drain().collect::<Vec<_>>().into_iter().filter_map(|id| Some((id.to_string(), self.tab_json(id)?))).collect();
+            let payload = json!({ "type": "tabs", "tabs": tabs }).to_string();
+            for w in &self.windows {
+                if w.ready {
+                    w.chrome.send(&payload);
+                }
+            }
+        }
+    }
+
+    fn tab_json(&self, id: Id) -> Option<Value> {
+        let t = self.session.tabs.get(&id)?;
+        let rt = self.runtime.get(&id);
+        Some(json!({
+            "id": id,
+            "url": t.url,
+            "title": t.title,
+            "favicon": t.favicon,
+            "pinnedUrl": t.pinned_url,
+            "loading": rt.is_some_and(|r| r.loading),
+            "progress": rt.map_or(0.0, |r| r.progress),
+            "back": rt.is_some_and(|r| r.back),
+            "forward": rt.is_some_and(|r| r.forward),
+            "audio": rt.is_some_and(|r| r.audio),
+            "muted": rt.is_some_and(|r| r.muted),
+            "loaded": rt.is_some_and(|r| r.webview.is_some()),
+            "crashed": rt.is_some_and(|r| r.crashed),
+            "error": rt.and_then(|r| r.error.clone()),
+            "lastActive": t.last_active,
+        }))
+    }
+
+    fn shared_state(&self) -> String {
+        let tabs: serde_json::Map<String, Value> =
+            self.session.tabs.keys().filter_map(|id| Some((id.to_string(), self.tab_json(*id)?))).collect();
+        json!({
+            "spaces": self.session.spaces,
+            "favorites": self.session.favorites,
+            "profiles": self.session.profiles,
+            "tabs": tabs,
+            "settings": self.session.settings,
+            "archived": self.session.archived.iter().take(100).collect::<Vec<_>>(),
+            "closedCount": self.session.closed.len(),
+        })
+        .to_string()
+    }
+
+    fn window_json(&self, w: &BrowserWindow) -> Value {
+        let kind = match w.kind {
+            WindowKind::Normal => "normal",
+            WindowKind::Incognito => "incognito",
+            WindowKind::Little => "little",
+        };
+        let r = w.content_rect(self.session.settings.sidebar_width, self.session.settings.sidebar_right);
+        json!({
+            "id": w.id,
+            "kind": kind,
+            "space": w.space,
+            "active": w.active,
+            "split": w.split,
+            "sidebarVisible": w.sidebar_visible,
+            "overlay": w.overlay,
+            "fullscreen": w.fullscreen,
+            "content": [r.origin.x, r.origin.y, r.size.width, r.size.height],
+        })
+    }
+
+    pub fn window(&self, id: Id) -> Option<&BrowserWindow> {
+        self.windows.iter().find(|w| w.id == id)
+    }
+
+    pub fn window_mut(&mut self, id: Id) -> Option<&mut BrowserWindow> {
+        self.windows.iter_mut().find(|w| w.id == id)
+    }
+
+    fn target_window(&self) -> Option<Id> {
+        self.windows
+            .iter()
+            .find(|w| w.is_key())
+            .map(|w| w.id)
+            .or(self.key_window.filter(|k| self.window(*k).is_some()))
+            .or(self.windows.first().map(|w| w.id))
+    }
+
+    pub fn open_window(&mut self, kind: WindowKind, space: Id) -> Id {
+        let id = self.session.alloc_id();
+        let w = BrowserWindow::new(id, kind, space, None, self.mtm);
+        w.window.makeKeyAndOrderFront(None);
+        self.windows.push(w);
+        self.key_window = Some(id);
+        self.mark_full();
+        id
+    }
+
+    fn layout_all(&mut self) {
+        let ids: Vec<Id> = self.windows.iter().map(|w| w.id).collect();
+        for id in ids {
+            self.layout(id);
+        }
+    }
+
+    fn layout(&mut self, win: Id) {
+        let (sw, right) = (self.session.settings.sidebar_width, self.session.settings.sidebar_right);
+        let Some(w) = self.window(win) else { return };
+        let frames = w.tab_frames(sw, right);
+        let mut mounts = Vec::new();
+        for (tab, frame) in frames {
+            if let Some(wv) = self.ensure_webview(tab, win) {
+                mounts.push((tab, frame, wv));
+            }
+        }
+        for (tab, _, _) in &mounts {
+            if let Some(rt) = self.runtime.get_mut(tab) {
+                rt.last_shown = Some(Instant::now());
+            }
+            for other in self.windows.iter_mut().filter(|o| o.id != win) {
+                if other.mounted.iter().any(|(m, _)| m == tab) {
+                    other.unmount(*tab);
+                }
+            }
+        }
+        if let Some(w) = self.window_mut(win) {
+            w.mount(&mounts);
+        }
+    }
+
+    fn profile_store_for(&self, tab: Id, win: Id) -> Option<String> {
+        let kind = self.window(win).map(|w| w.kind);
+        if kind == Some(WindowKind::Incognito) {
+            return Some("ephemeral".into());
+        }
+        let space = self.session.space_of_tab(tab).or(self.window(win).map(|w| w.space))?;
+        let profile = self.session.profile_of_space(space);
+        self.session.profiles.iter().find(|p| p.id == profile).and_then(|p| p.store.clone())
+    }
+
+    fn ensure_webview(&mut self, tab: Id, win: Id) -> Option<Retained<WKWebView>> {
+        if let Some(wv) = self.runtime.get(&tab).and_then(|r| r.webview.clone()) {
+            return Some(wv);
+        }
+        let url = self.session.tabs.get(&tab)?.url.clone();
+        let store = self.profile_store_for(tab, win);
+        let ds = tab::data_store(store.as_deref(), self.mtm);
+        let config = tab::new_configuration(&ds, self.mtm);
+        let wv = tab::make_webview(tab, &config, self.mtm);
+        if !url.is_empty() {
+            tab::load(&wv, &url);
+        }
+        let rt = self.runtime.entry(tab).or_default();
+        rt.webview = Some(wv.clone());
+        rt.crashed = false;
+        rt.error = None;
+        if rt.zoom > 0.0 && rt.zoom != 1.0 {
+            unsafe { wv.setPageZoom(rt.zoom) };
+        }
+        self.mark_tab(tab);
+        Some(wv)
+    }
+
+    pub fn unload_tab(&mut self, tab: Id) {
+        for w in self.windows.iter_mut() {
+            w.unmount(tab);
+        }
+        if let Some(rt) = self.runtime.get_mut(&tab) {
+            if let Some(wv) = rt.webview.take() {
+                tab::destroy(&wv);
+            }
+            rt.loading = false;
+            rt.progress = 0.0;
+            rt.audio = false;
+        }
+        self.mark_tab(tab);
+    }
+
+    fn webview(&self, tab: Id) -> Option<Retained<WKWebView>> {
+        self.runtime.get(&tab).and_then(|r| r.webview.clone())
+    }
+
+    pub fn active_tab(&self, win: Option<Id>) -> Option<Id> {
+        win.and_then(|w| self.window(w)).and_then(|w| w.active)
+    }
+
+    pub fn select_tab(&mut self, win: Id, tab: Id) {
+        if !self.session.tabs.contains_key(&tab) {
+            return;
+        }
+        if let Some(space) = self.session.space_of_tab(tab) {
+            if let Some(w) = self.window_mut(win) {
+                if w.kind == WindowKind::Normal {
+                    w.space = space;
+                }
+            }
+            if let Some(s) = self.session.space_mut(space) {
+                s.last_tab = Some(tab);
+            }
+            self.session.active_space = space;
+        } else if let Some(space) = self.window(win).map(|w| w.space) {
+            if let Some(s) = self.session.space_mut(space) {
+                s.last_tab = Some(tab);
+            }
+        }
+        if let Some(t) = self.session.tabs.get_mut(&tab) {
+            t.last_active = now_ms();
+        }
+        if let Some(w) = self.window_mut(win) {
+            if !w.split.contains(&tab) {
+                w.split.clear();
+            }
+            w.active = Some(tab);
+        }
+        self.layout(win);
+        if let Some(w) = self.window(win) {
+            if !w.overlay {
+                w.focus_content();
+            }
+        }
+        self.mark_full();
+    }
+
+    pub fn create_tab(&mut self, win: Id, url: &str, loc: Option<Location>) -> Id {
+        let id = self.session.new_tab(url);
+        let space = self.window(win).map(|w| w.space).unwrap_or(self.session.active_space);
+        let loc = loc.unwrap_or(Location::Unpinned { space, index: 0 });
+        self.session.attach(id, &loc);
+        self.mark_full();
+        id
+    }
+
+    pub fn open_in_new_tab(&mut self, win: Id, url: &str, foreground: bool) -> Id {
+        let id = self.create_tab(win, url, None);
+        if foreground {
+            self.select_tab(win, id);
+        } else {
+            self.ensure_webview(id, win);
+        }
+        id
+    }
+
+    fn open_popup(&mut self, opener: Id, config: &WKWebViewConfiguration, url: String, _popup: bool) -> Option<Retained<WKWebView>> {
+        let win = self.windows.iter().find(|w| w.visible_tabs().contains(&opener)).map(|w| w.id).or(self.target_window())?;
+        let loc = match self.session.locate(opener) {
+            Some(Location::Unpinned { space, index }) => Location::Unpinned { space, index: index + 1 },
+            _ => Location::Unpinned { space: self.window(win)?.space, index: 0 },
+        };
+        let id = self.session.new_tab(&url);
+        self.session.attach(id, &loc);
+        let wv = tab::make_webview(id, config, self.mtm);
+        let rt = self.runtime.entry(id).or_default();
+        rt.webview = Some(wv.clone());
+        self.select_tab(win, id);
+        Some(wv)
+    }
+
+    pub fn navigate(&mut self, tab: Id, url: &str) {
+        if let Some(t) = self.session.tabs.get_mut(&tab) {
+            t.url = url.to_string();
+        }
+        match self.webview(tab) {
+            Some(wv) => tab::load(&wv, url),
+            None => {
+                let win = self.windows.iter().find(|w| w.active == Some(tab)).map(|w| w.id);
+                if let Some(win) = win {
+                    self.layout(win);
+                }
+            }
+        }
+        self.mark_tab(tab);
+        self.save_pending = true;
+    }
+
+    pub fn resolve(&self, input: &str) -> String {
+        resolve_input(input, &self.session.settings.search_engine)
+    }
+
+    pub fn close_tab(&mut self, tab: Id) {
+        let Some(loc) = self.session.locate(tab) else { return };
+        let pinned = !matches!(loc, Location::Unpinned { .. });
+        let affected: Vec<Id> = self.windows.iter().filter(|w| w.active == Some(tab)).map(|w| w.id).collect();
+        let next = self.neighbor_after_close(tab);
+        if pinned {
+            self.unload_tab(tab);
+            if let Some(t) = self.session.tabs.get_mut(&tab) {
+                if let Some(p) = t.pinned_url.clone() {
+                    t.url = p;
+                }
+            }
+        } else {
+            self.unload_tab(tab);
+            self.runtime.remove(&tab);
+            self.session.detach(tab);
+            if let Some(data) = self.session.tabs.remove(&tab) {
+                self.session.closed.insert(0, (data, loc));
+                self.session.closed.truncate(50);
+            }
+        }
+        for win in affected {
+            if let Some(w) = self.window_mut(win) {
+                w.split.retain(|t| *t != tab);
+                w.active = None;
+            }
+            match next {
+                Some(n) if !pinned || self.session.tabs.contains_key(&n) => self.select_tab(win, n),
+                _ => {
+                    if let Some(w) = self.window_mut(win) {
+                        w.active = None;
+                    }
+                    self.layout(win);
+                }
+            }
+        }
+        self.mark_full();
+    }
+
+    fn neighbor_after_close(&self, tab: Id) -> Option<Id> {
+        match self.session.locate(tab)? {
+            Location::Unpinned { space, index } => {
+                let list = &self.session.space(space)?.unpinned;
+                list.get(index + 1).or(if index > 0 { list.get(index - 1) } else { None }).copied()
+            }
+            _ => None,
+        }
+    }
+
+    pub fn reopen_closed(&mut self, win: Id) {
+        if self.session.closed.is_empty() {
+            return;
+        }
+        let (data, loc) = self.session.closed.remove(0);
+        let id = data.id;
+        self.session.tabs.insert(id, data);
+        let loc = if matches!(&loc, Location::Unpinned { space, .. } if self.session.space(*space).is_some()) {
+            loc
+        } else {
+            Location::Unpinned { space: self.window(win).map(|w| w.space).unwrap_or(self.session.active_space), index: 0 }
+        };
+        self.session.attach(id, &loc);
+        self.select_tab(win, id);
+    }
+
+    pub fn toggle_pin(&mut self, tab: Id) {
+        let Some(loc) = self.session.locate(tab) else { return };
+        let url = self.session.tabs.get(&tab).map(|t| t.url.clone()).unwrap_or_default();
+        match loc {
+            Location::Unpinned { space, .. } => {
+                self.session.detach(tab);
+                let index = self.session.space(space).map(|s| s.pinned.len()).unwrap_or(0);
+                self.session.attach(tab, &Location::Pinned { space, folder: None, index });
+                if let Some(t) = self.session.tabs.get_mut(&tab) {
+                    t.pinned_url = Some(url);
+                }
+            }
+            _ => {
+                let space = self
+                    .session
+                    .space_of_tab(tab)
+                    .or(self.windows.iter().find(|w| w.active == Some(tab)).map(|w| w.space))
+                    .unwrap_or(self.session.active_space);
+                self.session.detach(tab);
+                self.session.attach(tab, &Location::Unpinned { space, index: 0 });
+                if let Some(t) = self.session.tabs.get_mut(&tab) {
+                    t.pinned_url = None;
+                }
+            }
+        }
+        self.mark_full();
+    }
+
+    pub fn move_tab(&mut self, tab: Id, to: Location) {
+        let pinned_before = self.session.is_pinned(tab);
+        let Some(from) = self.session.detach(tab) else { return };
+        let mut to = to;
+        match (&from, &mut to) {
+            (Location::Favorites { index: ai }, Location::Favorites { index: bi }) if *ai < *bi => *bi -= 1,
+            (Location::Unpinned { space: a, index: ai }, Location::Unpinned { space: b, index: bi }) if a == b && *ai < *bi => *bi -= 1,
+            (Location::Pinned { space: a, folder: fa, index: ai }, Location::Pinned { space: b, folder: fb, index: bi })
+                if a == b && fa == fb && *ai < *bi =>
+            {
+                *bi -= 1
+            }
+            _ => {}
+        }
+        self.session.attach(tab, &to);
+        let pinned_after = self.session.is_pinned(tab);
+        if let Some(t) = self.session.tabs.get_mut(&tab) {
+            if pinned_after && !pinned_before {
+                t.pinned_url = Some(t.url.clone());
+            } else if !pinned_after {
+                t.pinned_url = None;
+            }
+        }
+        if let Some(space) = self.session.space_of_tab(tab) {
+            for w in self.windows.iter_mut().filter(|w| w.active == Some(tab) && w.kind == WindowKind::Normal) {
+                w.space = space;
+            }
+        }
+        self.mark_full();
+    }
+
+    pub fn switch_space(&mut self, win: Id, space: Id) {
+        if self.session.space(space).is_none() {
+            return;
+        }
+        self.session.active_space = space;
+        let last = self.session.space(space).and_then(|s| s.last_tab);
+        if let Some(w) = self.window_mut(win) {
+            w.space = space;
+            w.split.clear();
+            w.active = None;
+        }
+        match last {
+            Some(t) if self.session.tabs.contains_key(&t) => self.select_tab(win, t),
+            _ => {
+                self.layout(win);
+                self.mark_full();
+            }
+        }
+    }
+
+    pub fn cycle_space(&mut self, win: Id, delta: i64) {
+        let Some(cur) = self.window(win).map(|w| w.space) else { return };
+        let n = self.session.spaces.len() as i64;
+        let Some(i) = self.session.spaces.iter().position(|s| s.id == cur) else { return };
+        let next = self.session.spaces[((i as i64 + delta).rem_euclid(n)) as usize].id;
+        self.switch_space(win, next);
+    }
+
+    pub fn cycle_tab(&mut self, win: Id, delta: i64) {
+        let Some(w) = self.window(win) else { return };
+        let order = self.session.space_tab_order(w.space);
+        if order.is_empty() {
+            return;
+        }
+        let i = w.active.and_then(|a| order.iter().position(|t| *t == a)).map(|i| i as i64).unwrap_or(-1);
+        let next = order[((i + delta).rem_euclid(order.len() as i64)) as usize];
+        self.select_tab(win, next);
+    }
+
+    pub fn set_overlay(&mut self, win: Id, on: bool) {
+        if let Some(w) = self.window_mut(win) {
+            w.set_overlay(on);
+        }
+    }
+
+    pub fn copy_text(&self, text: &str) {
+        let pb = NSPasteboard::generalPasteboard();
+        pb.clearContents();
+        unsafe { pb.setString_forType(&crate::util::ns(text), NSPasteboardTypeString) };
+    }
+
+    pub fn send_to(&self, win: Id, value: Value) {
+        if let Some(w) = self.window(win) {
+            w.chrome.send(&value.to_string());
+        }
+    }
+
+    pub fn broadcast(&self, value: Value) {
+        let s = value.to_string();
+        for w in &self.windows {
+            if w.ready {
+                w.chrome.send(&s);
+            }
+        }
+    }
+
+    fn push_downloads(&self) {
+        self.broadcast(json!({ "type": "downloads", "items": crate::downloads::list() }));
+    }
+
+    fn on_tab(&mut self, tab: Id, ev: TabEvent) {
+        if !self.session.tabs.contains_key(&tab) {
+            return;
+        }
+        match ev {
+            TabEvent::Title(title) => {
+                if let Some(t) = self.session.tabs.get_mut(&tab) {
+                    if !title.is_empty() {
+                        t.title = title;
+                    }
+                }
+                self.save_pending = true;
+            }
+            TabEvent::Url(url) => {
+                if url.is_empty() {
+                    return;
+                }
+                if let Some(t) = self.session.tabs.get_mut(&tab) {
+                    if host_of(&t.url) != host_of(&url) {
+                        t.favicon = None;
+                    }
+                    t.url = url;
+                }
+                if let Some(rt) = self.runtime.get_mut(&tab) {
+                    rt.error = None;
+                }
+                self.save_pending = true;
+            }
+            TabEvent::Progress(p) => {
+                if let Some(rt) = self.runtime.get_mut(&tab) {
+                    rt.progress = p;
+                }
+            }
+            TabEvent::Loading(l) => {
+                if let Some(rt) = self.runtime.get_mut(&tab) {
+                    rt.loading = l;
+                }
+            }
+            TabEvent::History { back, forward } => {
+                if let Some(rt) = self.runtime.get_mut(&tab) {
+                    rt.back = back;
+                    rt.forward = forward;
+                }
+            }
+            TabEvent::Favicon(url) => {
+                if let Some(t) = self.session.tabs.get_mut(&tab) {
+                    t.favicon = Some(url);
+                }
+                self.save_pending = true;
+            }
+            TabEvent::Audio(playing) => {
+                if let Some(rt) = self.runtime.get_mut(&tab) {
+                    rt.audio = playing;
+                }
+            }
+            TabEvent::Hover(url) => {
+                let wins: Vec<Id> = self.windows.iter().filter(|w| w.visible_tabs().contains(&tab)).map(|w| w.id).collect();
+                for w in wins {
+                    self.send_to(w, json!({ "type": "hover", "url": url, "tab": tab }));
+                }
+                return;
+            }
+            TabEvent::Internal(payload) => {
+                crate::pages::handle_internal(self, tab, payload);
+                return;
+            }
+            TabEvent::OpenUrl { url, foreground } => {
+                let win = self.windows.iter().find(|w| w.visible_tabs().contains(&tab)).map(|w| w.id).or(self.target_window());
+                if let Some(win) = win {
+                    let loc = match self.session.locate(tab) {
+                        Some(Location::Unpinned { space, index }) => Location::Unpinned { space, index: index + 1 },
+                        _ => Location::Unpinned { space: self.window(win).map(|w| w.space).unwrap_or(self.session.active_space), index: 0 },
+                    };
+                    let id = self.create_tab(win, &url, Some(loc));
+                    if foreground {
+                        self.select_tab(win, id);
+                    } else {
+                        self.ensure_webview(id, win);
+                    }
+                }
+                return;
+            }
+            TabEvent::LinkNavigation { .. } => return,
+            TabEvent::Finished => {
+                if let Some(t) = self.session.tabs.get(&tab) {
+                    crate::history::record(&t.url, &t.title);
+                }
+            }
+            TabEvent::Failed { message } => {
+                if let Some(rt) = self.runtime.get_mut(&tab) {
+                    rt.error = Some(message);
+                }
+            }
+            TabEvent::Crashed => {
+                let visible = self.windows.iter().any(|w| w.visible_tabs().contains(&tab));
+                if visible {
+                    if let Some(wv) = self.webview(tab) {
+                        unsafe { wv.reload() };
+                    }
+                } else {
+                    self.unload_tab(tab);
+                }
+                if let Some(rt) = self.runtime.get_mut(&tab) {
+                    rt.crashed = !visible;
+                }
+            }
+            TabEvent::CloseRequested => {
+                self.close_tab(tab);
+                return;
+            }
+        }
+        self.mark_tab(tab);
+    }
+
+    fn on_window(&mut self, win: Id, ev: WindowEvent) {
+        match ev {
+            WindowEvent::Resized => {
+                self.layout(win);
+                if let Some(w) = self.window(win) {
+                    let payload = json!({ "type": "window", "window": self.window_json(w) });
+                    w.chrome.send(&payload.to_string());
+                }
+            }
+            WindowEvent::Closed => {
+                if let Some(pos) = self.windows.iter().position(|w| w.id == win) {
+                    let w = self.windows.remove(pos);
+                    let mounted: Vec<Id> = w.mounted.iter().map(|m| m.0).collect();
+                    for t in mounted {
+                        if let Some(rt) = self.runtime.get(&t) {
+                            if let Some(wv) = &rt.webview {
+                                wv.removeFromSuperview();
+                            }
+                        }
+                    }
+                    if w.kind != WindowKind::Normal {
+                        crate::features::on_special_window_closed(self, &w);
+                    }
+                }
+                self.save_pending = true;
+            }
+            WindowEvent::Focused => {
+                self.key_window = Some(win);
+                if let Some(space) = self.window(win).filter(|w| w.kind == WindowKind::Normal).map(|w| w.space) {
+                    self.session.active_space = space;
+                }
+            }
+            WindowEvent::Fullscreen(on) => {
+                if let Some(w) = self.window_mut(win) {
+                    w.fullscreen = on;
+                }
+                self.mark_full();
+            }
+        }
+    }
+
+    fn on_ui(&mut self, win: Id, msg: Value) {
+        let t = msg["t"].as_str().unwrap_or("");
+        let id = msg["id"].as_u64();
+        match t {
+            "ready" => {
+                if let Some(w) = self.window_mut(win) {
+                    w.ready = true;
+                }
+                self.mark_full();
+                self.push_downloads();
+            }
+            "selectTab" => {
+                if let Some(id) = id {
+                    self.select_tab(win, id);
+                }
+            }
+            "closeTab" => {
+                if let Some(id) = id {
+                    self.close_tab(id);
+                }
+            }
+            "navigate" => {
+                let input = msg["input"].as_str().unwrap_or("").trim().to_string();
+                if input.is_empty() {
+                    return;
+                }
+                let url = self.resolve(&input);
+                let new_tab = msg["newTab"].as_bool().unwrap_or(false);
+                match self.active_tab(Some(win)).filter(|_| !new_tab) {
+                    Some(tab) => {
+                        self.navigate(tab, &url);
+                        self.set_overlay(win, false);
+                        if let Some(w) = self.window(win) {
+                            w.focus_content();
+                        }
+                    }
+                    None => {
+                        self.set_overlay(win, false);
+                        self.open_in_new_tab(win, &url, true);
+                    }
+                }
+            }
+            "overlay" => self.set_overlay(win, msg["on"].as_bool().unwrap_or(false)),
+            "dragRects" => {
+                if let Some(w) = self.window(win) {
+                    let rects = serde_json::from_value::<Vec<[f64; 4]>>(msg["rects"].clone()).unwrap_or_default();
+                    w.chrome.set_drag_rects(rects);
+                }
+            }
+            "sidebarWidth" => {
+                if let Some(v) = msg["width"].as_f64() {
+                    self.session.settings.sidebar_width = v.clamp(180.0, 480.0);
+                    self.mark_full();
+                }
+            }
+            "togglePin" => {
+                if let Some(id) = id {
+                    self.toggle_pin(id);
+                }
+            }
+            "moveTab" => {
+                if let (Some(id), Ok(to)) = (id, serde_json::from_value::<Location>(msg["to"].clone())) {
+                    self.move_tab(id, to);
+                }
+            }
+            "switchSpace" => {
+                if let Some(id) = id {
+                    self.switch_space(win, id);
+                }
+            }
+            "command" => {
+                let name = msg["name"].as_str().unwrap_or("").to_string();
+                self.command(Some(win), &name, &msg["arg"]);
+            }
+            "query" => {
+                let q = msg["q"].as_str().unwrap_or("").to_string();
+                let seq = msg["seq"].as_u64().unwrap_or(0);
+                crate::search::query(self, win, &q, seq);
+            }
+            _ => crate::features::on_ui(self, win, t, &msg),
+        }
+    }
+
+    pub fn command(&mut self, win: Option<Id>, name: &str, arg: &Value) {
+        let active = self.active_tab(win);
+        let Some(win) = win else {
+            if matches!(name, "newTab" | "newWindow" | "openLocation") {
+                let w = self.open_window(WindowKind::Normal, self.session.active_space);
+                self.send_to(w, json!({ "type": "palette", "mode": "new" }));
+                self.set_overlay(w, true);
+            } else if name == "newIncognito" || name == "littleArc" {
+                crate::features::command(self, None, name, arg);
+            }
+            return;
+        };
+        match name {
+            "newTab" => {
+                self.set_overlay(win, true);
+                self.send_to(win, json!({ "type": "palette", "mode": "new" }));
+            }
+            "openLocation" => {
+                self.set_overlay(win, true);
+                let url = active.and_then(|t| self.session.tabs.get(&t)).map(|t| t.url.clone()).unwrap_or_default();
+                self.send_to(win, json!({ "type": "palette", "mode": if active.is_some() { "current" } else { "new" }, "url": url }));
+            }
+            "newWindow" => {
+                let space = self.window(win).map(|w| w.space).unwrap_or(self.session.active_space);
+                let w = self.open_window(WindowKind::Normal, space);
+                if let Some(t) = self.session.space(space).and_then(|s| s.last_tab) {
+                    self.select_tab(w, t);
+                }
+            }
+            "closeTab" => match active {
+                Some(t) => self.close_tab(t),
+                None => {
+                    if let Some(w) = self.window(win) {
+                        w.window.performClose(None);
+                    }
+                }
+            },
+            "closeWindow" => {
+                if let Some(w) = self.window(win) {
+                    w.window.performClose(None);
+                }
+            }
+            "reopenClosed" => self.reopen_closed(win),
+            "reload" => {
+                if let Some(wv) = active.and_then(|t| self.webview(t)) {
+                    unsafe { wv.reload() };
+                }
+            }
+            "hardReload" => {
+                if let Some(wv) = active.and_then(|t| self.webview(t)) {
+                    unsafe { wv.reloadFromOrigin() };
+                }
+            }
+            "stop" => {
+                if let Some(wv) = active.and_then(|t| self.webview(t)) {
+                    unsafe { wv.stopLoading() };
+                }
+            }
+            "back" => {
+                if let Some(wv) = active.and_then(|t| self.webview(t)) {
+                    unsafe { wv.goBack() };
+                }
+            }
+            "forward" => {
+                if let Some(wv) = active.and_then(|t| self.webview(t)) {
+                    unsafe { wv.goForward() };
+                }
+            }
+            "toggleSidebar" => {
+                if let Some(w) = self.window_mut(win) {
+                    w.sidebar_visible = !w.sidebar_visible;
+                }
+                self.mark_full();
+            }
+            "copyUrl" => {
+                if let Some(url) = active.and_then(|t| self.session.tabs.get(&t)).map(|t| t.url.clone()) {
+                    self.copy_text(&url);
+                    self.send_to(win, json!({ "type": "toast", "text": "Copied URL to clipboard" }));
+                }
+            }
+            "togglePin" => {
+                if let Some(t) = arg.as_u64().or(active) {
+                    self.toggle_pin(t);
+                }
+            }
+            "nextTab" => self.cycle_tab(win, 1),
+            "prevTab" => self.cycle_tab(win, -1),
+            "selectIndex" => {
+                let n = arg.as_u64().unwrap_or(1) as usize;
+                if let Some(space) = self.window(win).map(|w| w.space) {
+                    let order = self.session.space_tab_order(space);
+                    let pick = if n >= 9 { order.last() } else { order.get(n.saturating_sub(1)) };
+                    if let Some(t) = pick.copied() {
+                        self.select_tab(win, t);
+                    }
+                }
+            }
+            "nextSpace" => self.cycle_space(win, 1),
+            "prevSpace" => self.cycle_space(win, -1),
+            "spaceIndex" => {
+                let n = arg.as_u64().unwrap_or(1) as usize;
+                if let Some(s) = self.session.spaces.get(n.saturating_sub(1)).map(|s| s.id) {
+                    self.switch_space(win, s);
+                }
+            }
+            "zoomIn" | "zoomOut" | "zoomReset" => {
+                if let Some(t) = active {
+                    if let Some(wv) = self.webview(t) {
+                        let cur = unsafe { wv.pageZoom() };
+                        let steps = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
+                        let next = match name {
+                            "zoomIn" => steps.iter().copied().find(|s| *s > cur + 0.01).unwrap_or(3.0),
+                            "zoomOut" => steps.iter().rev().copied().find(|s| *s < cur - 0.01).unwrap_or(0.5),
+                            _ => 1.0,
+                        };
+                        unsafe { wv.setPageZoom(next) };
+                        if let Some(rt) = self.runtime.get_mut(&t) {
+                            rt.zoom = next;
+                        }
+                        self.send_to(win, json!({ "type": "toast", "text": format!("Zoom {}%", (next * 100.0).round()) }));
+                    }
+                }
+            }
+            "archiveTab" => {
+                if let Some(t) = arg.as_u64().or(active) {
+                    self.archive_tab(t);
+                }
+            }
+            "unloadTab" => {
+                if let Some(t) = arg.as_u64() {
+                    if self.windows.iter().any(|w| w.active == Some(t)) {
+                        return;
+                    }
+                    self.unload_tab(t);
+                    self.mark_full();
+                }
+            }
+            "clearUnpinned" => {
+                if let Some(space) = self.window(win).map(|w| w.space) {
+                    let tabs = self.session.space(space).map(|s| s.unpinned.clone()).unwrap_or_default();
+                    for t in tabs {
+                        self.close_tab(t);
+                    }
+                }
+            }
+            _ => crate::features::command(self, Some(win), name, arg),
+        }
+    }
+
+    pub fn archive_tab(&mut self, tab: Id) {
+        if !matches!(self.session.locate(tab), Some(Location::Unpinned { .. })) {
+            return;
+        }
+        let affected: Vec<Id> = self.windows.iter().filter(|w| w.active == Some(tab)).map(|w| w.id).collect();
+        self.unload_tab(tab);
+        self.runtime.remove(&tab);
+        self.session.detach(tab);
+        if let Some(data) = self.session.tabs.remove(&tab) {
+            if !data.url.is_empty() {
+                self.session.archived.insert(0, data);
+                self.session.archived.truncate(500);
+            }
+        }
+        for w in affected {
+            if let Some(bw) = self.window_mut(w) {
+                bw.active = None;
+            }
+            self.layout(w);
+        }
+        self.mark_full();
+    }
+
+    fn tick(&mut self) {
+        if crate::downloads::active() && crate::downloads::poll_progress() {
+            self.push_downloads();
+        }
+        let now = now_ms();
+        let settings = self.session.settings.clone();
+        let visible: HashSet<Id> = self.windows.iter().flat_map(|w| w.visible_tabs()).collect();
+        if settings.archive_after_hours > 0.0 {
+            let cutoff = now.saturating_sub((settings.archive_after_hours * 3_600_000.0) as u64);
+            let stale: Vec<Id> = self
+                .session
+                .spaces
+                .iter()
+                .flat_map(|s| s.unpinned.iter().copied())
+                .filter(|t| !visible.contains(t))
+                .filter(|t| self.session.tabs.get(t).is_some_and(|d| d.last_active < cutoff))
+                .filter(|t| !self.runtime.get(t).is_some_and(|r| r.audio))
+                .collect();
+            for t in stale {
+                self.archive_tab(t);
+            }
+        }
+        if settings.hibernate_after_minutes > 0.0 {
+            let limit = std::time::Duration::from_secs_f64(settings.hibernate_after_minutes * 60.0);
+            let idle: Vec<Id> = self
+                .runtime
+                .iter()
+                .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio)
+                .filter(|(_, rt)| rt.last_shown.map_or(true, |s| s.elapsed() > limit))
+                .map(|(id, _)| *id)
+                .collect();
+            for t in idle {
+                self.unload_tab(t);
+            }
+        }
+        if self.save_pending && self.last_tick_save.elapsed().as_secs() >= 2 {
+            self.save_now();
+        }
+    }
+
+    pub fn hibernate_background(&mut self) {
+        let visible: HashSet<Id> = self.windows.iter().flat_map(|w| w.visible_tabs()).collect();
+        let idle: Vec<Id> = self
+            .runtime
+            .iter()
+            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio)
+            .map(|(id, _)| *id)
+            .collect();
+        for t in idle {
+            self.unload_tab(t);
+        }
+    }
+
+    pub fn save_now(&mut self) {
+        self.save_pending = false;
+        self.last_tick_save = Instant::now();
+        let mut s = self.session.clone();
+        crate::features::strip_ephemeral(&mut s);
+        s.save();
+    }
+
+    pub fn tab_data(&self, id: Id) -> Option<&TabData> {
+        self.session.tabs.get(&id)
+    }
+
+    pub fn space_nodes(&self, space: Id) -> Vec<Node> {
+        self.session.space(space).map(|s| s.pinned.clone()).unwrap_or_default()
+    }
+}
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AtlasAppDelegate"]
+    pub struct AppDelegate;
+
+    unsafe impl NSObjectProtocol for AppDelegate {}
+
+    unsafe impl NSApplicationDelegate for AppDelegate {
+        #[unsafe(method(applicationDidFinishLaunching:))]
+        fn did_finish_launching(&self, _n: &NSNotification) {
+            let mtm = MainThreadMarker::new().unwrap();
+            APP.with(|a| *a.borrow_mut() = Some(App::new(mtm)));
+            crate::menu::install(mtm);
+            crate::history::init();
+            crate::features::init();
+            dispatch(Event::Launched);
+            start_timer();
+            let app = NSApplication::sharedApplication(mtm);
+            #[allow(deprecated)]
+            app.activateIgnoringOtherApps(true);
+        }
+
+        #[unsafe(method(applicationShouldTerminateAfterLastWindowClosed:))]
+        fn should_terminate_after_last_window(&self, _app: &NSApplication) -> bool {
+            false
+        }
+
+        #[unsafe(method(applicationShouldHandleReopen:hasVisibleWindows:))]
+        fn should_handle_reopen(&self, _app: &NSApplication, _visible: bool) -> bool {
+            dispatch(Event::Reopen);
+            true
+        }
+
+        #[unsafe(method(applicationWillTerminate:))]
+        fn will_terminate(&self, _n: &NSNotification) {
+            dispatch(Event::Terminate);
+        }
+
+        #[unsafe(method(application:openURLs:))]
+        fn open_urls(&self, _app: &NSApplication, urls: &NSArray<NSURL>) {
+            let list: Vec<String> = urls.iter().filter_map(|u| u.absoluteString().map(|s| s.to_string())).collect();
+            dispatch(Event::OpenUrls(list));
+        }
+    }
+);
+
+fn start_timer() {
+    let block = block2::RcBlock::new(|_t: std::ptr::NonNull<objc2_foundation::NSTimer>| dispatch(Event::Tick));
+    unsafe {
+        let timer = objc2_foundation::NSTimer::scheduledTimerWithTimeInterval_repeats_block(1.0, true, &block);
+        timer.setTolerance(0.5);
+    }
+}
+
+pub fn run() {
+    let mtm = MainThreadMarker::new().expect("must run on main thread");
+    let app = NSApplication::sharedApplication(mtm);
+    app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+    let delegate: Retained<AppDelegate> = unsafe { msg_send![AppDelegate::alloc(mtm), init] };
+    app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+    app.run();
+    let _ = delegate;
+}

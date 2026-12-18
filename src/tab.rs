@@ -1,0 +1,411 @@
+use crate::app::{dispatch, Event, TabEvent};
+use crate::scheme::SchemeHandler;
+use crate::state::Id;
+use crate::util::{ns, nsurl, url_string};
+use objc2::rc::Retained;
+use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::{define_class, msg_send, MainThreadMarker, MainThreadOnly};
+use objc2_app_kit::NSEventModifierFlags;
+use objc2_foundation::{NSDictionary, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString, NSURLRequest, NSUUID};
+use objc2_web_kit::*;
+use std::cell::{OnceCell, RefCell};
+use std::collections::HashMap;
+use std::ffi::c_void;
+
+const OBSERVED: &[&str] = &["title", "URL", "estimatedProgress", "loading", "canGoBack", "canGoForward"];
+
+const TAB_SCRIPT: &str = include_str!("ui/tab.js");
+
+pub struct TabDelegateIvars;
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AtlasTabDelegate"]
+    #[ivars = TabDelegateIvars]
+    pub struct TabDelegate;
+
+    unsafe impl NSObjectProtocol for TabDelegate {}
+
+    impl TabDelegate {
+        #[unsafe(method(observeValueForKeyPath:ofObject:change:context:))]
+        fn observe(&self, key: Option<&NSString>, object: Option<&AnyObject>, _change: Option<&NSDictionary>, _ctx: *mut c_void) {
+            let (Some(key), Some(object)) = (key, object) else { return };
+            let Some(webview) = object.downcast_ref::<WKWebView>() else { return };
+            let Some(tab) = tab_for(webview) else { return };
+            let ev = unsafe {
+                match key.to_string().as_str() {
+                    "title" => TabEvent::Title(webview.title().map(|t| t.to_string()).unwrap_or_default()),
+                    "URL" => TabEvent::Url(url_string(webview.URL())),
+                    "estimatedProgress" => TabEvent::Progress(webview.estimatedProgress()),
+                    "loading" => TabEvent::Loading(webview.isLoading()),
+                    _ => TabEvent::History { back: webview.canGoBack(), forward: webview.canGoForward() },
+                }
+            };
+            dispatch(Event::Tab { tab, ev });
+        }
+    }
+
+    unsafe impl WKNavigationDelegate for TabDelegate {
+        #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
+        fn decide_action(&self, webview: &WKWebView, action: &WKNavigationAction, handler: &block2::DynBlock<dyn Fn(WKNavigationActionPolicy)>) {
+            let tab = tab_for(webview);
+            unsafe {
+                let url = url_string(action.request().URL());
+                let flags = action.modifierFlags();
+                let main_frame = action.targetFrame().is_some_and(|f| f.isMainFrame());
+                let is_link = action.navigationType() == WKNavigationType::LinkActivated;
+                if action.shouldPerformDownload() {
+                    handler.call((WKNavigationActionPolicy::Download,));
+                    return;
+                }
+                if let Some(tab) = tab {
+                    let cmd = flags.contains(NSEventModifierFlags::Command);
+                    let middle = action.buttonNumber() == 2;
+                    if is_link && (cmd || middle) {
+                        handler.call((WKNavigationActionPolicy::Cancel,));
+                        let foreground = flags.contains(NSEventModifierFlags::Shift);
+                        dispatch(Event::Tab { tab, ev: TabEvent::OpenUrl { url, foreground } });
+                        return;
+                    }
+                    if main_frame && is_external_scheme(&url) {
+                        handler.call((WKNavigationActionPolicy::Cancel,));
+                        open_external(&url);
+                        return;
+                    }
+                    if main_frame && is_link {
+                        dispatch(Event::Tab { tab, ev: TabEvent::LinkNavigation { url } });
+                    }
+                }
+                handler.call((WKNavigationActionPolicy::Allow,));
+            }
+        }
+
+        #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
+        fn decide_response(&self, _webview: &WKWebView, response: &WKNavigationResponse, handler: &block2::DynBlock<dyn Fn(WKNavigationResponsePolicy)>) {
+            unsafe {
+                let policy = if response.isForMainFrame() && !response.canShowMIMEType() {
+                    WKNavigationResponsePolicy::Download
+                } else {
+                    WKNavigationResponsePolicy::Allow
+                };
+                handler.call((policy,));
+            }
+        }
+
+        #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
+        fn action_download(&self, _webview: &WKWebView, _action: &WKNavigationAction, download: &WKDownload) {
+            crate::downloads::begin(download);
+            dispatch(Event::DownloadsChanged);
+        }
+
+        #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
+        fn response_download(&self, _webview: &WKWebView, _response: &WKNavigationResponse, download: &WKDownload) {
+            crate::downloads::begin(download);
+            dispatch(Event::DownloadsChanged);
+        }
+
+        #[unsafe(method(webView:didFinishNavigation:))]
+        fn did_finish(&self, webview: &WKWebView, _nav: Option<&WKNavigation>) {
+            if let Some(tab) = tab_for(webview) {
+                dispatch(Event::Tab { tab, ev: TabEvent::Finished });
+            }
+        }
+
+        #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]
+        fn did_fail_provisional(&self, webview: &WKWebView, _nav: Option<&WKNavigation>, error: &objc2_foundation::NSError) {
+            if let Some(tab) = tab_for(webview) {
+                let code = error.code();
+                if code != -999 && code != 102 {
+                    let msg = error.localizedDescription().to_string();
+                    dispatch(Event::Tab { tab, ev: TabEvent::Failed { message: msg } });
+                }
+            }
+        }
+
+        #[unsafe(method(webViewWebContentProcessDidTerminate:))]
+        fn crashed(&self, webview: &WKWebView) {
+            if let Some(tab) = tab_for(webview) {
+                dispatch(Event::Tab { tab, ev: TabEvent::Crashed });
+            }
+        }
+    }
+
+    unsafe impl WKUIDelegate for TabDelegate {
+        #[unsafe(method_id(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
+        fn create_webview(&self, webview: &WKWebView, config: &WKWebViewConfiguration, action: &WKNavigationAction, features: &WKWindowFeatures) -> Option<Retained<WKWebView>> {
+            create_webview_for(webview, config, action, features)
+        }
+
+        #[unsafe(method(webViewDidClose:))]
+        fn did_close(&self, webview: &WKWebView) {
+            if let Some(tab) = tab_for(webview) {
+                dispatch(Event::Tab { tab, ev: TabEvent::CloseRequested });
+            }
+        }
+
+        #[unsafe(method(webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:))]
+        fn open_panel(&self, webview: &WKWebView, params: &WKOpenPanelParameters, _frame: &WKFrameInfo, handler: &block2::DynBlock<dyn Fn(*mut objc2_foundation::NSArray<objc2_foundation::NSURL>)>) {
+            crate::dialogs::open_panel(webview, params, handler);
+        }
+
+        #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
+        fn alert(&self, webview: &WKWebView, message: &NSString, frame: &WKFrameInfo, handler: &block2::DynBlock<dyn Fn()>) {
+            crate::dialogs::alert(webview, message, frame, handler);
+        }
+
+        #[unsafe(method(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:))]
+        fn confirm(&self, webview: &WKWebView, message: &NSString, frame: &WKFrameInfo, handler: &block2::DynBlock<dyn Fn(objc2::runtime::Bool)>) {
+            crate::dialogs::confirm(webview, message, frame, handler);
+        }
+
+        #[unsafe(method(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:))]
+        fn prompt(&self, webview: &WKWebView, prompt: &NSString, default: Option<&NSString>, frame: &WKFrameInfo, handler: &block2::DynBlock<dyn Fn(*mut NSString)>) {
+            crate::dialogs::prompt(webview, prompt, default, frame, handler);
+        }
+
+        #[unsafe(method(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:))]
+        fn media_permission(&self, webview: &WKWebView, origin: &WKSecurityOrigin, _frame: &WKFrameInfo, kind: WKMediaCaptureType, handler: &block2::DynBlock<dyn Fn(WKPermissionDecision)>) {
+            crate::dialogs::media_permission(webview, origin, kind, handler);
+        }
+    }
+
+    unsafe impl WKScriptMessageHandler for TabDelegate {
+        #[unsafe(method(userContentController:didReceiveScriptMessage:))]
+        fn did_receive(&self, _ucc: &WKUserContentController, message: &WKScriptMessage) {
+            unsafe {
+                let Some(webview) = message.webView() else { return };
+                let Some(tab) = tab_for(&webview) else { return };
+                let body = message.body();
+                let Some(text) = body.downcast_ref::<NSString>() else { return };
+                let Ok(msg) = serde_json::from_str::<TabScriptMsg>(&text.to_string()) else { return };
+                let name = message.name().to_string();
+                if name == "atlasInternal" {
+                    let origin = message.frameInfo().securityOrigin();
+                    if origin.protocol().to_string() != "atlas" {
+                        return;
+                    }
+                }
+                let ev = match msg {
+                    TabScriptMsg::Favicon { url } => TabEvent::Favicon(url),
+                    TabScriptMsg::Audio { playing } => TabEvent::Audio(playing),
+                    TabScriptMsg::Hover { url } => TabEvent::Hover(url),
+                    TabScriptMsg::Internal { payload } => {
+                        if name != "atlasInternal" {
+                            return;
+                        }
+                        TabEvent::Internal(payload)
+                    }
+                };
+                dispatch(Event::Tab { tab, ev });
+            }
+        }
+    }
+
+    unsafe impl WKDownloadDelegate for TabDelegate {
+        #[unsafe(method(download:decideDestinationUsingResponse:suggestedFilename:completionHandler:))]
+        fn download_destination(&self, download: &WKDownload, _response: &objc2_foundation::NSURLResponse, filename: &NSString, handler: &block2::DynBlock<dyn Fn(*mut objc2_foundation::NSURL)>) {
+            crate::downloads::decide_destination(download, filename, handler);
+        }
+
+        #[unsafe(method(downloadDidFinish:))]
+        fn download_finished(&self, download: &WKDownload) {
+            crate::downloads::finished(download);
+        }
+
+        #[unsafe(method(download:didFailWithError:resumeData:))]
+        fn download_failed(&self, download: &WKDownload, error: &objc2_foundation::NSError, _resume: Option<&objc2_foundation::NSData>) {
+            crate::downloads::failed(download, error);
+        }
+    }
+);
+
+fn create_webview_for(webview: &WKWebView, config: &WKWebViewConfiguration, action: &WKNavigationAction, features: &WKWindowFeatures) -> Option<Retained<WKWebView>> {
+    let opener = tab_for(webview)?;
+    let url = unsafe { url_string(action.request().URL()) };
+    let popup = unsafe { features.width().is_some() || features.height().is_some() };
+    crate::app::create_popup_tab(opener, config, url, popup)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "t", rename_all = "camelCase")]
+enum TabScriptMsg {
+    Favicon { url: String },
+    Audio { playing: bool },
+    Hover { url: String },
+    Internal { payload: serde_json::Value },
+}
+
+struct Shared {
+    delegate: Retained<TabDelegate>,
+    content: Retained<WKUserContentController>,
+    scheme: Retained<SchemeHandler>,
+    stores: RefCell<HashMap<String, Retained<WKWebsiteDataStore>>>,
+}
+
+thread_local! {
+    static SHARED: OnceCell<Shared> = const { OnceCell::new() };
+    static WEBVIEWS: RefCell<HashMap<usize, Id>> = RefCell::new(HashMap::new());
+}
+
+fn key(webview: &WKWebView) -> usize {
+    webview as *const WKWebView as usize
+}
+
+pub fn tab_for(webview: &WKWebView) -> Option<Id> {
+    WEBVIEWS.with(|w| w.borrow().get(&key(webview)).copied())
+}
+
+fn with_shared<R>(f: impl FnOnce(&Shared) -> R) -> R {
+    SHARED.with(|s| {
+        let shared = s.get_or_init(|| {
+            let mtm = MainThreadMarker::new().unwrap();
+            let delegate: Retained<TabDelegate> = unsafe { msg_send![super(TabDelegate::alloc(mtm).set_ivars(TabDelegateIvars)), init] };
+            let content = unsafe { WKUserContentController::new(mtm) };
+            unsafe {
+                let world = WKContentWorld::worldWithName(&ns("atlas"), mtm);
+                let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
+                    WKUserScript::alloc(mtm),
+                    &ns(TAB_SCRIPT),
+                    WKUserScriptInjectionTime::AtDocumentEnd,
+                    true,
+                    &world,
+                );
+                content.addUserScript(&script);
+                content.addScriptMessageHandler_contentWorld_name(ProtocolObject::from_ref(&*delegate), &world, &ns("atlasTab"));
+                content.addScriptMessageHandler_contentWorld_name(
+                    ProtocolObject::from_ref(&*delegate),
+                    &WKContentWorld::pageWorld(mtm),
+                    &ns("atlasInternal"),
+                );
+            }
+            Shared { delegate, content, scheme: SchemeHandler::new(mtm), stores: RefCell::new(HashMap::new()) }
+        });
+        f(shared)
+    })
+}
+
+pub fn user_content() -> Retained<WKUserContentController> {
+    with_shared(|s| s.content.clone())
+}
+
+pub fn scheme_handler() -> Retained<SchemeHandler> {
+    with_shared(|s| s.scheme.clone())
+}
+
+pub fn data_store(store: Option<&str>, mtm: MainThreadMarker) -> Retained<WKWebsiteDataStore> {
+    with_shared(|s| {
+        let key = store.unwrap_or("default").to_string();
+        if let Some(existing) = s.stores.borrow().get(&key) {
+            return existing.clone();
+        }
+        let ds = unsafe {
+            match store {
+                None => WKWebsiteDataStore::defaultDataStore(mtm),
+                Some("ephemeral") => WKWebsiteDataStore::nonPersistentDataStore(mtm),
+                Some(uuid) => match NSUUID::from_string(&ns(uuid)) {
+                    Some(id) => WKWebsiteDataStore::dataStoreForIdentifier(&id, mtm),
+                    None => WKWebsiteDataStore::defaultDataStore(mtm),
+                },
+            }
+        };
+        s.stores.borrow_mut().insert(key, ds.clone());
+        ds
+    })
+}
+
+pub fn new_configuration(store: &WKWebsiteDataStore, mtm: MainThreadMarker) -> Retained<WKWebViewConfiguration> {
+    unsafe {
+        let config = WKWebViewConfiguration::new(mtm);
+        config.setUserContentController(&user_content());
+        config.setWebsiteDataStore(store);
+        config.setApplicationNameForUserAgent(Some(&ns("Version/26.0 Safari/605.1.15")));
+        config.setURLSchemeHandler_forURLScheme(Some(ProtocolObject::from_ref(&*scheme_handler())), &ns("atlas"));
+        let prefs = config.preferences();
+        prefs.setElementFullscreenEnabled(true);
+        prefs.setTabFocusesLinks(false);
+        let _: () = msg_send![&*prefs, setValue: &*objc2_foundation::NSNumber::new_bool(true), forKey: &*ns("developerExtrasEnabled")];
+        config
+    }
+}
+
+pub fn make_webview(tab: Id, config: &WKWebViewConfiguration, mtm: MainThreadMarker) -> Retained<WKWebView> {
+    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(800.0, 600.0));
+    let webview = unsafe { WKWebView::initWithFrame_configuration(WKWebView::alloc(mtm), frame, config) };
+    unsafe {
+        webview.setAllowsBackForwardNavigationGestures(true);
+        webview.setAllowsMagnification(true);
+        webview.setInspectable(true);
+        webview.setWantsLayer(true);
+        if let Some(layer) = webview.layer() {
+            layer.setCornerRadius(8.0);
+            layer.setMasksToBounds(true);
+        }
+    }
+    attach(&webview, tab);
+    webview
+}
+
+pub fn attach(webview: &WKWebView, tab: Id) {
+    WEBVIEWS.with(|w| w.borrow_mut().insert(key(webview), tab));
+    with_shared(|s| unsafe {
+        webview.setNavigationDelegate(Some(ProtocolObject::from_ref(&*s.delegate)));
+        webview.setUIDelegate(Some(ProtocolObject::from_ref(&*s.delegate)));
+        for k in OBSERVED {
+            let _: () = msg_send![webview, addObserver: &*s.delegate, forKeyPath: &*ns(k), options: 0usize, context: std::ptr::null_mut::<c_void>()];
+        }
+    });
+}
+
+pub fn destroy(webview: &WKWebView) {
+    let known = WEBVIEWS.with(|w| w.borrow_mut().remove(&key(webview)).is_some());
+    unsafe {
+        if known {
+            with_shared(|s| {
+                for k in OBSERVED {
+                    let _: () = msg_send![webview, removeObserver: &*s.delegate, forKeyPath: &*ns(k)];
+                }
+            });
+        }
+        webview.stopLoading();
+        webview.setNavigationDelegate(None);
+        webview.setUIDelegate(None);
+        webview.removeFromSuperview();
+    }
+}
+
+pub fn load(webview: &WKWebView, url: &str) {
+    if let Some(u) = nsurl(url) {
+        unsafe {
+            webview.loadRequest(&NSURLRequest::requestWithURL(&u));
+        }
+    }
+}
+
+pub fn download_delegate() -> Retained<ProtocolObject<dyn WKDownloadDelegate>> {
+    with_shared(|s| ProtocolObject::from_retained(s.delegate.clone()))
+}
+
+pub fn eval(webview: &WKWebView, js: &str) {
+    unsafe { webview.evaluateJavaScript_completionHandler(&ns(js), None) };
+}
+
+pub fn eval_in_atlas_world(webview: &WKWebView, js: &str) {
+    let mtm = MainThreadMarker::new().unwrap();
+    unsafe {
+        let world = WKContentWorld::worldWithName(&ns("atlas"), mtm);
+        webview.evaluateJavaScript_inFrame_inContentWorld_completionHandler(&ns(js), None, &world, None);
+    }
+}
+
+fn is_external_scheme(url: &str) -> bool {
+    let scheme = url.split(':').next().unwrap_or("").to_ascii_lowercase();
+    !matches!(scheme.as_str(), "http" | "https" | "about" | "data" | "blob" | "file" | "atlas" | "javascript" | "")
+}
+
+fn open_external(url: &str) {
+    if let Some(u) = nsurl(url) {
+        let ws = objc2_app_kit::NSWorkspace::sharedWorkspace();
+        ws.openURL(&u);
+    }
+}

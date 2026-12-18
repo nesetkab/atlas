@@ -1,0 +1,50 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Atlas</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="bg" class="bg"></div>
+<div id="frame" class="frame"><div class="empty" id="empty"><div class="empty-title">Nothing open</div><div class="empty-hint"><kbd>⌘</kbd><kbd>T</kbd> to open a tab</div></div></div>
+<aside id="sidebar" class="sidebar">
+  <div class="topbar" data-drag>
+    <div class="lights" data-drag></div>
+    <div class="nav">
+      <button class="icon-btn" data-cmd="toggleSidebar" title="Toggle Sidebar (⌘S)"><svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2.5"/><path d="M6 2.5v11"/></svg></button>
+      <span class="grow" data-drag></span>
+      <button class="icon-btn" id="btn-back" data-cmd="back" title="Back (⌘[)"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+      <button class="icon-btn" id="btn-forward" data-cmd="forward" title="Forward (⌘])"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+      <button class="icon-btn" id="btn-reload" data-cmd="reload" title="Reload (⌘R)"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3"/></svg></button>
+    </div>
+  </div>
+  <div class="urlbar" id="urlbar" title="⌘L">
+    <svg class="lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+    <span id="urltext"></span>
+    <button class="icon-btn small" data-cmd="copyUrl" title="Copy URL (⇧⌘C)"><svg viewBox="0 0 16 16"><path d="M6.5 9.5 9.5 6.5M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"/></svg></button>
+    <div class="progress" id="progress"></div>
+  </div>
+  <div class="favorites" id="favorites"></div>
+  <div class="spaces-track" id="track"></div>
+  <div class="bottombar" data-drag>
+    <button class="icon-btn" data-cmd="downloads" title="Library"><svg viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg></button>
+    <div class="space-dots" id="spacedots"></div>
+    <button class="icon-btn" data-cmd="newSpace" title="New Space"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
+  </div>
+  <div class="resizer" id="resizer"></div>
+</aside>
+<div id="peekzone" class="peekzone"></div>
+<div id="hover" class="hover-url"></div>
+<div id="toast" class="toast"></div>
+<div id="palette-wrap" class="palette-wrap">
+  <div class="palette" id="palette">
+    <div class="palette-input"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><input id="pinput" spellcheck="false" autocomplete="off" placeholder="Search or Enter URL…"></div>
+    <div class="palette-results" id="presults"></div>
+  </div>
+</div>
+<div id="menu" class="ctxmenu"></div>
+<script src="app.js"></script>
+</body>
+</html>

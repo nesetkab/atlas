@@ -1,0 +1,116 @@
+use crate::util::ns;
+use block2::{DynBlock, RcBlock};
+use objc2::rc::Retained;
+use objc2::runtime::Bool;
+use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSTextField};
+use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSString, NSURL};
+use objc2_web_kit::*;
+
+fn host_label(frame: &WKFrameInfo) -> String {
+    unsafe {
+        let origin = frame.securityOrigin();
+        let host = origin.host().to_string();
+        if host.is_empty() { "This page".into() } else { host }
+    }
+}
+
+fn make_alert(mtm: MainThreadMarker, title: &str, body: &str) -> Retained<NSAlert> {
+    let alert = NSAlert::new(mtm);
+    alert.setMessageText(&ns(title));
+    alert.setInformativeText(&ns(body));
+    alert
+}
+
+fn present(webview: &WKWebView, alert: &NSAlert, done: impl Fn(NSModalResponse) + 'static) {
+    match webview.window() {
+        Some(window) => {
+            let block = RcBlock::new(done);
+            alert.beginSheetModalForWindow_completionHandler(&window, Some(&block));
+        }
+        None => done(alert.runModal()),
+    }
+}
+
+pub fn alert(webview: &WKWebView, message: &NSString, frame: &WKFrameInfo, handler: &DynBlock<dyn Fn()>) {
+    let mtm = MainThreadMarker::new().unwrap();
+    let alert = make_alert(mtm, &format!("{} says", host_label(frame)), &message.to_string());
+    alert.addButtonWithTitle(&ns("OK"));
+    let handler = handler.copy();
+    present(webview, &alert, move |_| handler.call(()));
+}
+
+pub fn confirm(webview: &WKWebView, message: &NSString, frame: &WKFrameInfo, handler: &DynBlock<dyn Fn(Bool)>) {
+    let mtm = MainThreadMarker::new().unwrap();
+    let alert = make_alert(mtm, &format!("{} says", host_label(frame)), &message.to_string());
+    alert.addButtonWithTitle(&ns("OK"));
+    alert.addButtonWithTitle(&ns("Cancel"));
+    let handler = handler.copy();
+    present(webview, &alert, move |r| handler.call((Bool::new(r == NSAlertFirstButtonReturn),)));
+}
+
+pub fn prompt(webview: &WKWebView, prompt: &NSString, default: Option<&NSString>, frame: &WKFrameInfo, handler: &DynBlock<dyn Fn(*mut NSString)>) {
+    let mtm = MainThreadMarker::new().unwrap();
+    let alert = make_alert(mtm, &format!("{} says", host_label(frame)), &prompt.to_string());
+    alert.addButtonWithTitle(&ns("OK"));
+    alert.addButtonWithTitle(&ns("Cancel"));
+    let field = NSTextField::initWithFrame(NSTextField::alloc(mtm), NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(280.0, 24.0)));
+    if let Some(d) = default {
+        field.setStringValue(d);
+    }
+    alert.setAccessoryView(Some(&field));
+    let handler = handler.copy();
+    present(webview, &alert, move |r| {
+        if r == NSAlertFirstButtonReturn {
+            let value = field.stringValue();
+            handler.call((Retained::as_ptr(&value) as *mut NSString,));
+        } else {
+            handler.call((std::ptr::null_mut(),));
+        }
+    });
+}
+
+pub fn open_panel(webview: &WKWebView, params: &WKOpenPanelParameters, handler: &DynBlock<dyn Fn(*mut NSArray<NSURL>)>) {
+    let mtm = MainThreadMarker::new().unwrap();
+    let panel = NSOpenPanel::openPanel(mtm);
+    unsafe {
+        panel.setAllowsMultipleSelection(params.allowsMultipleSelection());
+        panel.setCanChooseDirectories(params.allowsDirectories());
+    }
+    panel.setCanChooseFiles(true);
+    let handler = handler.copy();
+    let p = panel.clone();
+    let done = RcBlock::new(move |r: NSModalResponse| {
+        if r == NSModalResponseOK {
+            let urls = p.URLs();
+            handler.call((Retained::as_ptr(&urls) as *mut NSArray<NSURL>,));
+        } else {
+            handler.call((std::ptr::null_mut(),));
+        }
+    });
+    match webview.window() {
+        Some(w) => panel.beginSheetModalForWindow_completionHandler(&w, &done),
+        None => {
+            let r = panel.runModal();
+            done.call((r,));
+        }
+    }
+}
+
+pub fn media_permission(webview: &WKWebView, origin: &WKSecurityOrigin, kind: WKMediaCaptureType, handler: &DynBlock<dyn Fn(WKPermissionDecision)>) {
+    let mtm = MainThreadMarker::new().unwrap();
+    let what = match kind {
+        WKMediaCaptureType::Camera => "your camera",
+        WKMediaCaptureType::Microphone => "your microphone",
+        _ => "your camera and microphone",
+    };
+    let host = unsafe { origin.host().to_string() };
+    let alert = make_alert(mtm, &format!("Allow {host} to use {what}?"), "You can change this later in site settings.");
+    alert.addButtonWithTitle(&ns("Allow"));
+    alert.addButtonWithTitle(&ns("Don't Allow"));
+    let handler = handler.copy();
+    present(webview, &alert, move |r| {
+        let d = if r == NSAlertFirstButtonReturn { WKPermissionDecision::Grant } else { WKPermissionDecision::Deny };
+        handler.call((d,));
+    });
+}

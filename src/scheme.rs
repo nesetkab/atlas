@@ -1,0 +1,70 @@
+use crate::util::{ns, url_string};
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2::{define_class, msg_send, AllocAnyThread, MainThreadMarker, MainThreadOnly};
+use objc2_foundation::{NSData, NSDictionary, NSHTTPURLResponse, NSObject, NSObjectProtocol};
+use objc2_web_kit::{WKURLSchemeHandler, WKURLSchemeTask, WKWebView};
+
+pub fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
+    let path = path.trim_start_matches('/');
+    let path = path.split(['?', '#']).next().unwrap_or(path);
+    Some(match path {
+        "ui/index.html" | "ui/" | "ui" => (include_bytes!("ui/index.html"), "text/html"),
+        "ui/app.css" => (include_bytes!("ui/app.css"), "text/css"),
+        "ui/app.js" => (include_bytes!("ui/app.js"), "text/javascript"),
+        p => return crate::pages::asset(p),
+    })
+}
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AtlasSchemeHandler"]
+    pub struct SchemeHandler;
+
+    unsafe impl NSObjectProtocol for SchemeHandler {}
+
+    unsafe impl WKURLSchemeHandler for SchemeHandler {
+        #[unsafe(method(webView:startURLSchemeTask:))]
+        fn start(&self, _webview: &WKWebView, task: &ProtocolObject<dyn WKURLSchemeTask>) {
+            unsafe {
+                let request = task.request();
+                let url = request.URL();
+                let full = url_string(url.clone());
+                let rest = full.strip_prefix("atlas://").unwrap_or("");
+                let (status, body, mime): (isize, std::borrow::Cow<'static, [u8]>, &str) = match asset(rest) {
+                    Some((bytes, mime)) => (200, bytes.into(), mime),
+                    None => match crate::pages::dynamic(rest) {
+                        Some((bytes, mime)) => (200, bytes.into(), mime),
+                        None => (404, b"Not found".as_slice().into(), "text/plain"),
+                    },
+                };
+                let Some(url) = url else { return };
+                let headers = NSDictionary::from_retained_objects(
+                    &[&*ns("Content-Type"), &*ns("Cache-Control")],
+                    &[ns(&format!("{mime}; charset=utf-8")), ns("no-cache")],
+                );
+                let response = NSHTTPURLResponse::initWithURL_statusCode_HTTPVersion_headerFields(
+                    NSHTTPURLResponse::alloc(),
+                    &url,
+                    status,
+                    Some(&ns("HTTP/1.1")),
+                    Some(&headers),
+                );
+                let Some(response) = response else { return };
+                task.didReceiveResponse(&response);
+                task.didReceiveData(&NSData::with_bytes(&body));
+                task.didFinish();
+            }
+        }
+
+        #[unsafe(method(webView:stopURLSchemeTask:))]
+        fn stop(&self, _webview: &WKWebView, _task: &ProtocolObject<dyn WKURLSchemeTask>) {}
+    }
+);
+
+impl SchemeHandler {
+    pub fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        unsafe { msg_send![Self::alloc(mtm), init] }
+    }
+}
