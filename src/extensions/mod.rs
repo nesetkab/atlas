@@ -181,7 +181,7 @@ fn schedule_initial_load() {
         }
     });
     unsafe {
-        let _ = objc2_foundation::NSTimer::scheduledTimerWithTimeInterval_repeats_block(0.35, false, &block);
+        let _ = objc2_foundation::NSTimer::scheduledTimerWithTimeInterval_repeats_block(0.05, false, &block);
     }
 }
 
@@ -222,6 +222,9 @@ fn activate(id: &str, ext: &WKWebExtension) -> Result<(), String> {
     let ctx = unsafe { WKWebExtensionContext::initForExtension(WKWebExtensionContext::alloc(mtm()), ext) };
     unsafe {
         ctx.setUniqueIdentifier(&ns(id));
+        if let Some(base) = crate::util::nsurl(&format!("webkit-extension://{id}/")) {
+            ctx.setBaseURL(&base);
+        }
         ctx.setInspectable(true);
         for e in ext.errors().iter() {
             eprintln!("[extensions] {id}: {}", describe(&e));
@@ -239,7 +242,20 @@ fn activate(id: &str, ext: &WKWebExtension) -> Result<(), String> {
     });
     with(|s| s.contexts.insert(id.to_string(), ctx));
     ui::invalidate(id);
-    refresh();
+    let prefix = format!("webkit-extension://{id}/");
+    crate::app::dispatch(crate::app::Event::Async(Box::new(move |app| {
+        let stale: Vec<Id> = app
+            .runtime
+            .iter()
+            .filter(|(t, r)| r.webview.is_some() && app.session.tabs.get(t).is_some_and(|d| d.url.starts_with(&prefix)))
+            .map(|(t, _)| *t)
+            .collect();
+        for t in stale {
+            app.unload_tab(t);
+        }
+        app.mark_full();
+        sync(app);
+    })));
     Ok(())
 }
 

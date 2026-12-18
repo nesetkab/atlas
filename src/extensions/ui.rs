@@ -178,7 +178,7 @@ fn view_rect(view: &NSView, r: [f64; 4]) -> NSRect {
 
 fn anchor() -> Option<(Id, [f64; 4])> {
     let saved = with(|s| s.anchor);
-    saved.filter(|(w, _)| bridge::chrome_of(*w).is_some()).or_else(|| bridge::focused().map(|w| (w, [84.0, 8.0, 28.0, 28.0])))
+    saved.filter(|(w, _)| bridge::chrome_of(*w).is_some()).or_else(|| bridge::focused().map(|w| (w, [190.0, 46.0, 22.0, 22.0])))
 }
 
 pub fn present_popup(action: &WKWebExtensionAction) {
