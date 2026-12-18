@@ -419,6 +419,13 @@ fn show_error(wv: &WKWebView, url: &str, code: isize, message: &str) {
     let esc = crate::source::escape;
     let target = json!(url).to_string().replace("</", "<\\/");
     let code_text = if code == CRASH { String::from("Web content process terminated") } else { format!("Error {code}") };
+    let extra = if crate::trust::bypassable(code) {
+        crate::trust::token_for(url)
+            .map(|t| format!(r#"<details class="more"><summary>Details</summary><p>The certificate for {} isn't valid. Only continue if you understand the risk and trust this network.</p><a class="proceed" href="{}">Visit this site anyway</a></details>"#, crate::source::escape(&host), crate::trust::proceed_url(&t)))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
     let html = ERROR_HTML
         .replace("{{title}}", &esc(&heading))
         .replace("{{icon}}", icon)
@@ -426,6 +433,7 @@ fn show_error(wv: &WKWebView, url: &str, code: isize, message: &str) {
         .replace("{{message}}", &esc(&body))
         .replace("{{url}}", &esc(url))
         .replace("{{code}}", &esc(&code_text))
+        .replace("{{extra}}", &extra)
         .replace("{{target}}", &target);
     let Some(base) = nsurl(url) else {
         unsafe { wv.loadHTMLString_baseURL(&ns(&html), None) };

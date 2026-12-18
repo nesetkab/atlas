@@ -22,8 +22,18 @@ fn make_alert(mtm: MainThreadMarker, title: &str, body: &str) -> Retained<NSAler
     alert
 }
 
+pub fn host_window(webview: &WKWebView) -> Option<Retained<objc2_app_kit::NSWindow>> {
+    let mtm = MainThreadMarker::new().unwrap();
+    let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
+    webview
+        .window()
+        .or_else(|| app.keyWindow())
+        .or_else(|| app.mainWindow())
+        .or_else(|| app.windows().iter().find(|w| w.isVisible() && w.attachedSheet().is_none()))
+}
+
 fn present(webview: &WKWebView, alert: &NSAlert, done: impl Fn(NSModalResponse) + 'static) {
-    match webview.window() {
+    match host_window(webview) {
         Some(window) => {
             let block = RcBlock::new(done);
             alert.beginSheetModalForWindow_completionHandler(&window, Some(&block));
@@ -88,7 +98,7 @@ pub fn open_panel(webview: &WKWebView, params: &WKOpenPanelParameters, handler: 
             handler.call((std::ptr::null_mut(),));
         }
     });
-    match webview.window() {
+    match host_window(webview) {
         Some(w) => panel.beginSheetModalForWindow_completionHandler(&w, &done),
         None => {
             let r = panel.runModal();

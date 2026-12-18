@@ -31,6 +31,7 @@ mod spaces;
 mod state;
 mod tab;
 mod util;
+mod trust;
 mod views;
 mod window;
 

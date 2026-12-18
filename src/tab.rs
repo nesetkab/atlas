@@ -71,6 +71,12 @@ define_class!(
                     handler.call((WKNavigationActionPolicy::Download,));
                     return;
                 }
+                if let (Some(tab), Some(token)) = (tab, url.strip_prefix("atlas://proceed/")) {
+                    handler.call((WKNavigationActionPolicy::Cancel,));
+                    let token = token.to_string();
+                    dispatch(Event::Async(Box::new(move |app| crate::trust::proceed(app, tab, &token))));
+                    return;
+                }
                 if let Some(tab) = tab {
                     let cmd = flags.contains(NSEventModifierFlags::Command);
                     let middle = action.buttonNumber() == 2;
@@ -146,9 +152,15 @@ define_class!(
                         .and_then(|o| o.downcast::<NSString>().ok())
                         .map(|s| s.to_string())
                         .unwrap_or_default();
+                    crate::trust::note_failure(&url, code, error);
                     dispatch(Event::Tab { tab, ev: TabEvent::Failed { message, url, code } });
                 }
             }
+        }
+
+        #[unsafe(method(webView:didReceiveAuthenticationChallenge:completionHandler:))]
+        fn auth_challenge(&self, webview: &WKWebView, challenge: &objc2_foundation::NSURLAuthenticationChallenge, handler: &block2::DynBlock<dyn Fn(objc2_foundation::NSURLSessionAuthChallengeDisposition, *mut objc2_foundation::NSURLCredential)>) {
+            crate::trust::challenge(webview, challenge, handler);
         }
 
         #[unsafe(method(webViewWebContentProcessDidTerminate:))]

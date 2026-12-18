@@ -17,6 +17,14 @@ p { margin: 0 0 18px; color: var(--fg2); }
 button { font: 500 13.5px -apple-system, BlinkMacSystemFont, sans-serif; border: 0; border-radius: 8px; padding: 8px 16px; background: var(--btn); color: var(--btn-fg); cursor: default; }
 button:active { opacity: 0.82; }
 button:focus-visible { outline: 2px solid color-mix(in srgb, var(--btn) 40%, transparent); outline-offset: 2px; }
+.more { margin-top: 22px; color: var(--fg2); }
+.more summary { cursor: default; font-size: 12.5px; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::after { content: " \203A"; }
+.more[open] summary::after { content: ""; }
+.more p { margin: 10px 0 10px; font-size: 12.5px; }
+.proceed { color: var(--fg2); font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; }
+.proceed:hover { color: var(--fg); }
 .code { margin-top: 32px; font-size: 11.5px; color: var(--fg2); opacity: 0.75; }
 </style>
 </head>
@@ -27,6 +35,7 @@ button:focus-visible { outline: 2px solid color-mix(in srgb, var(--btn) 40%, tra
 <p>{{message}}</p>
 <div class="url">{{url}}</div>
 <div><button id="retry">Try Again</button></div>
+{{extra}}
 <div class="code">{{code}}</div>
 </main>
 <script>
