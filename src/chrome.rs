@@ -65,6 +65,10 @@ impl ChromeView {
         self.ivars().window.get()
     }
 
+    pub fn eval_js(&self, js: &str) {
+        unsafe { self.evaluateJavaScript_completionHandler(&ns(js), None) };
+    }
+
     pub fn send(&self, json: &str) {
         let js = format!("window.atlas&&atlas.recv({json})");
         unsafe { self.evaluateJavaScript_completionHandler(&ns(&js), None) };

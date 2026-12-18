@@ -1,5 +1,7 @@
 mod app;
 mod chrome;
+mod content;
+mod dev;
 mod dialogs;
 mod downloads;
 mod features;
@@ -8,9 +10,11 @@ mod menu;
 mod pages;
 mod scheme;
 mod search;
+mod spaces;
 mod state;
 mod tab;
 mod util;
+mod views;
 mod window;
 
 fn main() {

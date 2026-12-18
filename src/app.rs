@@ -138,10 +138,15 @@ impl App {
     fn handle(&mut self, ev: Event) {
         match ev {
             Event::Launched => {
+                let args: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
                 let space = self.session.active_space;
                 let w = self.open_window(WindowKind::Normal, space);
                 if let Some(t) = self.session.space(space).and_then(|s| s.last_tab) {
                     self.select_tab(w, t);
+                }
+                for a in args {
+                    let url = self.resolve(&a);
+                    self.open_in_new_tab(w, &url, true);
                 }
             }
             Event::Ui { window, msg } => self.on_ui(window, msg),
@@ -819,6 +824,10 @@ impl App {
         }
     }
 
+    pub fn dev_ui(&mut self, win: Id, msg: Value) {
+        self.on_ui(win, msg);
+    }
+
     fn on_ui(&mut self, win: Id, msg: Value) {
         let t = msg["t"].as_str().unwrap_or("");
         let id = msg["id"].as_u64();
@@ -1075,6 +1084,7 @@ impl App {
     }
 
     fn tick(&mut self) {
+        crate::dev::poll(self);
         if crate::downloads::active() && crate::downloads::poll_progress() {
             self.push_downloads();
         }

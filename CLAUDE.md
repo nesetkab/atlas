@@ -1,0 +1,38 @@
+# Atlas
+
+An Arc-style browser for macOS written in Rust on top of Apple WebKit (WKWebView) via the `objc2` crates. Goals in priority order: feels like Arc, fast, low memory.
+
+## Hard rules
+
+- Never write code comments. Keep code simple and idiomatic; match the surrounding style.
+- No emoji as UI icons. Icons are inline SVG with `stroke="currentColor"`, 16px grid, 1.4 stroke width (see `ICONS` in `src/ui/core.js`).
+- No generic "AI-looking" design (purple/blue gradients, glassmorphism cards). Reference is Arc itself: calm, tinted sidebar, white content card, one accent.
+- Everything runs on the main thread. Never block it (no sync network or long disk IO on main; use NSURLSession or a background thread + `Event::Async`).
+- Memory matters: tabs get a WKWebView only when shown or loading; background tabs hibernate (webview destroyed, state kept).
+- Commit messages: all lowercase, no punctuation except a `feat:`/`fix:`/`chore:` colon, max 10 words, no body, no co-author trailer.
+
+## Layout
+
+- `src/app.rs` – `App` state + event loop. All input becomes an `Event` passed to `dispatch()`; handlers mutate `App` and call `mark_full()` (full UI sync) or `mark_tab(id)` (tab patch). `flush()` pushes JSON to each window's chrome. Never hold a `RefCell` borrow across AppKit calls that can re-enter; use `dispatch` (queued while busy) instead of calling `App` directly from delegates.
+- `src/state.rs` – persisted model (`Session`: spaces, pinned tree with folders, unpinned "today" tabs, favorites, profiles, settings, archive, closed-tab stack). Saved to `~/Library/Application Support/Atlas/session.json`.
+- `src/window.rs` – `BrowserWindow`: NSWindow, flipped root view, chrome webview at the bottom, tab webviews mounted above it inside the content rect. Overlay mode raises the chrome above content (command bar, sidebar peek).
+- `src/chrome.rs` – `ChromeView` (WKWebView subclass) hosting the sidebar UI from `atlas://ui/index.html`; handles window dragging via rects reported by JS (`[data-drag]` elements).
+- `src/tab.rs` – content WKWebView creation, shared delegate (navigation, UI, KVO, script messages, downloads), per-profile data stores, the injected `src/ui/tab.js` (runs in the isolated `atlas` content world).
+- `src/scheme.rs` – `atlas://` scheme handler; `ui/*` serves chrome assets, everything else goes to `pages.rs`.
+- `src/menu.rs` – main menu and every keyboard shortcut. Menu items dispatch `Event::Command { name, arg }`; `"name:arg"` encodes a numeric arg.
+- `src/features.rs` – routes unknown UI messages and commands to feature modules in order: `spaces`, `content`, `views`, `pages`. Each exposes `init()`, `on_ui(app, win, t, msg) -> bool`, `command(app, win, name, arg) -> bool` (return true when handled).
+- `src/ui/` – chrome UI: `index.html`, `app.css`, `core.js` (state, theme, layout, IPC), `sidebar.js` (sidebar render + interaction), `palette.js` (command bar). Plain JS, no build step, no frameworks. New assets must be added to `scheme.rs::asset`.
+
+## IPC
+
+- JS → Rust: `post({ t: 'name', ...})` (JSON string over `webkit.messageHandlers.atlas`). Commands: `cmd('name', arg)` → `{t:'command', name, arg}`.
+- Rust → JS: `atlas.recv({ type, ... })`. Types: `state` (full), `tabs` (patch), `window`, `palette`, `results`, `toast`, `hover`, `downloads`. Unknown types go to `window.atlasExt[type]` if defined.
+- Tab pages → Rust: `tab.js` posts to `atlasTab` (isolated world). Internal `atlas://` pages post to `atlasInternal` (page world, origin-checked) → `pages::handle_internal`.
+
+## Build, run, test
+
+- `cargo build` (debug) / `cargo build --release`. `cargo test` for pure logic.
+- Run: `ATLAS_DEV=/path/to/cmdfile ./target/debug/atlas https://example.com`. Use a scratch data dir to avoid clobbering the real session: set `HOME` is NOT safe (WebKit uses it); instead set `ATLAS_DATA_DIR=/some/dir` (see `util::data_dir`).
+- Dev channel: append JSON lines to the `ATLAS_DEV` file; polled every second. `{"cmd":"newTab"}`, `{"cmd":"selectIndex","arg":2}`, `{"open":"github.com"}`, `{"ui":{"t":"selectTab","id":5}}`, `{"chromeEval":"js in sidebar"}`, `{"windowId":"/path/out"}` (writes CGWindowID), `{"dumpState":"/path/out.json"}`.
+- Screenshot a window: write `{"windowId":"$OUT"}`, wait, then `screencapture -x -o -l $(cat $OUT) shot.png` and look at it. Always verify UI work visually before calling it done.
+- Kill only your own instance (`kill <pid>`), never `pkill atlas` when other agents may be running theirs.

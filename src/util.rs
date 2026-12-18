@@ -24,8 +24,13 @@ pub fn now_ms() -> u64 {
 }
 
 pub fn data_dir() -> std::path::PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
-    let dir = std::path::Path::new(&home).join("Library/Application Support/Atlas");
+    let dir = match std::env::var("ATLAS_DATA_DIR") {
+        Ok(d) => std::path::PathBuf::from(d),
+        Err(_) => {
+            let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+            std::path::Path::new(&home).join("Library/Application Support/Atlas")
+        }
+    };
     let _ = std::fs::create_dir_all(&dir);
     dir
 }

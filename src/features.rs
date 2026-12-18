@@ -3,11 +3,25 @@ use crate::state::{Id, Session};
 use crate::window::BrowserWindow;
 use serde_json::Value;
 
-pub fn init() {}
+pub fn init() {
+    crate::spaces::init();
+    crate::content::init();
+    crate::views::init();
+}
 
-pub fn on_ui(_app: &mut App, _win: Id, _t: &str, _msg: &Value) {}
+pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) {
+    let _ = crate::spaces::on_ui(app, win, t, msg)
+        || crate::content::on_ui(app, win, t, msg)
+        || crate::views::on_ui(app, win, t, msg)
+        || crate::pages::on_ui(app, win, t, msg);
+}
 
-pub fn command(_app: &mut App, _win: Option<Id>, _name: &str, _arg: &Value) {}
+pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) {
+    let _ = crate::spaces::command(app, win, name, arg)
+        || crate::content::command(app, win, name, arg)
+        || crate::views::command(app, win, name, arg)
+        || crate::pages::command(app, win, name, arg);
+}
 
 pub fn strip_ephemeral(_s: &mut Session) {}
 

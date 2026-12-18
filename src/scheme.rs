@@ -11,7 +11,9 @@ pub fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
     Some(match path {
         "ui/index.html" | "ui/" | "ui" => (include_bytes!("ui/index.html"), "text/html"),
         "ui/app.css" => (include_bytes!("ui/app.css"), "text/css"),
-        "ui/app.js" => (include_bytes!("ui/app.js"), "text/javascript"),
+        "ui/core.js" => (include_bytes!("ui/core.js"), "text/javascript"),
+        "ui/sidebar.js" => (include_bytes!("ui/sidebar.js"), "text/javascript"),
+        "ui/palette.js" => (include_bytes!("ui/palette.js"), "text/javascript"),
         p => return crate::pages::asset(p),
     })
 }
