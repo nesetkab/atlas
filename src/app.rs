@@ -40,7 +40,7 @@ pub enum TabEvent {
     OpenUrl { url: String, foreground: bool },
     LinkNavigation { url: String },
     Finished,
-    Failed { message: String },
+    Failed { message: String, url: String, code: isize },
     Crashed,
     CloseRequested,
 }
@@ -125,7 +125,13 @@ impl App {
     fn new(mtm: MainThreadMarker) -> Self {
         App {
             mtm,
-            session: Session::load(),
+            session: {
+                let mut s = Session::load();
+                if let Some(e) = crate::search::ENGINES.iter().find(|e| e.search == s.settings.search_engine) {
+                    s.settings.search_engine = e.id.to_string();
+                }
+                s
+            },
             windows: Vec::new(),
             runtime: HashMap::new(),
             key_window: None,
@@ -413,6 +419,7 @@ impl App {
         if stolen {
             self.dirty_full = true;
         }
+        crate::content::on_layout(self, win);
     }
 
     fn profile_store_for(&self, tab: Id, win: Id) -> Option<String> {
@@ -440,7 +447,8 @@ impl App {
         rt.webview = Some(wv.clone());
         rt.crashed = false;
         rt.error = None;
-        if rt.zoom > 0.0 && rt.zoom != 1.0 {
+        rt.zoom = crate::content::site_zoom(&self.session.settings, &url);
+        if rt.zoom != 1.0 {
             unsafe { wv.setPageZoom(rt.zoom) };
         }
         self.mark_tab(tab);
@@ -500,6 +508,8 @@ impl App {
         if let Some(t) = self.session.tabs.get_mut(&tab) {
             t.last_active = now_ms();
         }
+        let prev = self.window(win).and_then(|w| w.active);
+        crate::content::on_select(self, win, prev, tab);
         if let Some(w) = self.window_mut(win) {
             w.active = Some(tab);
         }
@@ -755,12 +765,22 @@ impl App {
     }
 
     pub fn send_to(&self, win: Id, value: Value) {
+        if value["type"] == "toast" {
+            crate::hud::toast(self, win, value["text"].as_str().unwrap_or(""));
+            return;
+        }
         if let Some(w) = self.window(win) {
             w.chrome.send(&value.to_string());
         }
     }
 
     pub fn broadcast(&self, value: Value) {
+        if value["type"] == "toast" {
+            if let Some(w) = self.target_window() {
+                crate::hud::toast(self, w, value["text"].as_str().unwrap_or(""));
+            }
+            return;
+        }
         let s = value.to_string();
         for w in &self.windows {
             if w.ready {
@@ -771,10 +791,14 @@ impl App {
 
     fn push_downloads(&self) {
         self.broadcast(json!({ "type": "downloads", "items": crate::downloads::list() }));
+        crate::pages::downloads_changed(self);
     }
 
     fn on_tab(&mut self, tab: Id, ev: TabEvent) {
         if !self.session.tabs.contains_key(&tab) {
+            return;
+        }
+        if crate::content::on_tab(self, tab, &ev) {
             return;
         }
         match ev {
@@ -841,10 +865,7 @@ impl App {
             }
             TabEvent::Hover(url) => {
                 crate::views::note_hover(tab, &url);
-                let wins: Vec<Id> = self.windows.iter().filter(|w| w.shown_tabs().contains(&tab)).map(|w| w.id).collect();
-                for w in wins {
-                    self.send_to(w, json!({ "type": "hover", "url": url, "tab": tab }));
-                }
+                crate::hud::hover(self, tab, &url);
                 return;
             }
             TabEvent::Internal(payload) => {
@@ -883,24 +904,12 @@ impl App {
                     }
                 }
             }
-            TabEvent::Failed { message } => {
+            TabEvent::Failed { message, .. } => {
                 if let Some(rt) = self.runtime.get_mut(&tab) {
                     rt.error = Some(message);
                 }
             }
-            TabEvent::Crashed => {
-                let visible = self.windows.iter().any(|w| w.shown_tabs().contains(&tab));
-                if visible {
-                    if let Some(wv) = self.webview(tab) {
-                        unsafe { wv.reload() };
-                    }
-                } else {
-                    self.unload_tab(tab);
-                }
-                if let Some(rt) = self.runtime.get_mut(&tab) {
-                    rt.crashed = !visible;
-                }
-            }
+            TabEvent::Crashed => {}
             TabEvent::CloseRequested => {
                 self.close_tab(tab);
                 return;
@@ -1140,7 +1149,7 @@ impl App {
             "copyUrl" => {
                 if let Some(url) = active.and_then(|t| self.session.tabs.get(&t)).map(|t| t.url.clone()) {
                     self.copy_text(&url);
-                    self.send_to(win, json!({ "type": "toast", "text": "Copied URL to clipboard" }));
+                    crate::hud::toast(self, win, "Copied URL to clipboard");
                 }
             }
             "togglePin" => {
@@ -1166,24 +1175,6 @@ impl App {
                 let n = arg.as_u64().unwrap_or(1) as usize;
                 if let Some(s) = self.session.spaces.get(n.saturating_sub(1)).map(|s| s.id) {
                     self.switch_space(win, s);
-                }
-            }
-            "zoomIn" | "zoomOut" | "zoomReset" => {
-                if let Some(t) = active {
-                    if let Some(wv) = self.webview(t) {
-                        let cur = unsafe { wv.pageZoom() };
-                        let steps = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
-                        let next = match name {
-                            "zoomIn" => steps.iter().copied().find(|s| *s > cur + 0.01).unwrap_or(3.0),
-                            "zoomOut" => steps.iter().rev().copied().find(|s| *s < cur - 0.01).unwrap_or(0.5),
-                            _ => 1.0,
-                        };
-                        unsafe { wv.setPageZoom(next) };
-                        if let Some(rt) = self.runtime.get_mut(&t) {
-                            rt.zoom = next;
-                        }
-                        self.send_to(win, json!({ "type": "toast", "text": format!("Zoom {}%", (next * 100.0).round()) }));
-                    }
                 }
             }
             "archiveTab" => {
@@ -1237,6 +1228,7 @@ impl App {
 
     fn tick(&mut self) {
         crate::dev::poll(self);
+        crate::content::tick(self);
         if crate::downloads::active() && crate::downloads::poll_progress() {
             self.push_downloads();
         }

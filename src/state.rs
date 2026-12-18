@@ -81,6 +81,9 @@ pub struct Settings {
     pub sidebar_right: bool,
     pub developer_mode: bool,
     pub little_arc_external: bool,
+    pub block_allowlist: Vec<String>,
+    pub auto_pip: bool,
+    pub site_zoom: BTreeMap<String, f64>,
 }
 
 impl Default for Settings {
@@ -95,6 +98,9 @@ impl Default for Settings {
             sidebar_right: false,
             developer_mode: false,
             little_arc_external: false,
+            block_allowlist: Vec::new(),
+            auto_pip: true,
+            site_zoom: BTreeMap::new(),
         }
     }
 }

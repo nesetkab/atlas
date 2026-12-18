@@ -210,12 +210,6 @@ function positionFloating() {
   const pal = $('palette');
   pal.style.left = Math.round(x + w / 2 - Math.min(640, innerWidth * 0.8) / 2) + 'px';
   pal.style.top = Math.round(y + Math.min(h * 0.18, 140)) + 'px';
-  const hover = $('hover');
-  hover.style.left = x + 8 + 'px';
-  hover.style.top = y + h - 32 + 'px';
-  const toast = $('toast');
-  toast.style.right = innerWidth - (x + w) + 16 + 'px';
-  toast.style.top = y + h - 56 + 'px';
 }
 
 function setOverlay(on) {
@@ -249,27 +243,6 @@ function sendDragRects() {
   }, 30);
 }
 
-let toastTimer = 0;
-function toast(text) {
-  const el = $('toast');
-  el.textContent = text;
-  el.classList.add('on');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('on'), 1800);
-}
-
-let hoverTimer = 0;
-function showHover(url) {
-  const el = $('hover');
-  clearTimeout(hoverTimer);
-  if (url) {
-    el.textContent = url;
-    el.style.opacity = '1';
-  } else {
-    hoverTimer = setTimeout(() => (el.style.opacity = '0'), 120);
-  }
-}
-
 window.atlas = {
   recv(msg) {
     switch (msg.type) {
@@ -295,12 +268,6 @@ window.atlas = {
         break;
       case 'results':
         onResults(msg);
-        break;
-      case 'toast':
-        toast(msg.text);
-        break;
-      case 'hover':
-        showHover(msg.url);
         break;
       case 'downloads':
         S.downloads = msg.items;

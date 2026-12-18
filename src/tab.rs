@@ -28,6 +28,17 @@ define_class!(
     unsafe impl NSObjectProtocol for TabDelegate {}
 
     impl TabDelegate {
+        #[unsafe(method_id(_webCryptoMasterKeyForWebView:))]
+        fn web_crypto_key(&self, _webview: &WKWebView) -> Option<Retained<objc2_foundation::NSData>> {
+            Some(objc2_foundation::NSData::with_bytes(&web_crypto_master_key()))
+        }
+
+        #[unsafe(method(_webCryptoMasterKeyForWebView:completionHandler:))]
+        fn web_crypto_key_async(&self, _webview: &WKWebView, handler: &block2::DynBlock<dyn Fn(*mut objc2_foundation::NSData)>) {
+            let data = objc2_foundation::NSData::with_bytes(&web_crypto_master_key());
+            handler.call((Retained::as_ptr(&data) as *mut objc2_foundation::NSData,));
+        }
+
         #[unsafe(method(observeValueForKeyPath:ofObject:change:context:))]
         fn observe(&self, key: Option<&NSString>, object: Option<&AnyObject>, _change: Option<&NSDictionary>, _ctx: *mut c_void) {
             let (Some(key), Some(object)) = (key, object) else { return };
@@ -121,9 +132,15 @@ define_class!(
         fn did_fail_provisional(&self, webview: &WKWebView, _nav: Option<&WKNavigation>, error: &objc2_foundation::NSError) {
             if let Some(tab) = tab_for(webview) {
                 let code = error.code();
-                if code != -999 && code != 102 {
-                    let msg = error.localizedDescription().to_string();
-                    dispatch(Event::Tab { tab, ev: TabEvent::Failed { message: msg } });
+                if code != -999 && code != 102 && code != 204 {
+                    let message = error.localizedDescription().to_string();
+                    let url = error
+                        .userInfo()
+                        .objectForKey(&ns("NSErrorFailingURLStringKey"))
+                        .and_then(|o| o.downcast::<NSString>().ok())
+                        .map(|s| s.to_string())
+                        .unwrap_or_default();
+                    dispatch(Event::Tab { tab, ev: TabEvent::Failed { message, url, code } });
                 }
             }
         }
@@ -224,6 +241,27 @@ define_class!(
         }
     }
 );
+
+fn web_crypto_master_key() -> Vec<u8> {
+    let path = crate::util::data_dir().join("webcrypto.key");
+    if let Ok(bytes) = std::fs::read(&path) {
+        if bytes.len() == 16 {
+            return bytes;
+        }
+    }
+    let mut key = vec![0u8; 16];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        use std::io::Read;
+        let _ = f.read_exact(&mut key);
+    }
+    let _ = std::fs::write(&path, &key);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    key
+}
 
 fn create_webview_for(webview: &WKWebView, config: &WKWebViewConfiguration, action: &WKNavigationAction, features: &WKWindowFeatures) -> Option<Retained<WKWebView>> {
     let opener = tab_for(webview)?;
@@ -341,6 +379,11 @@ pub fn new_configuration(store: &WKWebsiteDataStore, mtm: MainThreadMarker) -> R
         let prefs = config.preferences();
         prefs.setElementFullscreenEnabled(true);
         prefs.setTabFocusesLinks(false);
+        prefs.setFraudulentWebsiteWarningEnabled(true);
+        if prefs.respondsToSelector(objc2::sel!(_setAllowsPictureInPictureMediaPlayback:)) {
+            let _: () = msg_send![&*prefs, _setAllowsPictureInPictureMediaPlayback: true];
+        }
+        config.setUpgradeKnownHostsToHTTPS(true);
         let _: () = msg_send![&*prefs, setValue: &*objc2_foundation::NSNumber::new_bool(true), forKey: &*ns("developerExtrasEnabled")];
         config
     }

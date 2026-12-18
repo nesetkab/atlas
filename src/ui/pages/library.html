@@ -1,0 +1,199 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Library</title>
+<link rel="stylesheet" href="atlas://pages/pages.css">
+<style>
+.bar .seg { margin-left: 14px; }
+#list { padding-bottom: 80px; }
+.dl { grid-template-columns: 34px minmax(0, 1fr) auto; min-height: 54px; padding-top: 7px; padding-bottom: 7px; }
+.tile {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--fg-2);
+  font: 650 9px/1 var(--font);
+  letter-spacing: 0.04em;
+}
+.dl .meta { display: flex; align-items: center; gap: 8px; color: var(--fg-3); font-size: 12px; margin-top: 2px; min-width: 0; }
+.dl .meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl .meta .bad { color: var(--danger); }
+.progress { flex: none; width: 160px; height: 4px; border-radius: 2px; background: var(--field); overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.3s; }
+.dl.active .actions { opacity: 1; }
+.dl.gone .title { color: var(--fg-3); }
+.ar { grid-template-columns: 16px minmax(0, 1fr) auto auto; }
+.ar .host { color: var(--fg-3); margin-left: 8px; }
+.ar .when { color: var(--fg-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.hint { color: var(--fg-3); font-size: 12px; padding: 14px 0 0; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="bar">
+      <h1>Library</h1>
+      <div class="seg" id="seg"><button data-v="downloads">Downloads</button><button data-v="archive">Archive</button></div>
+      <span class="spacer"></span>
+      <label class="search"><input id="q" placeholder="Search" autocomplete="off" spellcheck="false"></label>
+      <button class="btn" id="clear">Clear</button>
+    </div>
+  </div>
+</header>
+<main class="wrap" id="list"></main>
+<script src="atlas://pages/pages.js"></script>
+<script>
+const st = { view: 'downloads', downloads: [], archive: [], q: '' };
+$('.search').insertAdjacentHTML('afterbegin', icon('search'));
+
+function setView(v) {
+  st.view = v === 'archive' ? 'archive' : 'downloads';
+  document.title = st.view === 'archive' ? 'Archive' : 'Downloads';
+  $$('#seg button').forEach((b) => b.classList.toggle('on', b.dataset.v === st.view));
+  $('#q').placeholder = st.view === 'archive' ? 'Search archived tabs' : 'Search downloads';
+  render();
+}
+
+$('#seg').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  history.replaceState(null, '', `#${b.dataset.v}`);
+  setView(b.dataset.v);
+});
+
+addEventListener('hashchange', () => setView(location.hash.slice(1)));
+
+const match = (...fields) => {
+  const q = st.q.toLowerCase();
+  return !q || fields.some((f) => (f || '').toLowerCase().includes(q));
+};
+
+function ext(name) {
+  const m = /\.([a-z0-9]{1,4})$/i.exec(name || '');
+  return m ? m[1].toUpperCase() : '';
+}
+
+function dlMeta(d) {
+  const host = hostOf(d.source);
+  switch (d.state) {
+    case 'starting':
+      return '<span>Starting…</span>';
+    case 'downloading':
+      return `<span class="progress"><i style="width:${(d.progress * 100).toFixed(1)}%"></i></span><span>${Math.round(d.progress * 100)}% · ${esc(host)}</span>`;
+    case 'failed':
+      return `<span class="bad">Failed</span><span>${esc(host)}</span>`;
+    case 'cancelled':
+      return `<span>Cancelled · ${esc(host)}</span>`;
+    default:
+      return `<span>${esc(host)} · ${esc(ago(d.started))}</span>`;
+  }
+}
+
+function renderDownloads() {
+  const items = st.downloads.filter((d) => match(d.filename, d.source));
+  $('#clear').disabled = !st.downloads.some((d) => !['starting', 'downloading'].includes(d.state));
+  if (!items.length) {
+    return st.q
+      ? `<div class="empty">${icon('search')}<b>No results</b>No downloads match "${esc(st.q)}".</div>`
+      : `<div class="empty">${icon('download')}<b>No downloads</b>Files you download in this session show up here.</div>`;
+  }
+  return `<div class="day">${items.map((d) => {
+    const active = d.state === 'downloading' || d.state === 'starting';
+    const done = d.state === 'done';
+    const name = d.filename || hostOf(d.source) || 'Download';
+    const actions = active
+      ? `<button class="icon-btn danger" data-act="cancelDownload" title="Cancel">${icon('close')}</button>`
+      : done
+        ? `<button class="icon-btn" data-act="openDownload" title="Open">${icon('external')}</button><button class="icon-btn" data-act="revealDownload" title="Show in Finder">${icon('folder')}</button>`
+        : '';
+    return `<div class="row dl${active ? ' active' : ''}${done ? '' : ' gone'}" data-id="${d.id}" data-done="${done}">
+      <span class="tile">${esc(ext(name)) || icon('doc')}</span>
+      <div style="min-width:0"><div class="title">${esc(name)}</div><div class="meta">${dlMeta(d)}</div></div>
+      <span class="actions">${actions}</span>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function renderArchive() {
+  const items = st.archive.filter((t) => match(t.title, t.url));
+  $('#clear').disabled = !st.archive.length;
+  if (!items.length) {
+    return st.q
+      ? `<div class="empty">${icon('search')}<b>No results</b>No archived tabs match "${esc(st.q)}".</div>`
+      : `<div class="empty">${icon('archive')}<b>Archive is empty</b>Unpinned tabs you close or that auto-archive land here.</div>`;
+  }
+  const groups = groupByDay(items.slice().sort((a, b) => b.lastActive - a.lastActive), 'lastActive');
+  return groups.map((g) => {
+    const [a, b] = dayTitle(g.key);
+    return `<div class="day"><h3>${esc(a)}<span>${esc(b)}</span></h3>${g.items.map((t) => `
+      <div class="row ar" data-id="${t.id}" title="${esc(t.url)}">
+        ${faviconHTML(t.url, t.favicon)}
+        <span class="title">${esc(t.title || hostOf(t.url))}<span class="host">${esc(hostOf(t.url))}</span></span>
+        <span class="when">${esc(timeOf(t.lastActive))}</span>
+        <span class="actions">
+          <button class="icon-btn" data-act="restore" title="Restore to sidebar">${icon('restore')}</button>
+          <button class="icon-btn danger" data-act="deleteArchived" title="Delete">${icon('trash')}</button>
+        </span>
+      </div>`).join('')}</div>`;
+  }).join('') + '<div class="hint">Click a tab to bring it back to your sidebar.</div>';
+}
+
+function render() {
+  $('#list').innerHTML = st.view === 'archive' ? renderArchive() : renderDownloads();
+}
+
+$('#list').addEventListener('click', (e) => {
+  const row = e.target.closest('.row');
+  if (!row) return;
+  const id = Number(row.dataset.id);
+  const act = e.target.closest('[data-act]');
+  if (act) {
+    send(act.dataset.act, { id });
+    if (act.dataset.act === 'deleteArchived') {
+      st.archive = st.archive.filter((t) => t.id !== id);
+      render();
+    }
+    return;
+  }
+  if (row.classList.contains('ar')) send('restore', { id, background: e.metaKey });
+  else if (row.dataset.done === 'true') send('openDownload', { id });
+});
+
+$('#clear').addEventListener('click', (e) => {
+  if (st.view === 'downloads') {
+    send('clearDownloads');
+    return;
+  }
+  openMenu(e.currentTarget, [
+    { label: `${st.archive.length} archived tab${st.archive.length === 1 ? '' : 's'}` },
+    { name: 'Delete all archived tabs', danger: true, run: () => send('clearArchive') },
+  ]);
+});
+
+$('#q').addEventListener('input', () => {
+  st.q = $('#q').value.trim();
+  render();
+});
+
+on('downloads', (m) => {
+  st.downloads = m.items;
+  if (st.view === 'downloads') render();
+});
+
+on('archive', (m) => {
+  st.archive = m.items;
+  if (st.view === 'archive') render();
+});
+
+setInterval(() => { if (st.view === 'downloads' && !document.hidden && st.downloads.length) render(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) send('get'); });
+setView(location.hash.slice(1));
+send('get');
+</script>
+</body>
+</html>

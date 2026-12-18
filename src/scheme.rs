@@ -39,7 +39,7 @@ define_class!(
                 let rest = full.strip_prefix("atlas://").unwrap_or("");
                 let (status, body, mime): (isize, std::borrow::Cow<'static, [u8]>, &str) = match asset(rest) {
                     Some((bytes, mime)) => (200, bytes.into(), mime),
-                    None => match crate::pages::dynamic(rest) {
+                    None => match crate::content::dynamic(rest).or_else(|| crate::pages::dynamic(rest)) {
                         Some((bytes, mime)) => (200, bytes.into(), mime),
                         None => (404, b"Not found".as_slice().into(), "text/plain"),
                     },
