@@ -358,6 +358,11 @@ impl App {
     pub fn open_window_with(&mut self, kind: WindowKind, space: Id, frame: Option<NSRect>) -> Id {
         let id = self.session.alloc_id();
         let w = BrowserWindow::new(id, kind, space, frame, self.mtm);
+        if let Some(theme) = self.session.space(space).map(|s| s.theme.clone()) {
+            let dark = crate::backdrop::theme_dark(&theme, kind == WindowKind::Incognito, crate::hud::is_dark(&w.root));
+            w.backdrop.apply_theme(&theme, dark, 0.0);
+        }
+        w.layout_backdrop(&[], w.content_rect(self.session.settings.sidebar_width, self.session.settings.sidebar_right));
         w.window.makeKeyAndOrderFront(None);
         crate::bench::mark("window");
         self.windows.push(w);
@@ -415,6 +420,8 @@ impl App {
             w.mount(&mounts);
             let added = w.sync_dividers(&frames, mtm);
             crate::views::after_layout(w, content, added);
+            w.place_chrome(sw, right);
+            w.layout_backdrop(&frames, content);
         }
         if stolen {
             self.dirty_full = true;
@@ -753,8 +760,10 @@ impl App {
     }
 
     pub fn set_overlay(&mut self, win: Id, on: bool) {
+        let (sw, right) = (self.session.settings.sidebar_width, self.session.settings.sidebar_right);
         if let Some(w) = self.window_mut(win) {
             w.set_overlay(on);
+            w.place_chrome(sw, right);
         }
     }
 
@@ -1016,6 +1025,11 @@ impl App {
             }
             "overlay" => self.set_overlay(win, msg["on"].as_bool().unwrap_or(false)),
             "painted" => crate::bench::mark("chrome-paint"),
+            "backdrop" => {
+                if let Some(w) = self.window(win) {
+                    crate::backdrop::on_message(&w.backdrop, &msg);
+                }
+            }
             "log" => eprintln!("[chrome {win}] {}", msg["msg"].as_str().unwrap_or("")),
             "dragRects" => {
                 if let Some(w) = self.window(win) {

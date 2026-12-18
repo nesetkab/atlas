@@ -1,4 +1,4 @@
-.vpanes { position: fixed; inset: 0; pointer-events: none; }
+.vpanes { display: none; }
 .vpane {
   position: absolute;
   border-radius: 8px;

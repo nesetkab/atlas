@@ -1,4 +1,5 @@
 mod app;
+mod backdrop;
 mod bench;
 mod blocker;
 mod chrome;

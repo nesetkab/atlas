@@ -280,9 +280,7 @@ function localSwitch(id, from = 1) {
     applyTheme(UI.pop?.theme);
     post({ t: 'switchSpace', id });
   } else {
-    const b = $('bg-b');
-    b.style.transition = '';
-    b.style.opacity = '0';
+    cancelPreviewBg();
   }
   UI.idx = i;
   setRail(i, true);
@@ -308,7 +306,7 @@ function onWheel(e) {
   const dx = next ? w.dx : Math.sign(w.dx) * Math.min(W * 0.2, Math.abs(w.dx) * 0.28);
   setRail(UI.idx, false, dx);
   w.p = Math.min(1, Math.abs(dx) / W);
-  if (next) previewBg(themeColors(next.theme).bg, w.p);
+  if (next) previewBg(next.theme, w.p);
   if (next && Math.abs(w.dx) > W * 0.5) {
     w.done = true;
     localSwitch(next.id, 1 - w.p);

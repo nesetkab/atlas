@@ -1,4 +1,5 @@
 use crate::app::{dispatch, Event, WindowEvent};
+use crate::backdrop::{Backdrop, Card};
 use crate::chrome::ChromeView;
 use crate::state::Id;
 use crate::util::ns;
@@ -225,6 +226,7 @@ pub struct BrowserWindow {
     pub window: Retained<NSWindow>,
     pub root: Retained<RootView>,
     pub chrome: Retained<ChromeView>,
+    pub backdrop: Backdrop,
     _delegate: Retained<WindowDelegate>,
     pub space: Id,
     pub active: Option<Id>,
@@ -290,6 +292,8 @@ impl BrowserWindow {
         let chrome = ChromeView::new(id, mtm, hash);
         chrome.setFrame(root.bounds());
         chrome.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
+        let backdrop = Backdrop::new(root.bounds(), kind == WindowKind::Popup, mtm);
+        root.addSubview(&backdrop.view);
         root.addSubview(&chrome);
         let delegate: Retained<WindowDelegate> =
             unsafe { msg_send![super(WindowDelegate::alloc(mtm).set_ivars(WindowDelegateIvars { window: Cell::new(id) })), init] };
@@ -300,6 +304,7 @@ impl BrowserWindow {
             window,
             root,
             chrome,
+            backdrop,
             _delegate: delegate,
             space,
             active: None,
@@ -455,6 +460,51 @@ impl BrowserWindow {
         });
     }
 
+    pub fn chrome_frame(&self, sidebar_width: f64, sidebar_right: bool) -> NSRect {
+        let b = self.root.bounds();
+        let (w, h) = (b.size.width, b.size.height);
+        if self.overlay || self.visible_tabs().is_empty() {
+            return b;
+        }
+        match self.kind {
+            WindowKind::Little => NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(w, LITTLE_BAR + 2.0)),
+            WindowKind::Popup => NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(w, POPUP_BAR + 2.0)),
+            _ => {
+                let width = if self.sidebar_visible { sidebar_width + 4.0 } else { 10.0 };
+                let x = if sidebar_right { w - width } else { 0.0 };
+                NSRect::new(NSPoint::new(x, 0.0), NSSize::new(width, h))
+            }
+        }
+    }
+
+    pub fn place_chrome(&self, sidebar_width: f64, sidebar_right: bool) {
+        let frame = self.chrome_frame(sidebar_width, sidebar_right);
+        let b = self.root.bounds();
+        let mut mask = NSAutoresizingMaskOptions::empty();
+        if frame.size.width == b.size.width {
+            mask |= NSAutoresizingMaskOptions::ViewWidthSizable;
+        } else if frame.origin.x > 0.0 {
+            mask |= NSAutoresizingMaskOptions::ViewMinXMargin;
+        }
+        if frame.size.height == b.size.height {
+            mask |= NSAutoresizingMaskOptions::ViewHeightSizable;
+        }
+        self.chrome.setAutoresizingMask(mask);
+        if self.chrome.frame() != frame {
+            self.chrome.setFrame(frame);
+        }
+    }
+
+    pub fn layout_backdrop(&self, frames: &[(Id, NSRect)], content: NSRect) {
+        let split = self.is_split();
+        let cards = if frames.is_empty() {
+            vec![Card { rect: content, active: false }]
+        } else {
+            frames.iter().map(|(id, rect)| Card { rect: *rect, active: split && self.active == Some(*id) }).collect()
+        };
+        self.backdrop.layout(cards);
+    }
+
     pub fn set_overlay(&mut self, on: bool) {
         if self.overlay == on {
             return;
@@ -464,7 +514,7 @@ impl BrowserWindow {
             self.raise_chrome();
             self.window.makeFirstResponder(Some(&self.chrome));
         } else {
-            self.root.addSubview_positioned_relativeTo(&self.chrome, NSWindowOrderingMode::Below, None);
+            self.root.addSubview_positioned_relativeTo(&self.chrome, NSWindowOrderingMode::Above, Some(&self.backdrop.view));
             self.focus_content();
         }
     }

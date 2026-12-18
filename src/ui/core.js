@@ -145,26 +145,19 @@ function themeColors(th) {
 
 const BG = { cur: '' };
 
-function paintBg(bg, from = 1) {
-  if (bg === BG.cur) return;
-  const a = $('bg-a'), b = $('bg-b');
-  if (BG.cur && from > 0) {
-    b.style.transition = 'none';
-    b.style.background = BG.cur;
-    b.style.opacity = String(from);
-    b.offsetWidth;
-    b.style.transition = '';
-    b.style.opacity = '0';
-  }
-  a.style.background = bg;
-  BG.cur = bg;
+function paintBg(theme, dark, from = 1) {
+  const key = JSON.stringify([theme, dark]);
+  if (key === BG.cur) return;
+  BG.cur = key;
+  post({ t: 'backdrop', theme, dark, from });
 }
 
-function previewBg(bg, p) {
-  const b = $('bg-b');
-  b.style.transition = 'none';
-  b.style.background = bg;
-  b.style.opacity = String(Math.max(0, Math.min(1, p)));
+function previewBg(theme, p) {
+  post({ t: 'backdrop', theme, dark: themeIsDark(theme || {}), preview: Math.max(0, Math.min(1, p)) });
+}
+
+function cancelPreviewBg() {
+  post({ t: 'backdrop', cancel: true });
 }
 
 function applyTheme(override) {
@@ -175,7 +168,7 @@ function applyTheme(override) {
   root.toggleAttribute('data-dark', t.dark);
   root.style.setProperty('--accent', t.accent);
   root.style.setProperty('--side-bg', t.bg);
-  paintBg(t.bg, S.bgFrom ?? 1);
+  paintBg(override || space.theme, t.dark, S.bgFrom ?? 1);
   S.bgFrom = null;
 }
 
@@ -186,22 +179,7 @@ function layoutFrame() {
   Object.assign(f.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
   const sw = S.data.settings.sidebarWidth || 250;
   document.documentElement.style.setProperty('--sidebar', sw + 'px');
-  updateHole();
   positionFloating();
-}
-
-function updateHole() {
-  const bg = $('bg');
-  if (!S.win || !document.body.classList.contains('overlay') || !document.body.classList.contains('has-tab')) {
-    bg.style.clipPath = '';
-    return;
-  }
-  const W = innerWidth, H = innerHeight;
-  const [x, y, w, h] = S.win.content;
-  const r = 8;
-  const path = `M0 0H${W}V${H}H0Z M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
-  bg.style.clipPath = `path(evenodd, "${path}")`;
-  $('frame').style.visibility = 'hidden';
 }
 
 function positionFloating() {
@@ -216,8 +194,6 @@ function setOverlay(on) {
   if (S.overlayLocal === on) return;
   S.overlayLocal = on;
   document.body.classList.toggle('overlay', on);
-  $('frame').style.visibility = '';
-  updateHole();
   post({ t: 'overlay', on });
 }
 
@@ -281,3 +257,7 @@ window.atlas = {
   },
 };
 
+addEventListener('resize', () => {
+  positionFloating();
+  sendDragRects();
+});
