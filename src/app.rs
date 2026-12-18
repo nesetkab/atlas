@@ -67,6 +67,7 @@ pub struct TabRuntime {
     pub zoom: f64,
     pub last_shown: Option<Instant>,
     pub dirty: bool,
+    pub saved: Option<(String, Retained<objc2::runtime::AnyObject>)>,
 }
 
 pub struct App {
@@ -471,8 +472,11 @@ impl App {
         let ds = tab::data_store(store.as_deref(), self.mtm);
         let config = crate::extensions::page_configuration(&url).unwrap_or_else(|| tab::new_configuration(&ds, self.mtm));
         let wv = tab::make_webview(tab, &config, self.mtm);
-        if !url.is_empty() {
-            tab::load(&wv, &url);
+        let saved = self.runtime.get_mut(&tab).and_then(|r| r.saved.take()).filter(|(u, _)| *u == url);
+        match saved {
+            Some((_, state)) => unsafe { wv.setInteractionState(Some(&state)) },
+            None if !url.is_empty() => tab::load(&wv, &url),
+            None => {}
         }
         let rt = self.runtime.entry(tab).or_default();
         rt.webview = Some(wv.clone());
@@ -492,8 +496,10 @@ impl App {
         for w in self.windows.iter_mut() {
             w.unmount(tab);
         }
+        let url = self.session.tabs.get(&tab).map(|t| t.url.clone()).unwrap_or_default();
         if let Some(rt) = self.runtime.get_mut(&tab) {
             if let Some(wv) = rt.webview.take() {
+                rt.saved = unsafe { wv.interactionState() }.map(|s| (url, s));
                 tab::destroy(&wv);
             }
             rt.loading = false;
