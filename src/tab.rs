@@ -249,7 +249,7 @@ define_class!(
     }
 );
 
-fn web_crypto_master_key() -> Vec<u8> {
+pub fn web_crypto_master_key() -> Vec<u8> {
     let path = crate::util::data_dir().join("webcrypto.key");
     if let Ok(bytes) = std::fs::read(&path) {
         if bytes.len() == 16 {
@@ -384,6 +384,7 @@ pub fn new_configuration(store: &WKWebsiteDataStore, mtm: MainThreadMarker) -> R
         config.setWebsiteDataStore(store);
         config.setApplicationNameForUserAgent(Some(&ns("Version/26.0 Safari/605.1.15")));
         config.setURLSchemeHandler_forURLScheme(Some(ProtocolObject::from_ref(&*scheme_handler())), &ns("atlas"));
+        crate::extensions::configure(&config);
         let prefs = config.preferences();
         prefs.setElementFullscreenEnabled(true);
         prefs.setTabFocusesLinks(false);
@@ -468,7 +469,7 @@ pub fn eval_in_atlas_world(webview: &WKWebView, js: &str) {
 
 fn is_external_scheme(url: &str) -> bool {
     let scheme = url.split(':').next().unwrap_or("").to_ascii_lowercase();
-    !matches!(scheme.as_str(), "http" | "https" | "about" | "data" | "blob" | "file" | "atlas" | "javascript" | "")
+    !matches!(scheme.as_str(), "http" | "https" | "about" | "data" | "blob" | "file" | "atlas" | "javascript" | "webkit-extension" | "")
 }
 
 fn open_external(url: &str) {
