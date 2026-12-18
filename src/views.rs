@@ -289,6 +289,7 @@ pub fn init() {
 pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) -> bool {
     match t {
         "littleToMain" => little_to_main(app, win),
+        "devLog" => eprintln!("DEVLOG {win} {}", msg["v"]),
         "peekOpenTab" => peek_to_tab(app, win),
         "splitRemove" => {
             if let Some(id) = msg["id"].as_u64() {

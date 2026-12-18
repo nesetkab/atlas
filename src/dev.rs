@@ -75,7 +75,8 @@ pub fn poll(app: &mut App) {
         } else if let (Some(msg), Some(w)) = (v.get("ui"), win) {
             app.dev_ui(w, msg.clone());
         } else if let (Some(js), Some(w)) = (v["chromeEval"].as_str(), win) {
-            if let Some(bw) = app.window(w) {
+            let target = v["kind"].as_str().and_then(|k| app.windows.iter().rev().find(|w| w.kind.name() == k)).or(app.window(w));
+            if let Some(bw) = target {
                 bw.chrome.eval_js(js);
             }
         } else if let Some(out) = v["windowId"].as_str() {
