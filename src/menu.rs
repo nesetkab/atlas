@@ -131,6 +131,8 @@ pub fn install(mtm: MainThreadMarker) {
             Cmd("Reopen Closed Tab", "reopenClosed", "t", CMD | SHIFT),
             Sep,
             Cmd("Print…", "print", "p", CMD),
+            Sep,
+            Cmd("Import from Arc…", "importArc", "", 0),
         ],
     );
     add_submenu(mtm, &bar, &file);

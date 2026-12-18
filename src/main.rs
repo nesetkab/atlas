@@ -6,6 +6,7 @@ mod dialogs;
 mod downloads;
 mod features;
 mod history;
+mod import;
 mod menu;
 mod pages;
 mod scheme;

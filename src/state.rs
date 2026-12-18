@@ -123,10 +123,11 @@ impl Session {
     }
 
     pub fn load() -> Session {
-        let mut s = std::fs::read(Self::path())
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Session>(&b).ok())
-            .unwrap_or_default();
+        Self::load_from_bytes(&std::fs::read(Self::path()).unwrap_or_default())
+    }
+
+    pub fn load_from_bytes(bytes: &[u8]) -> Session {
+        let mut s = serde_json::from_slice::<Session>(bytes).unwrap_or_default();
         s.repair();
         s
     }

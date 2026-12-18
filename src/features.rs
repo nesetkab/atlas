@@ -17,7 +17,8 @@ pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) {
 }
 
 pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) {
-    let _ = crate::spaces::command(app, win, name, arg)
+    let _ = crate::import::command(app, win, name, arg)
+        || crate::spaces::command(app, win, name, arg)
         || crate::content::command(app, win, name, arg)
         || crate::views::command(app, win, name, arg)
         || crate::pages::command(app, win, name, arg);
