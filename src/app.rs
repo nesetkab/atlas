@@ -125,7 +125,13 @@ impl App {
     fn new(mtm: MainThreadMarker) -> Self {
         App {
             mtm,
-            session: Session::load(),
+            session: {
+                let mut s = Session::load();
+                if let Some(e) = crate::search::ENGINES.iter().find(|e| e.search == s.settings.search_engine) {
+                    s.settings.search_engine = e.id.to_string();
+                }
+                s
+            },
             windows: Vec::new(),
             runtime: HashMap::new(),
             key_window: None,
