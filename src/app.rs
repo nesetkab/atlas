@@ -188,6 +188,7 @@ impl App {
     }
 
     fn flush(&mut self) {
+        crate::extensions::sync(self);
         if self.dirty_full {
             self.dirty_full = false;
             self.dirty_tabs.clear();
@@ -344,7 +345,7 @@ impl App {
         let url = self.session.tabs.get(&tab)?.url.clone();
         let store = self.profile_store_for(tab, win);
         let ds = tab::data_store(store.as_deref(), self.mtm);
-        let config = tab::new_configuration(&ds, self.mtm);
+        let config = crate::extensions::page_configuration(&url).unwrap_or_else(|| tab::new_configuration(&ds, self.mtm));
         let wv = tab::make_webview(tab, &config, self.mtm);
         if !url.is_empty() {
             tab::load(&wv, &url);

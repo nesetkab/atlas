@@ -252,6 +252,19 @@ pub fn install(mtm: MainThreadMarker) {
     );
     add_submenu(mtm, &bar, &tabs);
 
+    let extensions = build(
+        mtm,
+        "Extensions",
+        &[
+            Cmd("Manage Extensions…", "extMenu", "", 0),
+            Cmd("Add Extension from Web Store", "extInstallStore", "", 0),
+            Cmd("Load Unpacked Extension…", "extLoadUnpacked", "", 0),
+            Sep,
+            Cmd("Get Extensions…", "extGetMore", "", 0),
+        ],
+    );
+    add_submenu(mtm, &bar, &extensions);
+
     let window = build(
         mtm,
         "Window",
