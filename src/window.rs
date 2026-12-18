@@ -238,6 +238,8 @@ pub struct BrowserWindow {
     dividers: Vec<Retained<SplitDivider>>,
     pub sidebar_visible: bool,
     pub overlay: bool,
+    pub lingering: bool,
+    pub linger_ticket: u64,
     pub ready: bool,
     pub fullscreen: bool,
     pub mounted: Vec<(Id, Retained<WKWebView>)>,
@@ -316,6 +318,8 @@ impl BrowserWindow {
             dividers: Vec::new(),
             sidebar_visible: matches!(kind, WindowKind::Normal | WindowKind::Incognito),
             overlay: false,
+            lingering: false,
+            linger_ticket: 0,
             ready: false,
             fullscreen: false,
             mounted: Vec::new(),
@@ -432,7 +436,7 @@ impl BrowserWindow {
                 self.mounted.push((*id, wv.clone()));
             }
         }
-        if self.overlay {
+        if self.overlay || self.lingering {
             self.raise_chrome();
         }
     }
@@ -451,7 +455,7 @@ impl BrowserWindow {
     pub fn chrome_frame(&self, sidebar_width: f64, sidebar_right: bool) -> NSRect {
         let b = self.root.bounds();
         let (w, h) = (b.size.width, b.size.height);
-        if self.overlay || self.visible_tabs().is_empty() {
+        if self.overlay || self.lingering || self.visible_tabs().is_empty() {
             return b;
         }
         match self.kind {
@@ -523,6 +527,8 @@ impl BrowserWindow {
             return;
         }
         self.overlay = on;
+        self.lingering = false;
+        self.linger_ticket += 1;
         if on {
             self.raise_chrome();
             self.window.makeFirstResponder(Some(&self.chrome));
@@ -530,6 +536,19 @@ impl BrowserWindow {
             self.root.addSubview_positioned_relativeTo(&self.chrome, NSWindowOrderingMode::Above, Some(&self.backdrop.view));
             self.focus_content();
         }
+    }
+
+    pub fn linger(&mut self) {
+        self.lingering = true;
+        self.raise_chrome();
+    }
+
+    pub fn settle(&mut self) {
+        if !self.lingering || self.overlay {
+            return;
+        }
+        self.lingering = false;
+        self.root.addSubview_positioned_relativeTo(&self.chrome, NSWindowOrderingMode::Above, Some(&self.backdrop.view));
     }
 
     pub fn raise_chrome(&self) {

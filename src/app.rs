@@ -820,9 +820,26 @@ impl App {
     }
 
     pub fn set_overlay(&mut self, win: Id, on: bool) {
+        self.set_overlay_linger(win, on, 0.0);
+    }
+
+    pub fn set_overlay_linger(&mut self, win: Id, on: bool, linger: f64) {
         let (sw, right) = (self.session.settings.sidebar_width, self.session.settings.sidebar_right);
-        if let Some(w) = self.window_mut(win) {
-            w.set_overlay(on);
+        let Some(w) = self.window_mut(win) else { return };
+        let was = w.overlay;
+        w.set_overlay(on);
+        if !on && was && linger > 0.0 {
+            w.linger();
+            let ticket = w.linger_ticket;
+            crate::hud::after(linger, move || dispatch(Event::Async(Box::new(move |app| app.settle_overlay(win, ticket)))));
+        }
+        w.place_chrome(sw, right);
+    }
+
+    fn settle_overlay(&mut self, win: Id, ticket: u64) {
+        let (sw, right) = (self.session.settings.sidebar_width, self.session.settings.sidebar_right);
+        if let Some(w) = self.window_mut(win).filter(|w| w.linger_ticket == ticket) {
+            w.settle();
             w.place_chrome(sw, right);
         }
     }
@@ -1098,7 +1115,10 @@ impl App {
                     }
                 }
             }
-            "overlay" => self.set_overlay(win, msg["on"].as_bool().unwrap_or(false)),
+            "overlay" => {
+                let linger = msg["linger"].as_f64().unwrap_or(0.0).clamp(0.0, 400.0) / 1000.0;
+                self.set_overlay_linger(win, msg["on"].as_bool().unwrap_or(false), linger);
+            }
             "painted" => crate::bench::mark("chrome-paint"),
             "backdrop" => {
                 if let Some(w) = self.window(win) {

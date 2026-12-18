@@ -72,6 +72,8 @@
 
 .x-mini { flex: none; display: none; padding: 0 0 6px; }
 .x-mini.on { display: block; animation: x-rise 0.22s var(--ease); }
+.x-mini.leaving { animation: x-sink 0.17s ease-in forwards; pointer-events: none; }
+@keyframes x-sink { to { opacity: 0; transform: translateY(6px) scale(0.98); } }
 @keyframes x-rise { from { opacity: 0; transform: translateY(6px); } }
 .x-mini-card {
   position: relative;

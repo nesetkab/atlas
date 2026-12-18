@@ -1,5 +1,10 @@
 .palette-wrap { position: fixed; inset: 0; display: none; z-index: 10; }
-body.overlay .palette-wrap.on { display: block; }
+body.overlay .palette-wrap.on, .palette-wrap.on.closing { display: block; }
+.palette-wrap.closing { pointer-events: none; }
+.palette-wrap.closing .palette { animation: palette-out 0.12s ease-in forwards; }
+@keyframes palette-out { to { opacity: 0; transform: scale(0.985) translateY(-3px); } }
+.prow.pfresh, .psection.pfresh { animation: prow-in 0.14s ease-out; }
+@keyframes prow-in { from { opacity: 0; } }
 
 .palette {
   --p-dim: color-mix(in oklab, var(--panel-fg) 55%, transparent);
@@ -13,14 +18,15 @@ body.overlay .palette-wrap.on { display: block; }
   color: var(--panel-fg);
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06), 0 28px 80px rgba(0, 0, 0, 0.26);
   overflow: hidden;
-  animation: palette-in 0.13s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: palette-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-origin: 50% 0;
   contain: layout paint;
 }
 :root[data-dark] .palette {
   --p-sel: color-mix(in oklab, var(--accent) 22%, var(--panel));
   box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 2px 8px rgba(0, 0, 0, 0.2), 0 28px 80px rgba(0, 0, 0, 0.5);
 }
-@keyframes palette-in { from { opacity: 0; transform: scale(0.98) translateY(-4px); } }
+@keyframes palette-in { from { opacity: 0; transform: scale(0.97) translateY(-6px); } }
 
 .palette-input { display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 20px; }
 .picon { display: flex; color: var(--p-faint); }
@@ -64,7 +70,7 @@ body.overlay .palette-wrap.on { display: block; }
 
 .psection { padding: 10px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--p-faint); }
 
-.prow { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: 9px; }
+.prow { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: 9px; transition: background-color 0.08s ease-out; }
 .prow.sel { background: var(--p-sel); box-shadow: inset 0 0 0 0.5px var(--p-sel-line); }
 .pico { display: grid; place-items: center; width: 20px; height: 20px; flex: none; }
 .pico .favicon, .pico svg { width: 16px; height: 16px; }

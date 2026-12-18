@@ -578,7 +578,7 @@ pub fn after_layout(w: &mut BrowserWindow, content: NSRect, dividers_added: bool
             peek.attach(&w.root);
         }
     }
-    if w.overlay {
+    if w.overlay || w.lingering {
         w.raise_chrome();
     }
 }
