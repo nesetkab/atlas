@@ -231,7 +231,7 @@ body.fullscreen .lights { width: 4px; }
 .space-head:hover .icon-btn { opacity: 1; }
 .space-head input { flex: 1; min-width: 0; }
 
-.list { display: flex; flex-direction: column; gap: 2px; min-height: 2px; }
+.list { display: flex; flex-direction: column; gap: 2px; min-height: 2px; flex: none; }
 .tab {
   height: var(--row);
   border-radius: 9px;
@@ -304,7 +304,7 @@ body.dragging .folder.open > .kids-wrap > .children { min-height: 8px; }
 .divider { display: flex; align-items: center; margin: 8px 4px 6px 10px; color: var(--fg-3); font-size: 11.5px; font-weight: 550; height: 20px; flex: none; }
 .divider .line { flex: 1; height: 1px; background: var(--line); }
 .divider button { color: var(--fg-3); padding: 2px 0; margin-left: 0; max-width: 0; overflow: hidden; white-space: nowrap; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; opacity: 0; transition: opacity 0.15s, max-width 0.2s var(--ease), padding 0.2s var(--ease), margin 0.2s var(--ease); }
-.divider:hover button, body.peek .divider button { opacity: 1; max-width: 80px; padding: 2px 6px; margin-left: 6px; }
+.divider:hover button { opacity: 1; max-width: 80px; padding: 2px 6px; margin-left: 6px; }
 .divider button:hover { background: var(--hover); color: var(--fg-2); }
 .divider button svg { width: 12px; height: 12px; }
 

@@ -452,7 +452,7 @@ function drawSpacePop() {
   const layer = $('pop');
   const profiles = S.data.profiles.map((p) => `<option value="${p.id}"${p.id === st.profile ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
   const glyphs = st.glyphs
-    ? `<div class="glyphs">${Object.keys(GLYPHS).map((g) => `<button data-glyph="${g}" class="${st.icon === 'svg:' + g ? 'on' : ''}" title="${g}">${glyph(g)}</button>`).join('')}<div class="hint">Or type a letter or emoji in the name field’s icon box</div></div>`
+    ? `<div class="glyphs">${Object.keys(GLYPHS).map((g) => `<button data-glyph="${g}" class="${st.icon === 'svg:' + g ? 'on' : ''}" title="${g}">${glyph(g)}</button>`).join('')}</div>`
     : '';
   const swatches = PRESETS.map((c) => `<button class="swatch${th.color === c ? ' on' : ''}" data-color="${c}" style="background:${c}"></button>`).join('') +
     `<label class="swatch custom${PRESETS.includes(th.color) ? '' : ' on'}" title="Custom Color"><input type="color" id="sp-custom" value="${th.color}"></label>`;
@@ -463,7 +463,7 @@ function drawSpacePop() {
       <button class="icon-pick${st.glyphs ? ' on' : ''}" data-pop="glyphs" title="Choose Icon">${iconPreview(st.icon)}</button>
       <input type="text" id="sp-name" placeholder="Space name" maxlength="40" value="${esc(st.name)}">
     </div>
-    ${st.glyphs ? `<div class="row"><input type="text" id="sp-icon" placeholder="Letter or emoji" maxlength="4" value="${st.icon.startsWith('svg:') ? '' : esc(st.icon)}"><button class="btn" data-pop="noicon">None</button></div>` : ''}
+    ${st.glyphs ? `<div class="row"><input type="text" id="sp-icon" placeholder="Or type a letter or emoji" maxlength="4" value="${st.icon.startsWith('svg:') ? '' : esc(st.icon)}"><button class="btn" data-pop="noicon">None</button></div>` : ''}
     ${glyphs}
     <div class="label">Color</div>
     <div class="swatches" style="grid-template-columns:repeat(${PRESETS.length + 1},1fr)">${swatches}</div>
