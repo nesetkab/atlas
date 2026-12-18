@@ -25,6 +25,8 @@ pub fn poll(app: &mut App) {
             if let Some(bw) = app.window(w) {
                 bw.chrome.eval_js(js);
             }
+        } else if let Some(js) = v["tabEval"].as_str() {
+            crate::content::dev_eval(app, js, v["out"].as_str().map(String::from), v["world"].as_str() == Some("page"));
         } else if let Some(out) = v["windowId"].as_str() {
             let id = win.and_then(|w| app.window(w)).map(|w| w.window.windowNumber()).unwrap_or(0);
             let _ = std::fs::write(out, id.to_string());
