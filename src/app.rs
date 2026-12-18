@@ -67,6 +67,7 @@ pub struct TabRuntime {
     pub zoom: f64,
     pub last_shown: Option<Instant>,
     pub dirty: bool,
+    pub saved: Option<(String, Retained<objc2::runtime::AnyObject>)>,
 }
 
 pub struct App {
@@ -80,6 +81,7 @@ pub struct App {
     save_pending: bool,
     last_tick_save: Instant,
     ticks: u64,
+    closed_states: HashMap<Id, (String, Retained<objc2::runtime::AnyObject>)>,
 }
 
 thread_local! {
@@ -124,6 +126,17 @@ pub fn create_popup_tab(opener: Id, config: &WKWebViewConfiguration, url: String
     with_app(|app| app.open_popup(opener, config, url, popup)).flatten()
 }
 
+pub fn create_menu_tab(opener: Id, config: &WKWebViewConfiguration, url: String, mode: crate::ctxmenu::OpenIn) -> Option<Retained<WKWebView>> {
+    with_app(|app| app.open_menu_tab(opener, config, url, mode)).flatten()
+}
+
+fn reset_meta(t: &mut TabData, url: &str) {
+    t.title.clear();
+    if host_of(&t.url) != host_of(url) {
+        t.favicon = None;
+    }
+}
+
 impl App {
     fn new(mtm: MainThreadMarker) -> Self {
         App {
@@ -143,6 +156,7 @@ impl App {
             save_pending: false,
             last_tick_save: Instant::now(),
             ticks: 0,
+            closed_states: HashMap::new(),
         }
     }
 
@@ -207,7 +221,10 @@ impl App {
                     }
                 }
             }
-            Event::Terminate => self.save_now(),
+            Event::Terminate => {
+                crate::tabstate::save(self);
+                self.save_now();
+            }
             Event::Async(f) => f(self),
         }
     }
@@ -447,6 +464,20 @@ impl App {
             self.dirty_full = true;
         }
         crate::content::on_layout(self, win);
+        self.sync_title(win);
+    }
+
+    fn sync_title(&self, win: Id) {
+        let Some(w) = self.window(win) else { return };
+        let title = w
+            .active
+            .and_then(|t| self.session.tabs.get(&t))
+            .map(|t| if t.title.is_empty() { host_of(&t.url).to_string() } else { t.title.clone() })
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| "Atlas".into());
+        if w.window.title().to_string() != title {
+            w.window.setTitle(&crate::util::ns(&title));
+        }
     }
 
     fn profile_store_for(&self, tab: Id, win: Id) -> Option<String> {
@@ -467,8 +498,11 @@ impl App {
         let ds = tab::data_store(store.as_deref(), self.mtm);
         let config = crate::extensions::page_configuration(&url).unwrap_or_else(|| tab::new_configuration(&ds, self.mtm));
         let wv = tab::make_webview(tab, &config, self.mtm);
-        if !url.is_empty() {
-            tab::load(&wv, &url);
+        let saved = self.runtime.get_mut(&tab).and_then(|r| r.saved.take()).filter(|(u, _)| *u == url).map(|(_, s)| s);
+        match saved.or_else(|| crate::tabstate::load(tab, &url)) {
+            Some(state) => unsafe { wv.setInteractionState(Some(&state)) },
+            None if !url.is_empty() => tab::load(&wv, &url),
+            None => {}
         }
         let rt = self.runtime.entry(tab).or_default();
         rt.webview = Some(wv.clone());
@@ -488,8 +522,10 @@ impl App {
         for w in self.windows.iter_mut() {
             w.unmount(tab);
         }
+        let url = self.session.tabs.get(&tab).map(|t| t.url.clone()).unwrap_or_default();
         if let Some(rt) = self.runtime.get_mut(&tab) {
             if let Some(wv) = rt.webview.take() {
+                rt.saved = unsafe { wv.interactionState() }.map(|s| (url, s));
                 tab::destroy(&wv);
             }
             rt.loading = false;
@@ -590,8 +626,37 @@ impl App {
         Some(wv)
     }
 
+    fn open_menu_tab(&mut self, opener: Id, config: &WKWebViewConfiguration, url: String, mode: crate::ctxmenu::OpenIn) -> Option<Retained<WKWebView>> {
+        let private = self.is_incognito_tab(opener);
+        let win = match self.windows.iter().find(|w| w.shown_tabs().contains(&opener)) {
+            Some(w) if matches!(w.kind, WindowKind::Normal | WindowKind::Incognito) => w.id,
+            _ => crate::views::normal_window(self),
+        };
+        let loc = match self.session.locate(opener) {
+            Some(Location::Unpinned { space, index }) => Location::Unpinned { space, index: index + 1 },
+            _ => Location::Unpinned { space: self.window(win)?.space, index: 0 },
+        };
+        let id = self.session.new_tab(&url);
+        self.session.attach(id, &loc);
+        let wv = tab::make_webview(id, config, self.mtm);
+        self.runtime.entry(id).or_default().webview = Some(wv.clone());
+        if mode == crate::ctxmenu::OpenIn::Window && !private {
+            let space = self.window(win).map(|w| w.space).unwrap_or(self.session.active_space);
+            let w = self.open_window(WindowKind::Normal, space);
+            self.select_tab(w, id);
+        } else {
+            self.mark_tab(id);
+            self.mark_full();
+        }
+        Some(wv)
+    }
+
     pub fn navigate(&mut self, tab: Id, url: &str) {
+        let loaded = self.webview(tab).is_some();
         if let Some(t) = self.session.tabs.get_mut(&tab) {
+            if !loaded && t.url != url {
+                reset_meta(t, url);
+            }
             t.url = url.to_string();
         }
         match self.webview(tab) {
@@ -624,12 +689,15 @@ impl App {
             self.unload_tab(tab);
             if let Some(t) = self.session.tabs.get_mut(&tab) {
                 if let Some(p) = t.pinned_url.clone() {
+                    if t.url != p {
+                        reset_meta(t, &p);
+                    }
                     t.url = p;
                 }
             }
         } else {
             self.unload_tab(tab);
-            self.runtime.remove(&tab);
+            let saved = self.runtime.remove(&tab).and_then(|r| r.saved);
             self.session.detach(tab);
             if let Some(data) = self.session.tabs.remove(&tab).filter(|_| !incognito) {
                 if data.url.starts_with("http") {
@@ -639,6 +707,11 @@ impl App {
                 }
                 self.session.closed.insert(0, (data, loc));
                 self.session.closed.truncate(50);
+                if let Some(saved) = saved {
+                    self.closed_states.insert(tab, saved);
+                }
+                let closed: HashSet<Id> = self.session.closed.iter().map(|(d, _)| d.id).collect();
+                self.closed_states.retain(|id, _| closed.contains(id));
             }
         }
         for win in affected {
@@ -680,6 +753,9 @@ impl App {
         let (data, loc) = self.session.closed.remove(0);
         let id = data.id;
         self.session.archived.retain(|t| t.id != id);
+        if let Some(saved) = self.closed_states.remove(&id) {
+            self.runtime.entry(id).or_default().saved = Some(saved);
+        }
         self.session.tabs.insert(id, data);
         let loc = if matches!(&loc, Location::Unpinned { space, .. } if self.session.space(*space).is_some()) {
             loc
@@ -852,6 +928,10 @@ impl App {
                     if let Some(t) = self.session.tabs.get(&tab) {
                         crate::history::update_title(&t.url, &t.title);
                     }
+                }
+                let shown: Vec<Id> = self.windows.iter().filter(|w| w.active == Some(tab)).map(|w| w.id).collect();
+                for w in shown {
+                    self.sync_title(w);
                 }
                 self.save_pending = true;
             }
@@ -1028,6 +1108,7 @@ impl App {
                 if let Some(w) = self.window_mut(win) {
                     w.ready = true;
                 }
+                self.set_overlay(win, false);
                 self.mark_full();
                 self.push_downloads();
             }
@@ -1299,6 +1380,11 @@ impl App {
         let now = now_ms();
         let settings = self.session.settings.clone();
         let visible: HashSet<Id> = self.windows.iter().flat_map(|w| w.shown_tabs()).collect();
+        for t in &visible {
+            if let Some(d) = self.session.tabs.get_mut(t) {
+                d.last_active = now;
+            }
+        }
         if settings.archive_after_hours > 0.0 {
             let cutoff = now.saturating_sub((settings.archive_after_hours * 3_600_000.0) as u64);
             let stale: Vec<Id> = self
@@ -1309,7 +1395,7 @@ impl App {
                 .flat_map(|s| s.unpinned.iter().copied())
                 .filter(|t| !visible.contains(t))
                 .filter(|t| self.session.tabs.get(t).is_some_and(|d| d.last_active < cutoff))
-                .filter(|t| !self.runtime.get(t).is_some_and(|r| r.audio))
+                .filter(|t| !self.runtime.get(t).is_some_and(|r| r.audio || r.dirty))
                 .collect();
             for t in stale {
                 self.archive_tab(t);

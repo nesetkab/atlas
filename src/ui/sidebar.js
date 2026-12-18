@@ -220,7 +220,7 @@ function render() {
   UI.deferred = false;
   const body = document.body;
   body.classList.toggle('sidebar-hidden', !S.win.sidebarVisible);
-  if (S.win.sidebarVisible) body.classList.remove('peek');
+  if (S.win.sidebarVisible) hidePeek();
   body.classList.toggle('little', S.win.kind === 'little');
   body.classList.toggle('fullscreen', !!S.win.fullscreen);
   body.classList.toggle('right', !!S.data.settings.sidebarRight);
@@ -709,6 +709,9 @@ $('peekzone').addEventListener('mouseenter', () => {
   setOverlay(true);
 });
 $('sidebar').addEventListener('mouseenter', () => clearTimeout(UI.peekOut));
+document.addEventListener('pointerdown', (e) => {
+  if (document.body.classList.contains('peek') && !e.target.closest('#sidebar, #peekzone')) hidePeek();
+}, true);
 $('sidebar').addEventListener('mouseleave', () => {
   if (!document.body.classList.contains('peek') || UI.drag || UI.pop || UI.renaming) return;
   clearTimeout(UI.peekOut);
@@ -1061,6 +1064,7 @@ function endDrag(cancel) {
   }
   UI.drag = null;
   if (d.overlay) releaseOverlay();
+  if (document.body.classList.contains('peek') && !$('sidebar').matches(':hover')) UI.peekOut = setTimeout(hidePeek, 280);
   const els = flipEls();
   setTimeout(() => { for (const el of els) { el.style.transition = ''; el.style.transform = ''; } }, 260);
   if (UI.deferred || cancel) render();

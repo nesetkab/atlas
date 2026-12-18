@@ -90,7 +90,7 @@ define_class!(
                 }
                 if let Some(tab) = tab {
                     let cmd = flags.contains(NSEventModifierFlags::Command);
-                    let middle = action.buttonNumber() == 2;
+                    let middle = action.buttonNumber() == 4;
                     if is_link && (cmd || middle) {
                         handler.call((WKNavigationActionPolicy::Cancel,));
                         let foreground = flags.contains(NSEventModifierFlags::Shift);
@@ -314,6 +314,9 @@ fn create_webview_for(webview: &WKWebView, config: &WKWebViewConfiguration, acti
     let url = unsafe { url_string(action.request().URL()) };
     let size = unsafe { (features.width().map(|n| n.doubleValue()), features.height().map(|n| n.doubleValue())) };
     let popup = size.0.is_some() || size.1.is_some();
+    if let Some(mode) = crate::ctxmenu::take_pending() {
+        return crate::app::create_menu_tab(opener, config, url, mode);
+    }
     if !popup {
         let shift = unsafe { action.modifierFlags() }.contains(NSEventModifierFlags::Shift);
         if crate::views::link_wants_peek(opener, &url, shift) {
@@ -451,7 +454,8 @@ pub fn new_configuration(store: &WKWebsiteDataStore, mtm: MainThreadMarker) -> R
 
 pub fn make_webview(tab: Id, config: &WKWebViewConfiguration, mtm: MainThreadMarker) -> Retained<WKWebView> {
     let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(800.0, 600.0));
-    let webview = unsafe { WKWebView::initWithFrame_configuration(WKWebView::alloc(mtm), frame, config) };
+    let webview: Retained<crate::ctxmenu::TabWebView> = unsafe { msg_send![crate::ctxmenu::TabWebView::alloc(mtm), initWithFrame: frame, configuration: config] };
+    let webview = Retained::into_super(webview);
     unsafe {
         webview.setAllowsBackForwardNavigationGestures(true);
         webview.setAllowsMagnification(true);

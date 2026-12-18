@@ -640,6 +640,7 @@ pub fn open_peek(app: &mut App, win: Id, url: &str) {
     if w.overlay {
         app.set_overlay(win, false);
     }
+    crate::hud::hide_hover(app, win);
     let tab = app.session.new_tab(url);
     let Some(webview) = app.ensure_webview(tab, win) else {
         app.session.tabs.remove(&tab);

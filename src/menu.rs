@@ -2,10 +2,12 @@ use crate::app::{dispatch, Event};
 use crate::util::ns;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
-use objc2::{define_class, msg_send, sel, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
+use objc2::{define_class, msg_send, sel, ClassType, MainThreadMarker, MainThreadOnly};
+use block2::RcBlock;
+use objc2_app_kit::{NSApplication, NSEvent, NSEventMask, NSEventModifierFlags, NSMenu, NSMenuItem};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSString};
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
+use std::ptr::NonNull;
 
 define_class!(
     #[unsafe(super(NSObject))]
@@ -32,6 +34,41 @@ define_class!(
 
 thread_local! {
     static TARGET: OnceCell<Retained<MenuTarget>> = const { OnceCell::new() };
+    static MONITOR: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
+}
+
+fn reserved(event: &NSEvent) -> bool {
+    let mods = event.modifierFlags() & NSEventModifierFlags::DeviceIndependentFlagsMask;
+    let cmd = mods.contains(NSEventModifierFlags::Command);
+    let ctrl = mods.contains(NSEventModifierFlags::Control);
+    let opt = mods.contains(NSEventModifierFlags::Option);
+    let shift = mods.contains(NSEventModifierFlags::Shift);
+    let Some(key) = event.charactersIgnoringModifiers().map(|s| s.to_string().to_lowercase()) else { return false };
+    let Some(c) = key.chars().next() else { return false };
+    if cmd && !ctrl {
+        return matches!(c, 't' | 'w' | 'n' | 'l')
+            || (!opt && !shift && c.is_ascii_digit() && c != '0')
+            || (opt && matches!(c, '\u{F700}'..='\u{F703}'));
+    }
+    ctrl && !cmd && !opt && !shift && matches!(c, '1'..='5')
+}
+
+fn install_monitor(mtm: MainThreadMarker) {
+    let block = RcBlock::new(move |ev: NonNull<NSEvent>| -> *mut NSEvent {
+        let event = unsafe { ev.as_ref() };
+        if !reserved(event) {
+            return ev.as_ptr();
+        }
+        let app = NSApplication::sharedApplication(mtm);
+        let browser = |w: &objc2_app_kit::NSWindow| w.contentView().is_some_and(|v| v.isKindOfClass(crate::window::RootView::class()));
+        let free = event.window(mtm).is_some_and(|w| browser(&w) && w.attachedSheet().is_none()) && app.modalWindow().is_none();
+        if free && app.mainMenu().is_some_and(|m| m.performKeyEquivalent(event)) {
+            return std::ptr::null_mut();
+        }
+        ev.as_ptr()
+    });
+    let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &block) };
+    MONITOR.with(|m| *m.borrow_mut() = monitor);
 }
 
 const CMD: u8 = 1;
@@ -307,4 +344,5 @@ pub fn install(mtm: MainThreadMarker) {
     app.setHelpMenu(Some(&help));
 
     app.setMainMenu(Some(&bar));
+    install_monitor(mtm);
 }
