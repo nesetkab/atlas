@@ -81,6 +81,7 @@ pub struct App {
     save_pending: bool,
     last_tick_save: Instant,
     ticks: u64,
+    closed_states: HashMap<Id, (String, Retained<objc2::runtime::AnyObject>)>,
 }
 
 thread_local! {
@@ -155,6 +156,7 @@ impl App {
             save_pending: false,
             last_tick_save: Instant::now(),
             ticks: 0,
+            closed_states: HashMap::new(),
         }
     }
 
@@ -681,11 +683,16 @@ impl App {
             }
         } else {
             self.unload_tab(tab);
-            self.runtime.remove(&tab);
+            let saved = self.runtime.remove(&tab).and_then(|r| r.saved);
             self.session.detach(tab);
             if let Some(data) = self.session.tabs.remove(&tab).filter(|_| !incognito) {
                 self.session.closed.insert(0, (data, loc));
                 self.session.closed.truncate(50);
+                if let Some(saved) = saved {
+                    self.closed_states.insert(tab, saved);
+                }
+                let closed: HashSet<Id> = self.session.closed.iter().map(|(d, _)| d.id).collect();
+                self.closed_states.retain(|id, _| closed.contains(id));
             }
         }
         for win in affected {
@@ -726,6 +733,9 @@ impl App {
         }
         let (data, loc) = self.session.closed.remove(0);
         let id = data.id;
+        if let Some(saved) = self.closed_states.remove(&id) {
+            self.runtime.entry(id).or_default().saved = Some(saved);
+        }
         self.session.tabs.insert(id, data);
         let loc = if matches!(&loc, Location::Unpinned { space, .. } if self.session.space(*space).is_some()) {
             loc
