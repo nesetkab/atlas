@@ -180,6 +180,7 @@ pub fn install(mtm: MainThreadMarker) {
             Sep,
             Cmd("Reader Mode", "reader", "r", CMD | OPT | SHIFT),
             Cmd("Picture in Picture", "pip", "p", CMD | CTRL),
+            Cmd("Toggle Blocking on This Site", "toggleBlocking", "", 0),
             Sep,
             Cmd("Split View", "splitView", "=", CMD | CTRL),
             Cmd("Close Split", "closeSplit", "-", CMD | CTRL),

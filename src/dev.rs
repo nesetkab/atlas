@@ -79,6 +79,8 @@ pub fn poll(app: &mut App) {
             if let Some(bw) = target {
                 bw.chrome.eval_js(js);
             }
+        } else if let Some(js) = v["tabEval"].as_str() {
+            crate::content::dev_eval(app, v["tab"].as_u64().or(app.active_tab(win)), js, v["out"].as_str().map(String::from), v["world"].as_str() == Some("page"));
         } else if let Some(out) = v["windowId"].as_str() {
             let id = match v["kind"].as_str() {
                 Some(kind) => app.windows.iter().rev().find(|w| w.kind.name() == kind).map(|w| w.window.windowNumber()).unwrap_or(0),

@@ -121,9 +121,15 @@ define_class!(
         fn did_fail_provisional(&self, webview: &WKWebView, _nav: Option<&WKNavigation>, error: &objc2_foundation::NSError) {
             if let Some(tab) = tab_for(webview) {
                 let code = error.code();
-                if code != -999 && code != 102 {
-                    let msg = error.localizedDescription().to_string();
-                    dispatch(Event::Tab { tab, ev: TabEvent::Failed { message: msg } });
+                if code != -999 && code != 102 && code != 204 {
+                    let message = error.localizedDescription().to_string();
+                    let url = error
+                        .userInfo()
+                        .objectForKey(&ns("NSErrorFailingURLStringKey"))
+                        .and_then(|o| o.downcast::<NSString>().ok())
+                        .map(|s| s.to_string())
+                        .unwrap_or_default();
+                    dispatch(Event::Tab { tab, ev: TabEvent::Failed { message, url, code } });
                 }
             }
         }
@@ -341,6 +347,11 @@ pub fn new_configuration(store: &WKWebsiteDataStore, mtm: MainThreadMarker) -> R
         let prefs = config.preferences();
         prefs.setElementFullscreenEnabled(true);
         prefs.setTabFocusesLinks(false);
+        prefs.setFraudulentWebsiteWarningEnabled(true);
+        if prefs.respondsToSelector(objc2::sel!(_setAllowsPictureInPictureMediaPlayback:)) {
+            let _: () = msg_send![&*prefs, _setAllowsPictureInPictureMediaPlayback: true];
+        }
+        config.setUpgradeKnownHostsToHTTPS(true);
         let _: () = msg_send![&*prefs, setValue: &*objc2_foundation::NSNumber::new_bool(true), forKey: &*ns("developerExtrasEnabled")];
         config
     }

@@ -18,10 +18,34 @@
   sendIcon();
   new MutationObserver(sendIcon).observe(document.head || document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
   let playing = false;
+  const forced = new WeakSet();
+  let muteOn = false;
+  let muteObs = null;
   const media = () => {
-    const p = [...document.querySelectorAll('video, audio')].some((m) => !m.paused && !m.ended && !m.muted && m.volume > 0 && m.readyState > 2);
+    const p = [...document.querySelectorAll('video, audio')].some((m) => !m.paused && !m.ended && (!m.muted || forced.has(m)) && m.volume > 0 && m.readyState > 2);
     if (p !== playing) { playing = p; post({ t: 'audio', playing: p }); }
   };
+  const muteEl = (m) => {
+    if (muteOn) { if (!m.muted) { forced.add(m); m.muted = true; } }
+    else if (forced.has(m)) { forced.delete(m); m.muted = false; }
+  };
+  const muteTree = (n) => {
+    if (n.nodeType !== 1) return;
+    if (n.matches('video, audio')) muteEl(n);
+    else if (n.firstElementChild) n.querySelectorAll('video, audio').forEach(muteEl);
+  };
+  window.atlasMute = (on) => {
+    muteOn = on;
+    document.querySelectorAll('video, audio').forEach(muteEl);
+    if (on && !muteObs) {
+      muteObs = new MutationObserver((records) => { for (const r of records) r.addedNodes.forEach(muteTree); });
+      muteObs.observe(document.documentElement, { childList: true, subtree: true });
+    } else if (!on && muteObs) { muteObs.disconnect(); muteObs = null; }
+    media();
+  };
+  const guard = (e) => { if (muteOn && e.target instanceof HTMLMediaElement) muteEl(e.target); };
+  document.addEventListener('play', guard, true);
+  document.addEventListener('volumechange', guard, true);
   for (const e of ['play', 'playing', 'pause', 'ended', 'volumechange', 'emptied']) document.addEventListener(e, media, true);
   let hover = '';
   document.addEventListener('mouseover', (e) => {
