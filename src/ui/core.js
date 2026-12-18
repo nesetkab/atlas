@@ -211,7 +211,7 @@ function sendDragRects() {
         return [l, t, Math.min(r.right, track.right) - l, Math.min(r.bottom, track.bottom) - t];
       })
       .filter((r) => r[2] > 0 && r[3] > 0);
-    if (S.win) {
+    if (S.win && S.win.kind !== 'little' && S.win.kind !== 'popup') {
       const [x, y, w] = S.win.content;
       rects.push([x, 0, w, y]);
     }

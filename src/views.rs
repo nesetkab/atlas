@@ -390,15 +390,6 @@ pub fn intercept_ui(app: &mut App, win: Id, t: &str, msg: &Value) -> bool {
             }
             false
         }
-        "dragRects" if kind == WindowKind::Little => {
-            let top = crate::window::LITTLE_BAR;
-            let mut rects = serde_json::from_value::<Vec<[f64; 4]>>(msg["rects"].clone()).unwrap_or_default();
-            rects.retain(|r| !(r[1] <= 0.5 && (r[3] - top).abs() < 0.5));
-            if let Some(w) = app.window(win) {
-                w.chrome.set_drag_rects(rects);
-            }
-            true
-        }
         _ => false,
     }
 }

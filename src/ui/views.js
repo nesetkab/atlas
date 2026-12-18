@@ -66,6 +66,7 @@
     if (k === 'popup') {
       bar.innerHTML = `<div class="vbar-title" data-drag>${secure ? VI.lock : ''}<span>${esc(h || 'Loading…')}</span></div>` +
         `<div class="vbar-progress${loading ? ' on' : ''}" style="width:${progress}%"></div>`;
+      sendDragRects();
       return;
     }
     bar.innerHTML =
@@ -78,6 +79,7 @@
       `<button class="vbar-open" data-vui="littleToMain" title="Move to the main window"${t.url ? '' : ' disabled'}>${VI.expand}<span>Open in Atlas</span></button>` +
       `<button class="vbtn" data-vcmd="closeWindow" title="Close (⌘W)">${VI.close}</button>` +
       `<div class="vbar-progress${loading ? ' on' : ''}" style="width:${progress}%"></div>`;
+    sendDragRects();
   }
 
   function maybePrompt() {
