@@ -258,11 +258,16 @@ fn inspector(wv: &WKWebView) {
         return;
     }
     let inspector: Option<Retained<AnyObject>> = unsafe { msg_send![wv, _inspector] };
-    if let Some(i) = inspector {
-        let ok: bool = unsafe { msg_send![&*i, respondsToSelector: sel!(show)] };
-        if ok {
-            let _: () = unsafe { msg_send![&*i, show] };
-        }
+    let Some(i) = inspector else { return };
+    let responds = |s| -> bool { unsafe { msg_send![&*i, respondsToSelector: s] } };
+    if responds(sel!(show)) {
+        let _: () = unsafe { msg_send![&*i, show] };
+    }
+    if responds(sel!(detach)) {
+        crate::hud::after(0.4, move || {
+            let _: () = unsafe { msg_send![&*i, detach] };
+            dispatch(Event::Async(Box::new(|app: &mut App| app.mark_full())));
+        });
     }
 }
 
