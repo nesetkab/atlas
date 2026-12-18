@@ -5,6 +5,7 @@ mod content;
 mod dev;
 mod dialogs;
 mod downloads;
+mod extensions;
 mod features;
 mod find;
 mod history;

@@ -17,6 +17,8 @@ pub fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "ui/palette.js" => (include_bytes!("ui/palette.js"), "text/javascript"),
         "ui/views.js" => (include_bytes!("ui/views.js"), "text/javascript"),
         "ui/views.css" => (include_bytes!("ui/views.css"), "text/css"),
+        "ui/extensions.js" => (include_bytes!("ui/extensions.js"), "text/javascript"),
+        "ui/extensions.css" => (include_bytes!("ui/extensions.css"), "text/css"),
         p => return crate::pages::asset(p),
     })
 }
