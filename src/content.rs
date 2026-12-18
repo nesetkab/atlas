@@ -454,6 +454,7 @@ pub fn on_select(app: &mut App, win: Id, prev: Option<Id>, next: Id) {
         crate::find::close(app, win, false);
     }
     crate::prompt::on_select(app, win, next);
+    crate::trust::on_select(next);
     crate::hud::hide_hover(app, win);
     if let Some(prev) = prev {
         let playing = app.runtime.get(&prev).is_some_and(|r| r.audio && !r.muted);

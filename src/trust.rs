@@ -4,7 +4,7 @@ use crate::util::{host_of, ns};
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
-use objc2::{msg_send, sel, ClassType, MainThreadMarker, MainThreadOnly};
+use objc2::{msg_send, sel, ClassType, MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSModalResponse, NSSecureTextField, NSTextField, NSView};
 use objc2_foundation::{
     NSArray, NSError, NSPoint, NSRect, NSSize, NSURLAuthenticationChallenge, NSURLAuthenticationMethodDefault,
@@ -38,6 +38,7 @@ struct Pending {
 }
 
 thread_local! {
+    static AUTH: RefCell<HashMap<Id, Vec<AuthAsk>>> = RefCell::new(HashMap::new());
     static TRUSTED: RefCell<HashMap<String, Vec<Vec<u8>>>> = RefCell::new(HashMap::new());
     static PENDING: RefCell<HashMap<String, Pending>> = RefCell::new(HashMap::new());
 }
@@ -180,7 +181,42 @@ pub fn challenge(webview: &WKWebView, challenge: &NSURLAuthenticationChallenge, 
         .and_then(|c| c.user())
         .map(|u| u.to_string())
         .unwrap_or_default();
-    auth_sheet(webview, &host, &realm, &proposed, failed, handler.copy());
+    let handler = handler.copy();
+    let Some(tab) = crate::tab::tab_for(webview) else {
+        handler.call((NSURLSessionAuthChallengeDisposition::PerformDefaultHandling, std::ptr::null_mut()));
+        return;
+    };
+    let wv = webview.retain();
+    let ask = AuthAsk { webview: wv, host, realm, user: proposed, failed, handler };
+    crate::app::dispatch(crate::app::Event::Async(Box::new(move |app| {
+        if app.windows.iter().any(|w| w.visible_tabs().contains(&tab)) {
+            ask.show();
+        } else {
+            AUTH.with(|a| a.borrow_mut().entry(tab).or_default().push(ask));
+        }
+    })));
+}
+
+struct AuthAsk {
+    webview: Retained<WKWebView>,
+    host: String,
+    realm: String,
+    user: String,
+    failed: bool,
+    handler: RcBlock<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>,
+}
+
+impl AuthAsk {
+    fn show(self) {
+        auth_sheet(&self.webview, &self.host, &self.realm, &self.user, self.failed, self.handler);
+    }
+}
+
+pub fn on_select(tab: Id) {
+    let asks = AUTH.with(|a| a.borrow_mut().remove(&tab)).unwrap_or_default();
+    for ask in asks {
+        ask.show();
+    }
 }
 
 fn auth_sheet(webview: &WKWebView, host: &str, realm: &str, user: &str, failed: bool, handler: RcBlock<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>) {
