@@ -129,6 +129,13 @@ pub fn create_menu_tab(opener: Id, config: &WKWebViewConfiguration, url: String,
     with_app(|app| app.open_menu_tab(opener, config, url, mode)).flatten()
 }
 
+fn reset_meta(t: &mut TabData, url: &str) {
+    t.title.clear();
+    if host_of(&t.url) != host_of(url) {
+        t.favicon = None;
+    }
+}
+
 impl App {
     fn new(mtm: MainThreadMarker) -> Self {
         App {
@@ -626,7 +633,11 @@ impl App {
     }
 
     pub fn navigate(&mut self, tab: Id, url: &str) {
+        let loaded = self.webview(tab).is_some();
         if let Some(t) = self.session.tabs.get_mut(&tab) {
+            if !loaded && t.url != url {
+                reset_meta(t, url);
+            }
             t.url = url.to_string();
         }
         match self.webview(tab) {
@@ -659,6 +670,9 @@ impl App {
             self.unload_tab(tab);
             if let Some(t) = self.session.tabs.get_mut(&tab) {
                 if let Some(p) = t.pinned_url.clone() {
+                    if t.url != p {
+                        reset_meta(t, &p);
+                    }
                     t.url = p;
                 }
             }
