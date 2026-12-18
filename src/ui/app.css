@@ -181,7 +181,7 @@ body.fullscreen .lights { width: 4px; }
 .fav.placeholder { background: var(--gap-fill); box-shadow: none; }
 
 .spaces-track { flex: 1; min-height: 0; overflow: hidden; position: relative; margin: 0 -6px; }
-.rail { display: flex; height: 100%; will-change: transform; }
+.rail { display: flex; height: 100%; }
 .rail.snap { transition: transform 0.42s var(--spring); }
 .space {
   flex: 0 0 100%;

@@ -105,6 +105,7 @@ measure() {
     row "$p" "$name"
   done
   printf "  %-40s %7s\n" "total" "$TOTAL"
+  awk '$1 == "#" {printf "  ui sync %-8s %5d messages %8d bytes\n", $2, $3, $4}' "$WORK/pids"
 }
 
 row() {

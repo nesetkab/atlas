@@ -232,6 +232,7 @@ impl App {
                         shared.get_or_insert_with(|| self.shared_state(None, &private)).clone()
                     };
                     let payload = format!("{{\"type\":\"state\",\"window\":{},\"data\":{}}}", self.window_json(w), data);
+                    crate::bench::count("state", payload.len());
                     w.chrome.send(&payload);
                 }
             }
@@ -246,7 +247,9 @@ impl App {
                         .map(|(id, v)| (id.to_string(), v.clone()))
                         .collect();
                     if !visible.is_empty() {
-                        w.chrome.send(&json!({ "type": "tabs", "tabs": visible }).to_string());
+                        let payload = json!({ "type": "tabs", "tabs": visible }).to_string();
+                        crate::bench::count("tabs", payload.len());
+                        w.chrome.send(&payload);
                     }
                 }
             }

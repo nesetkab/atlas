@@ -72,7 +72,7 @@ fn process_map(app: &App) -> String {
             out += &format!("{} tab-{id}\n", web_pid(wv));
         }
     }
-    out
+    out + &crate::bench::report()
 }
 
 pub fn poll(app: &mut App) {

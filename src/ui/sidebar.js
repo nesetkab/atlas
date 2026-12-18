@@ -176,6 +176,7 @@ function layoutFavorites() {
 function setRail(idx, animate, dx = 0) {
   const rail = $('rail');
   rail.classList.toggle('snap', !!animate);
+  rail.style.willChange = dx ? 'transform' : '';
   rail.style.transform = `translateX(calc(${-idx * 100}% + ${dx}px))`;
 }
 
