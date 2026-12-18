@@ -124,6 +124,10 @@ pub fn create_popup_tab(opener: Id, config: &WKWebViewConfiguration, url: String
     with_app(|app| app.open_popup(opener, config, url, popup)).flatten()
 }
 
+pub fn create_menu_tab(opener: Id, config: &WKWebViewConfiguration, url: String, mode: crate::ctxmenu::OpenIn) -> Option<Retained<WKWebView>> {
+    with_app(|app| app.open_menu_tab(opener, config, url, mode)).flatten()
+}
+
 impl App {
     fn new(mtm: MainThreadMarker) -> Self {
         App {
@@ -587,6 +591,31 @@ impl App {
         let rt = self.runtime.entry(id).or_default();
         rt.webview = Some(wv.clone());
         self.select_tab(win, id);
+        Some(wv)
+    }
+
+    fn open_menu_tab(&mut self, opener: Id, config: &WKWebViewConfiguration, url: String, mode: crate::ctxmenu::OpenIn) -> Option<Retained<WKWebView>> {
+        let private = self.is_incognito_tab(opener);
+        let win = match self.windows.iter().find(|w| w.shown_tabs().contains(&opener)) {
+            Some(w) if matches!(w.kind, WindowKind::Normal | WindowKind::Incognito) => w.id,
+            _ => crate::views::normal_window(self),
+        };
+        let loc = match self.session.locate(opener) {
+            Some(Location::Unpinned { space, index }) => Location::Unpinned { space, index: index + 1 },
+            _ => Location::Unpinned { space: self.window(win)?.space, index: 0 },
+        };
+        let id = self.session.new_tab(&url);
+        self.session.attach(id, &loc);
+        let wv = tab::make_webview(id, config, self.mtm);
+        self.runtime.entry(id).or_default().webview = Some(wv.clone());
+        if mode == crate::ctxmenu::OpenIn::Window && !private {
+            let space = self.window(win).map(|w| w.space).unwrap_or(self.session.active_space);
+            let w = self.open_window(WindowKind::Normal, space);
+            self.select_tab(w, id);
+        } else {
+            self.mark_tab(id);
+            self.mark_full();
+        }
         Some(wv)
     }
 

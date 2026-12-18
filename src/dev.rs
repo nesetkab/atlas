@@ -11,8 +11,10 @@ fn post_mouse(app: &App, v: &Value, action: &str) {
     let Some(w) = w else { return };
     let num = w.window.windowNumber();
     let mut flags = NSEventModifierFlags::empty();
-    if v["shift"].as_bool().unwrap_or(false) {
-        flags |= NSEventModifierFlags::Shift;
+    for (key, flag) in [("shift", NSEventModifierFlags::Shift), ("cmd", NSEventModifierFlags::Command), ("alt", NSEventModifierFlags::Option), ("ctrl", NSEventModifierFlags::Control)] {
+        if v[key].as_bool().unwrap_or(false) {
+            flags |= flag;
+        }
     }
     let nsapp = NSApplication::sharedApplication(app.mtm);
     #[allow(deprecated)]
@@ -34,7 +36,13 @@ fn post_mouse(app: &App, v: &Value, action: &str) {
     let n = path.len();
     for (i, (x, y)) in path.into_iter().enumerate() {
         let p = w.root.convertPoint_toView(NSPoint::new(x, y), None);
-        let kinds: &[NSEventType] = if n == 1 {
+        let kinds: &[NSEventType] = if action == "move" {
+            &[NSEventType::MouseMoved]
+        } else if action == "middle" {
+            &[NSEventType::OtherMouseDown, NSEventType::OtherMouseUp]
+        } else if action == "right" {
+            &[NSEventType::RightMouseDown, NSEventType::RightMouseUp]
+        } else if n == 1 {
             &[NSEventType::LeftMouseDown, NSEventType::LeftMouseUp]
         } else if i == 0 {
             &[NSEventType::LeftMouseDown]

@@ -7,6 +7,7 @@ mod boosts;
 mod capture;
 mod chrome;
 mod content;
+mod ctxmenu;
 mod dev;
 mod dialogs;
 mod downloads;
