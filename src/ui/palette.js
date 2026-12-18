@@ -186,7 +186,7 @@ function closePalette() {
   $('palette-wrap').classList.remove('on');
   $('presults').textContent = '';
   P.rows.clear();
-  setOverlay(false);
+  if (!document.body.classList.contains('peek')) setOverlay(false);
 }
 
 function setSite(site) {

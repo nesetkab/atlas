@@ -1057,6 +1057,7 @@ impl App {
                 if let Some(w) = self.window_mut(win) {
                     w.ready = true;
                 }
+                self.set_overlay(win, false);
                 self.mark_full();
                 self.push_downloads();
             }

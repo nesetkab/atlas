@@ -220,7 +220,7 @@ function render() {
   UI.deferred = false;
   const body = document.body;
   body.classList.toggle('sidebar-hidden', !S.win.sidebarVisible);
-  if (S.win.sidebarVisible) body.classList.remove('peek');
+  if (S.win.sidebarVisible) hidePeek();
   body.classList.toggle('little', S.win.kind === 'little');
   body.classList.toggle('fullscreen', !!S.win.fullscreen);
   body.classList.toggle('right', !!S.data.settings.sidebarRight);
