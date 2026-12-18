@@ -1,0 +1,142 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>History</title>
+<link rel="stylesheet" href="atlas://pages/pages.css">
+<style>
+.row { grid-template-columns: 64px 16px minmax(0, 1fr) auto; }
+.row .time { color: var(--fg-3); font-variant-numeric: tabular-nums; font-size: 12px; }
+.row .title b { font-weight: 450; }
+.row .host { color: var(--fg-3); margin-left: 8px; }
+mark { background: var(--accent-soft); color: inherit; border-radius: 2px; }
+#list { padding-bottom: 80px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="bar">
+      <h1>History</h1>
+      <span class="spacer"></span>
+      <label class="search"><input id="q" placeholder="Search history" autocomplete="off" spellcheck="false" autofocus></label>
+      <button class="btn" id="clear">Clear history</button>
+    </div>
+  </div>
+</header>
+<main class="wrap" id="list"></main>
+<script src="atlas://pages/pages.js"></script>
+<script>
+const PAGE = 100;
+const st = { items: [], q: '', done: false, loading: false };
+$('.search').insertAdjacentHTML('afterbegin', icon('search'));
+
+function load(reset) {
+  if (reset) {
+    st.items = [];
+    st.done = false;
+  }
+  if (st.loading || st.done) return;
+  st.loading = true;
+  send('list', { q: st.q, offset: st.items.length, limit: PAGE });
+}
+
+function highlight(text) {
+  const words = st.q.split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!words.length) return esc(text);
+  const re = new RegExp(`(${words.join('|')})`, 'gi');
+  return String(text).split(re).map((p, i) => (i % 2 ? `<mark>${esc(p)}</mark>` : esc(p))).join('');
+}
+
+function render() {
+  const list = $('#list');
+  if (!st.items.length && st.done) {
+    list.innerHTML = st.q
+      ? `<div class="empty">${icon('search')}<b>No results</b>Nothing in your history matches "${esc(st.q)}".</div>`
+      : `<div class="empty">${icon('clock')}<b>No history yet</b>Pages you visit will show up here.</div>`;
+    return;
+  }
+  const groups = st.q ? [{ key: 0, items: st.items }] : groupByDay(st.items, 'last');
+  list.innerHTML = groups.map((g) => {
+    const [a, b] = g.key ? dayTitle(g.key) : ['Results', `${st.items.length}${st.items.length >= 300 ? '+' : ''}`];
+    return `<div class="day"><h3>${esc(a)}<span>${esc(b)}</span></h3>${g.items.map((it) => `
+      <div class="row" data-url="${esc(it.url)}" title="${esc(it.url)}">
+        <span class="time">${st.q ? esc(ago(it.last)) : esc(timeOf(it.last))}</span>
+        ${faviconHTML(it.url, it.favicon)}
+        <span class="title"><b>${highlight(it.title || hostOf(it.url))}</b><span class="host">${highlight(hostOf(it.url))}</span></span>
+        <span class="actions"><button class="icon-btn danger" data-del title="Remove from history">${icon('close')}</button></span>
+      </div>`).join('')}</div>`;
+  }).join('') + (st.done ? '' : '<div class="sentinel" id="more"></div>');
+  const more = $('#more');
+  if (more) io.observe(more);
+}
+
+const io = new IntersectionObserver((entries) => {
+  if (entries.some((e) => e.isIntersecting)) load(false);
+}, { rootMargin: '600px' });
+
+on('history', (m) => {
+  if (m.q !== st.q) return;
+  if (m.offset !== st.items.length) return;
+  st.loading = false;
+  st.items = st.items.concat(m.items);
+  st.done = m.done;
+  render();
+});
+
+on('reload', () => load(true));
+
+$('#list').addEventListener('click', (e) => {
+  const row = e.target.closest('.row');
+  if (!row) return;
+  const url = row.dataset.url;
+  if (e.target.closest('[data-del]')) {
+    send('delete', { url });
+    st.items = st.items.filter((i) => i.url !== url);
+    render();
+    return;
+  }
+  send('open', { url, background: e.metaKey });
+});
+
+$('#list').addEventListener('auxclick', (e) => {
+  const row = e.target.closest('.row');
+  if (row && e.button === 1) send('open', { url: row.dataset.url, background: true });
+});
+
+$('#q').addEventListener('input', debounce(() => {
+  st.q = $('#q').value.trim();
+  st.loading = false;
+  load(true);
+}, 120));
+
+const HOUR = 3600000;
+$('#clear').addEventListener('click', (e) => {
+  const clear = (range, label) => () => {
+    send('clear', { range });
+    toast(`Cleared history from ${label}`);
+  };
+  openMenu(e.currentTarget, [
+    { label: 'Clear history from' },
+    { name: 'The last hour', run: clear(HOUR, 'the last hour') },
+    { name: 'Today', run: clear(Date.now() - startOfDay(Date.now()), 'today') },
+    { name: 'The last 7 days', run: clear(7 * 24 * HOUR, 'the last 7 days') },
+    { name: 'The last 4 weeks', run: clear(28 * 24 * HOUR, 'the last 4 weeks') },
+    '-',
+    { name: 'All time', danger: true, run: clear(0, 'all time') },
+  ]);
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === '/' && document.activeElement !== $('#q')) {
+    e.preventDefault();
+    $('#q').focus();
+  }
+});
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !st.q) load(true); });
+load(true);
+</script>
+</body>
+</html>

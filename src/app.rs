@@ -784,6 +784,7 @@ impl App {
 
     fn push_downloads(&self) {
         self.broadcast(json!({ "type": "downloads", "items": crate::downloads::list() }));
+        crate::pages::downloads_changed(self);
     }
 
     fn on_tab(&mut self, tab: Id, ev: TabEvent) {
