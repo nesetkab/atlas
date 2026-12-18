@@ -1,0 +1,458 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Settings</title>
+<link rel="stylesheet" href="atlas://pages/pages.css">
+<style>
+body { overflow: hidden; }
+.layout { display: grid; grid-template-columns: 220px 1fr; height: 100vh; }
+.side { padding: 40px 12px 16px 16px; border-right: 1px solid var(--line); overflow-y: auto; background: var(--bg-2); }
+.side h1 { padding: 0 8px 16px; }
+.side .search { width: 100%; margin-bottom: 14px; }
+.side nav { display: grid; gap: 1px; }
+.side nav a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--fg-2);
+  font-weight: 500;
+  cursor: default;
+}
+.side nav a:hover { background: var(--hover); color: var(--fg); }
+.side nav a.on { background: var(--bg); color: var(--fg); box-shadow: 0 0 0 0.5px var(--line-2), 0 1px 2px rgba(0, 0, 0, 0.05); }
+.side nav a.on svg { color: var(--accent); }
+.side nav a.hidden { display: none; }
+main { overflow-y: auto; scroll-behavior: smooth; }
+.content { max-width: 680px; padding: 40px 40px 30vh; }
+section { padding-bottom: 36px; scroll-margin-top: 36px; }
+section.hidden { display: none; }
+section > h2 { margin: 0 0 4px; font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
+section > p.lead { margin: 0 0 14px; color: var(--fg-2); }
+.group { border: 1px solid var(--line); border-radius: 10px; margin-top: 12px; }
+.item { display: flex; align-items: center; gap: 16px; padding: 12px 16px; min-height: 54px; }
+.item + .item, .item + .panel, .panel + .item { border-top: 1px solid var(--line); }
+.item.hidden { display: none; }
+.item .text { flex: 1; min-width: 0; }
+.item .label { font-weight: 500; }
+.item .desc { color: var(--fg-2); font-size: 12px; margin-top: 1px; }
+.status { display: inline-flex; align-items: center; gap: 6px; color: var(--fg-2); font-weight: 500; }
+.status svg { color: var(--accent); width: 14px; height: 14px; }
+.panel { padding: 4px 16px 16px; display: none; }
+.panel.open { display: block; }
+.panel .opts { display: grid; gap: 10px; padding: 12px 0 16px; }
+.panel label { display: flex; align-items: center; gap: 10px; }
+.panel label small { color: var(--fg-3); margin-left: auto; }
+.panel .foot { display: flex; gap: 8px; align-items: center; }
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--field);
+  color: var(--fg-2);
+  font-weight: 650;
+  flex: none;
+}
+.name-input {
+  width: 100%;
+  max-width: 280px;
+  height: 26px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-weight: 500;
+  outline: 0;
+}
+.name-input:hover { background: var(--hover); }
+.name-input:focus { background: var(--field); box-shadow: 0 0 0 2px var(--accent-soft); }
+.keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px 28px; margin-top: 12px; }
+.keys .grp h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-3); }
+.keys .k { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 28px; border-bottom: 1px solid var(--line); }
+.keys .k.hidden { display: none; }
+.keys .k span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--field);
+  font: 500 12px/18px var(--font);
+  color: var(--fg-2);
+  text-align: center;
+  letter-spacing: 0.06em;
+}
+kbd + kbd { margin-left: 4px; }
+.about { display: flex; align-items: center; gap: 16px; padding: 18px 16px; }
+.mark { width: 44px; height: 44px; border-radius: 11px; background: var(--ink); color: var(--ink-fg); display: grid; place-items: center; }
+.mark svg { width: 26px; height: 26px; stroke-width: 1.6; }
+.about b { font-size: 15px; font-weight: 650; }
+.about div div { color: var(--fg-2); }
+.none { padding: 48px 0; color: var(--fg-3); text-align: center; display: none; }
+@media (max-width: 720px) {
+  .layout { grid-template-columns: 1fr; }
+  .side { display: none; }
+  .content { padding: 32px 24px 30vh; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <h1>Settings</h1>
+    <label class="search"><input id="q" placeholder="Search settings" autocomplete="off" spellcheck="false"></label>
+    <nav id="nav"></nav>
+  </aside>
+  <main id="main">
+    <div class="content" id="content">
+      <section id="general" data-icon="gear" data-name="General">
+        <h2>General</h2>
+        <div class="group">
+          <div class="item" data-k="default browser">
+            <div class="text"><div class="label">Default browser</div><div class="desc">Open links from other apps in Atlas.</div></div>
+            <span id="default-status"></span>
+          </div>
+        </div>
+      </section>
+
+      <section id="search" data-icon="search" data-name="Search">
+        <h2>Search</h2>
+        <div class="group">
+          <div class="item" data-k="search engine google duckduckgo bing kagi brave perplexity ecosia">
+            <div class="text"><div class="label">Search engine</div><div class="desc">Used when you type something that isn't a web address.</div></div>
+            <select class="select" data-set="searchEngine" id="engine"></select>
+          </div>
+          <div class="item" data-k="search suggestions autocomplete">
+            <div class="text"><div class="label">Search suggestions</div><div class="desc">Show suggestions from your search engine in the command bar.</div></div>
+            <input type="checkbox" class="switch" data-set="searchSuggestions">
+          </div>
+        </div>
+      </section>
+
+      <section id="tabs" data-icon="tabs" data-name="Tabs">
+        <h2>Tabs</h2>
+        <div class="group">
+          <div class="item" data-k="archive auto-archive unpinned tabs">
+            <div class="text"><div class="label">Archive unpinned tabs after</div><div class="desc">Tabs you haven't looked at in a while move to the archive.</div></div>
+            <select class="select" data-set="archiveAfterHours" data-num>
+              <option value="12">12 hours</option>
+              <option value="24">24 hours</option>
+              <option value="168">7 days</option>
+              <option value="720">30 days</option>
+              <option value="0">Never</option>
+            </select>
+          </div>
+          <div class="item" data-k="hibernate sleep memory background tabs">
+            <div class="text"><div class="label">Hibernate background tabs after</div><div class="desc">Frees memory from tabs you're not using. They reload when you return.</div></div>
+            <select class="select" data-set="hibernateAfterMinutes" data-num>
+              <option value="5">5 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="60">1 hour</option>
+              <option value="120">2 hours</option>
+              <option value="0">Never</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <section id="privacy" data-icon="shield" data-name="Privacy">
+        <h2>Privacy</h2>
+        <div class="group">
+          <div class="item" data-k="block ads trackers adblock">
+            <div class="text"><div class="label">Block ads and trackers</div><div class="desc">Stops known ad and tracking scripts from loading.</div></div>
+            <input type="checkbox" class="switch" data-set="blockAds">
+          </div>
+          <div class="item" data-k="clear browsing data history cookies cache site data">
+            <div class="text"><div class="label">Clear browsing data</div><div class="desc">Remove history, cookies and cached files from every profile.</div></div>
+            <button class="btn" id="clear-toggle">Clear…</button>
+          </div>
+          <div class="panel" id="clear-panel">
+            <div class="opts">
+              <label>Time range <select class="select" id="clear-range" style="margin-left:auto">
+                <option value="3600000">Last hour</option>
+                <option value="86400000">Last 24 hours</option>
+                <option value="604800000">Last 7 days</option>
+                <option value="2419200000">Last 4 weeks</option>
+                <option value="0" selected>All time</option>
+              </select></label>
+              <label><input type="checkbox" class="check" id="clear-history" checked>Browsing history</label>
+              <label><input type="checkbox" class="check" id="clear-site" checked>Cookies and site data<small>Signs you out of most sites</small></label>
+              <label><input type="checkbox" class="check" id="clear-cache" checked>Cached images and files</label>
+            </div>
+            <div class="foot">
+              <button class="btn primary" id="clear-go">Clear data</button>
+              <button class="btn ghost" id="clear-cancel">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="appearance" data-icon="sidebar" data-name="Appearance">
+        <h2>Appearance</h2>
+        <div class="group">
+          <div class="item" data-k="sidebar position left right">
+            <div class="text"><div class="label">Sidebar position</div><div class="desc">Which side of the window the sidebar lives on.</div></div>
+            <div class="seg" id="side-seg"><button data-v="false">Left</button><button data-v="true">Right</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="profiles" data-icon="user" data-name="Profiles">
+        <h2>Profiles</h2>
+        <p class="lead">Each profile keeps its own cookies, logins and site data. Spaces choose which profile they use.</p>
+        <div class="group" id="profile-list"></div>
+      </section>
+
+      <section id="import" data-icon="import" data-name="Import">
+        <h2>Import</h2>
+        <div class="group">
+          <div class="item" data-k="import arc spaces pinned favorites">
+            <div class="text"><div class="label">Import from Arc</div><div class="desc" id="arc-desc">Brings over your spaces, pinned tabs, folders and favorites.</div></div>
+            <button class="btn" id="import-arc">Import</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="shortcuts" data-icon="keyboard" data-name="Shortcuts">
+        <h2>Keyboard shortcuts</h2>
+        <div class="keys" id="keys"></div>
+      </section>
+
+      <section id="about" data-icon="info" data-name="About">
+        <h2>About</h2>
+        <div class="group">
+          <div class="about">
+            <div class="mark"><svg viewBox="0 0 16 16"><path d="M3.5 13 8 3l4.5 10M5.3 9.2h5.4"/></svg></div>
+            <div><b>Atlas</b><div id="version"></div></div>
+          </div>
+        </div>
+      </section>
+      <div class="none" id="none">No settings match your search.</div>
+    </div>
+  </main>
+</div>
+<script src="atlas://pages/pages.js"></script>
+<script>
+const st = { settings: {}, ready: false };
+$('.search').insertAdjacentHTML('afterbegin', icon('search'));
+
+const sections = $$('section');
+$('#nav').innerHTML = sections.map((s) => `<a data-sec="${s.id}">${icon(s.dataset.icon)}<span>${s.dataset.name}</span></a>`).join('');
+
+$('#nav').addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (!a) return;
+  history.replaceState(null, '', `#${a.dataset.sec}`);
+  jump(a.dataset.sec, true);
+});
+
+function jump(id, smooth) {
+  const s = $(`#${CSS.escape(id)}`);
+  if (!s) return;
+  $('#main').style.scrollBehavior = smooth ? 'smooth' : 'auto';
+  $('#main').scrollTop = s.offsetTop - 36;
+  mark(id);
+}
+
+function mark(id) {
+  $$('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.sec === id));
+}
+
+$('#main').addEventListener('scroll', () => {
+  const main = $('#main');
+  if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) return mark(sections.filter((s) => !s.classList.contains('hidden')).at(-1).id);
+  let cur = sections[0].id;
+  for (const s of sections) if (!s.classList.contains('hidden') && s.offsetTop - 80 <= main.scrollTop) cur = s.id;
+  mark(cur);
+});
+
+addEventListener('hashchange', () => jump(location.hash.slice(1) || 'general', true));
+
+function set(key, value) {
+  st.settings[key] = value;
+  send('set', { key, value });
+}
+
+$$('[data-set]').forEach((el) => {
+  el.addEventListener('change', () => {
+    const v = el.type === 'checkbox' ? el.checked : el.dataset.num !== undefined ? Number(el.value) : el.value;
+    set(el.dataset.set, v);
+  });
+});
+
+$('#side-seg').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  set('sidebarRight', b.dataset.v === 'true');
+  render();
+});
+
+$('#clear-toggle').onclick = () => $('#clear-panel').classList.toggle('open');
+$('#clear-cancel').onclick = () => $('#clear-panel').classList.remove('open');
+$('#clear-go').onclick = () => {
+  const opts = { range: Number($('#clear-range').value), history: $('#clear-history').checked, site: $('#clear-site').checked, cache: $('#clear-cache').checked };
+  if (!opts.history && !opts.site && !opts.cache) return;
+  $('#clear-go').disabled = true;
+  $('#clear-go').textContent = 'Clearing…';
+  send('clearData', opts);
+};
+on('cleared', () => {
+  $('#clear-go').disabled = false;
+  $('#clear-go').textContent = 'Clear data';
+  $('#clear-panel').classList.remove('open');
+  toast('Browsing data cleared');
+});
+
+$('#import-arc').onclick = () => {
+  $('#import-arc').disabled = true;
+  send('command', { name: 'importArc' });
+};
+
+function ensureOption(sel, value) {
+  if (![...sel.options].some((o) => o.value === String(value))) {
+    const o = document.createElement('option');
+    o.value = value;
+    o.textContent = sel.dataset.set === 'archiveAfterHours' ? `${value} hours` : `${value} minutes`;
+    sel.insertBefore(o, sel.lastElementChild);
+  }
+}
+
+function renderProfiles(profiles) {
+  const list = $('#profile-list');
+  if (list.contains(document.activeElement)) return;
+  list.innerHTML = profiles.map((p) => `
+    <div class="item" data-k="profile ${esc(p.name.toLowerCase())}">
+      <span class="avatar">${esc((p.name[0] || '?').toUpperCase())}</span>
+      <div class="text">
+        <input class="name-input" data-id="${p.id}" value="${esc(p.name)}" spellcheck="false">
+        <div class="desc">${p.spaces.length ? `Used by ${esc(p.spaces.join(', '))}` : 'Not used by any space'}</div>
+      </div>
+    </div>`).join('');
+  $$('.name-input', list).forEach((inp) => {
+    const commit = () => {
+      const name = inp.value.trim();
+      if (!name) { inp.value = inp.defaultValue; return; }
+      if (name !== inp.defaultValue) {
+        inp.defaultValue = name;
+        send('renameProfile', { id: Number(inp.dataset.id), name });
+        inp.closest('.item').querySelector('.avatar').textContent = name[0].toUpperCase();
+      }
+    };
+    inp.addEventListener('blur', commit);
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') inp.blur();
+      if (e.key === 'Escape') { inp.value = inp.defaultValue; inp.blur(); }
+    });
+  });
+}
+
+function renderKeys(groups) {
+  const out = [];
+  for (const g of groups) {
+    const items = [];
+    let run = null;
+    for (const it of g.items) {
+      const m = it.title.match(/^(Tab|Space) (\d)$/);
+      if (m && run && run.kind === m[1]) {
+        run.last = it;
+        continue;
+      }
+      if (m) {
+        run = { kind: m[1], first: it, last: it };
+        items.push(run);
+        continue;
+      }
+      run = null;
+      items.push(it);
+    }
+    const rows = items.map((it) => {
+      if (it.kind) {
+        const title = it.kind === 'Tab' ? 'Go to tab 1–8' : `Go to space 1–${it.last.title.slice(-1)}`;
+        const k = it.first.keys[0].slice(0, -1);
+        return { title, keys: [`${k}1–${it.last.keys[0].slice(-1)}`] };
+      }
+      return it;
+    });
+    out.push(`<div class="grp"><h4>${esc(g.menu)}</h4>${rows.map((r) => `
+      <div class="k" data-k="${esc(r.title.toLowerCase())}"><span>${esc(r.title)}</span><span>${r.keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span></div>`).join('')}</div>`);
+  }
+  $('#keys').innerHTML = out.join('');
+}
+
+function render() {
+  const s = st.settings;
+  $$('[data-set]').forEach((el) => {
+    if (el === document.activeElement && el.tagName !== 'INPUT') return;
+    const v = s[el.dataset.set];
+    if (v === undefined) return;
+    if (el.type === 'checkbox') el.checked = !!v;
+    else {
+      if (el.dataset.num !== undefined) ensureOption(el, v);
+      el.value = String(v);
+    }
+  });
+  $$('#side-seg button').forEach((b) => b.classList.toggle('on', String(!!s.sidebarRight) === b.dataset.v));
+}
+
+on('settings', (m) => {
+  st.settings = m.settings;
+  const engine = $('#engine');
+  if (!engine.options.length) engine.innerHTML = m.engines.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
+  render();
+  renderProfiles(m.profiles);
+  renderKeys(m.shortcuts);
+  $('#default-status').innerHTML = m.isDefault
+    ? `<span class="status">${icon('check')}Atlas is your default browser</span>`
+    : '<button class="btn" id="make-default">Make default</button>';
+  const md = $('#make-default');
+  if (md) md.onclick = () => send('command', { name: 'setDefaultBrowser' });
+  $('#import-arc').disabled = !m.arc;
+  $('#arc-desc').textContent = m.arc ? 'Brings over your spaces, pinned tabs, folders and favorites.' : "Arc's sidebar data wasn't found on this Mac.";
+  $('#version').textContent = `Version ${m.version}`;
+  filter();
+  if (!st.ready) {
+    st.ready = true;
+    requestAnimationFrame(() => jump(location.hash.slice(1) || 'general', false));
+  }
+});
+
+function filter() {
+  const q = $('#q').value.trim().toLowerCase();
+  let any = false;
+  for (const s of sections) {
+    const name = s.dataset.name.toLowerCase();
+    const sectionHit = !q || name.includes(q);
+    let hit = sectionHit;
+    $$('.item[data-k], .k[data-k]', s).forEach((it) => {
+      const text = (it.dataset.k + ' ' + it.textContent).toLowerCase();
+      const show = sectionHit || text.includes(q);
+      it.classList.toggle('hidden', !show);
+      if (show) hit = true;
+    });
+    if (!$$('[data-k]', s).length && !sectionHit) hit = false;
+    s.classList.toggle('hidden', !hit);
+    $(`#nav a[data-sec="${s.id}"]`).classList.toggle('hidden', !hit);
+    if (hit) any = true;
+  }
+  $$('.grp').forEach((g) => g.style.display = $$('.k:not(.hidden)', g).length ? '' : 'none');
+  $('#none').style.display = any ? 'none' : 'block';
+}
+
+$('#q').addEventListener('input', () => {
+  filter();
+  $('#main').scrollTop = 0;
+});
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) send('get'); });
+send('get');
+</script>
+</body>
+</html>
