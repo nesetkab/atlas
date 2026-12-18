@@ -219,7 +219,10 @@ impl App {
                     }
                 }
             }
-            Event::Terminate => self.save_now(),
+            Event::Terminate => {
+                crate::tabstate::save(self);
+                self.save_now();
+            }
             Event::Async(f) => f(self),
         }
     }
@@ -479,9 +482,9 @@ impl App {
         let ds = tab::data_store(store.as_deref(), self.mtm);
         let config = crate::extensions::page_configuration(&url).unwrap_or_else(|| tab::new_configuration(&ds, self.mtm));
         let wv = tab::make_webview(tab, &config, self.mtm);
-        let saved = self.runtime.get_mut(&tab).and_then(|r| r.saved.take()).filter(|(u, _)| *u == url);
-        match saved {
-            Some((_, state)) => unsafe { wv.setInteractionState(Some(&state)) },
+        let saved = self.runtime.get_mut(&tab).and_then(|r| r.saved.take()).filter(|(u, _)| *u == url).map(|(_, s)| s);
+        match saved.or_else(|| crate::tabstate::load(tab, &url)) {
+            Some(state) => unsafe { wv.setInteractionState(Some(&state)) },
             None if !url.is_empty() => tab::load(&wv, &url),
             None => {}
         }

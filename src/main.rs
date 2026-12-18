@@ -30,6 +30,7 @@ mod source;
 mod spaces;
 mod state;
 mod tab;
+mod tabstate;
 mod util;
 mod views;
 mod window;
