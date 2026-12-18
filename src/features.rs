@@ -8,12 +8,37 @@ pub fn init() {
     crate::spaces::init();
     crate::content::init();
     crate::views::init();
+    crate::boosts::init();
+    crate::mru::init();
+    crate::onboard::init();
+}
+
+pub fn tick(app: &mut App) {
+    crate::minip::tick(app);
+}
+
+pub fn on_tab(app: &mut App, tab: Id, ev: &crate::app::TabEvent) {
+    crate::minip::on_tab(app, tab, ev);
+}
+
+pub fn on_select(app: &mut App, win: Id, tab: Id) {
+    crate::mru::on_select(app, win, tab);
+}
+
+pub fn on_tab_message(app: &mut App, tab: Id, msg: &Value) {
+    crate::boosts::on_tab_message(app, tab, msg);
 }
 
 pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) {
     let _ = crate::spaces::on_ui(app, win, t, msg)
         || crate::content::on_ui(app, win, t, msg)
         || crate::views::on_ui(app, win, t, msg)
+        || crate::boosts::on_ui(app, win, t, msg)
+        || crate::minip::on_ui(app, win, t, msg)
+        || crate::mru::on_ui(app, win, t, msg)
+        || crate::capture::on_ui(app, win, t, msg)
+        || crate::atc::on_ui(app, win, t, msg)
+        || crate::onboard::on_ui(app, win, t, msg)
         || crate::pages::on_ui(app, win, t, msg);
 }
 
@@ -22,6 +47,10 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) {
         || crate::spaces::command(app, win, name, arg)
         || crate::content::command(app, win, name, arg)
         || crate::views::command(app, win, name, arg)
+        || crate::boosts::command(app, win, name, arg)
+        || crate::mru::command(app, win, name, arg)
+        || crate::capture::command(app, win, name, arg)
+        || crate::atc::command(app, win, name, arg)
         || crate::pages::command(app, win, name, arg);
 }
 

@@ -21,7 +21,7 @@ function sync(parent, els) {
 const visibleSpaces = () => S.data.spaces.filter((s) => (S.win.kind !== 'normal' ? s.id === S.win.space : !s.ephemeral));
 
 function releaseOverlay() {
-  if (S.palette || UI.pop || UI.renaming || document.body.classList.contains('peek')) return;
+  if (S.palette || UI.pop || UI.renaming || document.body.classList.contains('peek') || (window.extrasBusy && extrasBusy())) return;
   setOverlay(false);
 }
 

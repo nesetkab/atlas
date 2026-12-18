@@ -1,4 +1,7 @@
 mod app;
+mod atc;
+mod boosts;
+mod capture;
 mod blocker;
 mod chrome;
 mod content;
@@ -11,6 +14,9 @@ mod history;
 mod import;
 mod hud;
 mod menu;
+mod minip;
+mod mru;
+mod onboard;
 mod pages;
 mod scheme;
 mod search;

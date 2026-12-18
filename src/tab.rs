@@ -212,6 +212,13 @@ define_class!(
                     TabScriptMsg::Favicon { url } => TabEvent::Favicon(url),
                     TabScriptMsg::Audio { playing } => TabEvent::Audio(playing),
                     TabScriptMsg::Hover { url } => TabEvent::Hover(url),
+                    TabScriptMsg::Extra { payload } => {
+                        if name != "atlasTab" {
+                            return;
+                        }
+                        dispatch(Event::Async(Box::new(move |app| crate::features::on_tab_message(app, tab, &payload))));
+                        return;
+                    }
                     TabScriptMsg::Internal { payload } => {
                         if name != "atlasInternal" {
                             return;
@@ -284,6 +291,7 @@ enum TabScriptMsg {
     Favicon { url: String },
     Audio { playing: bool },
     Hover { url: String },
+    Extra { payload: serde_json::Value },
     Internal { payload: serde_json::Value },
 }
 

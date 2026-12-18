@@ -84,6 +84,8 @@ pub struct Settings {
     pub block_allowlist: Vec<String>,
     pub auto_pip: bool,
     pub site_zoom: BTreeMap<String, f64>,
+    pub atc_rules: Vec<crate::atc::AtcRule>,
+    pub atc_typed: bool,
 }
 
 impl Default for Settings {
@@ -101,6 +103,8 @@ impl Default for Settings {
             block_allowlist: Vec::new(),
             auto_pip: true,
             site_zoom: BTreeMap::new(),
+            atc_rules: Vec::new(),
+            atc_typed: false,
         }
     }
 }
