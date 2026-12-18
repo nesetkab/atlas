@@ -1,3 +1,5 @@
+#![allow(deprecated)]
+
 use crate::app::{dispatch, App, Event};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, NSObject, NSObjectProtocol};

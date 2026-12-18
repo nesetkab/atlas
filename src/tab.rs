@@ -107,9 +107,6 @@ define_class!(
                         dispatch(Event::Async(Box::new(move |app| crate::views::peek_from_tab(app, tab, &url))));
                         return;
                     }
-                    if main_frame && is_link {
-                        dispatch(Event::Tab { tab, ev: TabEvent::LinkNavigation { url } });
-                    }
                 }
                 handler.call((WKNavigationActionPolicy::Allow,));
             }

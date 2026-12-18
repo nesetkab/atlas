@@ -1,4 +1,4 @@
-use crate::state::{Id, Location, Node, Session, TabData};
+use crate::state::{Id, Location, Session, TabData};
 use crate::tab;
 use crate::util::{host_of, now_ms, resolve_input};
 use crate::window::{BrowserWindow, WindowKind};
@@ -39,7 +39,6 @@ pub enum TabEvent {
     Hover(String),
     Internal(Value),
     OpenUrl { url: String, foreground: bool },
-    LinkNavigation { url: String },
     Finished,
     Failed { message: String, url: String, code: isize },
     Crashed,
@@ -677,6 +676,7 @@ impl App {
     }
 
     pub fn close_tab(&mut self, tab: Id) {
+        crate::prompt::dismiss_tab(self, tab);
         let Some(loc) = self.session.locate(tab) else {
             crate::views::close_unplaced(self, tab);
             return;
@@ -1025,7 +1025,6 @@ impl App {
                 }
                 return;
             }
-            TabEvent::LinkNavigation { .. } => return,
             TabEvent::Finished => {
                 crate::bench::mark("tab-finished");
                 if self.keeps_history(tab) && !self.is_incognito_tab(tab) {
@@ -1473,14 +1472,6 @@ impl App {
         let mut s = self.session.clone();
         crate::features::strip_ephemeral(&mut s);
         s.save();
-    }
-
-    pub fn tab_data(&self, id: Id) -> Option<&TabData> {
-        self.session.tabs.get(&id)
-    }
-
-    pub fn space_nodes(&self, space: Id) -> Vec<Node> {
-        self.session.space(space).map(|s| s.pinned.clone()).unwrap_or_default()
     }
 }
 
