@@ -36,6 +36,7 @@ WORK=${BENCH_DIR:-/tmp/atlas-bench-$$}
 rm -rf "$WORK"
 mkdir -p "$WORK/data" target/bench-rules
 ln -s "$ROOT/target/bench-rules" "$WORK/data/ContentRules"
+echo "{}" > "$WORK/data/session.json"
 DEV="$WORK/dev"
 LOG="$WORK/log"
 : > "$DEV"

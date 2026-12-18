@@ -1,0 +1,168 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Boosts</title>
+<link rel="stylesheet" href="atlas://pages/pages.css">
+<style>
+.lead { color: var(--fg-2); margin: 18px 0 8px; max-width: 560px; }
+.add { display: flex; gap: 8px; margin: 18px 0 8px; }
+.add input { flex: 1; height: 30px; border: 0; border-radius: 8px; background: var(--field); padding: 0 10px; outline: 0; }
+.add input:focus { background: var(--bg); box-shadow: 0 0 0 1px var(--line-2), 0 0 0 3.5px var(--accent-soft); }
+#list { padding: 8px 0 120px; }
+.card { border-radius: 10px; margin: 0 -8px; }
+.card.open { background: var(--bg-2); box-shadow: 0 0 0 0.5px var(--line); margin: 6px -8px; }
+.head { grid-template-columns: 16px minmax(0, 1fr) auto auto; min-height: 44px; }
+.card.open .head:hover { background: transparent; }
+.head .title b { font-weight: 550; }
+.chips { display: inline-flex; gap: 4px; margin-left: 10px; vertical-align: 1px; }
+.chip { font-size: 11px; color: var(--fg-2); background: var(--field); padding: 1px 6px; border-radius: 5px; }
+.card.off .title, .card.off .fav { opacity: 0.45; }
+.editor { padding: 4px 8px 16px 36px; display: none; }
+.card.open .editor { display: block; }
+.line { display: flex; align-items: center; gap: 10px; margin: 8px 0 14px; flex-wrap: wrap; }
+.line label { color: var(--fg-2); font-size: 12px; font-weight: 500; min-width: 76px; }
+.editor h4 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--fg-2); display: flex; justify-content: space-between; }
+.editor h4 span { font-weight: 450; color: var(--fg-3); }
+textarea { width: 100%; min-height: 110px; resize: vertical; border: 0; border-radius: 8px; padding: 9px 11px; background: var(--field); font: 12px/1.5 var(--mono); outline: 0; tab-size: 2; }
+textarea:focus { background: var(--bg); box-shadow: 0 0 0 1px var(--line-2), 0 0 0 3.5px var(--accent-soft); }
+.zaps { display: flex; flex-direction: column; gap: 2px; }
+.zap { display: flex; align-items: center; gap: 8px; font: 11.5px var(--mono); color: var(--fg-2); padding: 3px 4px 3px 8px; border-radius: 6px; background: var(--field); }
+.zap span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zap .icon-btn { width: 20px; height: 20px; }
+.foot { display: flex; justify-content: space-between; margin-top: 16px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="bar">
+      <h1>Boosts</h1>
+      <span class="spacer"></span>
+      <label class="search"><input id="q" placeholder="Filter sites" autocomplete="off" spellcheck="false"></label>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <p class="lead">Boosts customize a site every time you visit it: swap the font, tint the page, hide distracting elements or add your own CSS and JavaScript. Press ⌥⌘B on any site to boost it.</p>
+  <div class="add"><input id="new" placeholder="Add a site, e.g. news.ycombinator.com" spellcheck="false" autocomplete="off"><button class="btn" id="add">Add Boost</button></div>
+  <div id="list"></div>
+</main>
+<script src="atlas://pages/pages.js"></script>
+<script>
+const FONTS = [['', 'Default'], ['serif', 'Serif'], ['sans', 'Sans'], ['mono', 'Mono'], ['rounded', 'Rounded']];
+const COLORS = [['', 'Off'], ['dark', 'Dark'], ['sepia', 'Sepia'], ['dim', 'Dim'], ['mono', 'Gray']];
+const st = { boosts: [], open: new Set(location.hash ? [decodeURIComponent(location.hash.slice(1))] : []), q: '' };
+$('.search').insertAdjacentHTML('afterbegin', icon('search'));
+
+const set = (host, patch) => send('set', { host, patch });
+const setLater = debounce(set, 350);
+
+function chips(b) {
+  const out = [];
+  if (b.font) out.push(FONTS.find((f) => f[0] === b.font)?.[1] || b.font);
+  if (b.color) out.push(COLORS.find((f) => f[0] === b.color)?.[1] || b.color);
+  if (b.zaps?.length) out.push(`${b.zaps.length} zapped`);
+  if (b.css?.trim()) out.push('CSS');
+  if (b.js?.trim()) out.push('JS');
+  return out.map((c) => `<span class="chip">${esc(c)}</span>`).join('');
+}
+
+function seg(list, key, b) {
+  return `<div class="seg" data-key="${key}">${list.map(([v, l]) => `<button data-v="${v}" class="${(b[key] || '') === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+}
+
+function render() {
+  const list = $('#list');
+  const items = st.boosts.filter((b) => !st.q || b.host.includes(st.q)).sort((a, b) => a.host.localeCompare(b.host));
+  if (!items.length) {
+    list.innerHTML = `<div class="empty">${icon('globe')}<b>${st.q ? 'No matching Boosts' : 'No Boosts yet'}</b>${st.q ? '' : 'Boost a site from the Tools menu or add one above.'}</div>`;
+    return;
+  }
+  list.innerHTML = items.map((b) => `
+    <div class="card${st.open.has(b.host) ? ' open' : ''}${b.enabled ? '' : ' off'}" data-host="${esc(b.host)}">
+      <div class="row head" data-toggle>
+        ${faviconHTML('https://' + b.host)}
+        <span class="title"><b>${esc(b.host)}</b><span class="chips">${chips(b)}</span></span>
+        <span class="actions"><button class="icon-btn" data-visit title="Open site">${icon('external')}</button></span>
+        <input type="checkbox" class="switch" data-enabled ${b.enabled ? 'checked' : ''} title="Enabled">
+      </div>
+      <div class="editor">
+        <div class="line"><label>Font</label>${seg(FONTS, 'font', b)}</div>
+        <div class="line"><label>Page color</label>${seg(COLORS, 'color', b)}</div>
+        <h4>Zapped elements <span>${b.zaps.length ? '' : 'Use Zap Elements (⇧⌥⌘Z) on the site'}</span></h4>
+        <div class="zaps">${b.zaps.map((z, i) => `<div class="zap"><span title="${esc(z)}">${esc(z)}</span><button class="icon-btn danger" data-unzap="${i}" title="Show again">${icon('close')}</button></div>`).join('')}</div>
+        <h4>CSS</h4>
+        <textarea data-field="css" spellcheck="false" placeholder="body { max-width: 760px; margin: auto; }">${esc(b.css)}</textarea>
+        <h4>JavaScript <span>Runs in the page when it loads</span></h4>
+        <textarea data-field="js" spellcheck="false" placeholder="document.title = 'Focus';">${esc(b.js)}</textarea>
+        <div class="foot"><button class="btn danger" data-delete>${icon('trash')}Delete Boost</button></div>
+      </div>
+    </div>`).join('');
+}
+
+on('boosts', (m) => {
+  const a = document.activeElement;
+  st.boosts = m.boosts || [];
+  if (a && a.tagName === 'TEXTAREA') {
+    const host = a.closest('[data-host]')?.dataset.host;
+    const b = st.boosts.find((x) => x.host === host);
+    if (b && b[a.dataset.field] === a.value) return;
+    if (b) return;
+  }
+  render();
+});
+
+$('#list').addEventListener('click', (e) => {
+  const card = e.target.closest('[data-host]');
+  if (!card) return;
+  const host = card.dataset.host;
+  const b = st.boosts.find((x) => x.host === host);
+  if (e.target.closest('[data-enabled]')) return;
+  if (e.target.closest('[data-visit]')) { send('open', { url: 'https://' + host, newTab: true }); return; }
+  const s = e.target.closest('.seg button');
+  if (s) { set(host, { [s.parentElement.dataset.key]: s.dataset.v }); return; }
+  const uz = e.target.closest('[data-unzap]');
+  if (uz && b) { set(host, { zaps: b.zaps.filter((_, i) => i !== Number(uz.dataset.unzap)) }); return; }
+  if (e.target.closest('[data-delete]')) {
+    send('delete', { host });
+    toast(`Deleted Boost for ${host}`);
+    return;
+  }
+  if (e.target.closest('[data-toggle]')) {
+    if (st.open.has(host)) st.open.delete(host); else st.open.add(host);
+    card.classList.toggle('open', st.open.has(host));
+  }
+});
+
+$('#list').addEventListener('change', (e) => {
+  const card = e.target.closest('[data-host]');
+  if (card && e.target.matches('[data-enabled]')) set(card.dataset.host, { enabled: e.target.checked });
+});
+
+$('#list').addEventListener('input', (e) => {
+  const card = e.target.closest('[data-host]');
+  if (card && e.target.dataset.field) setLater(card.dataset.host, { [e.target.dataset.field]: e.target.value });
+});
+
+$('#list').addEventListener('keydown', (e) => {
+  if (e.key === 'Tab' && e.target.tagName === 'TEXTAREA') { e.preventDefault(); document.execCommand('insertText', false, '  '); }
+});
+
+function addSite() {
+  const v = $('#new').value.trim();
+  if (!v) return;
+  let host = v;
+  try { host = new URL(/^[a-z]+:\/\//i.test(v) ? v : 'https://' + v).hostname.replace(/^www\./, ''); } catch {}
+  st.open.add(host);
+  send('create', { host });
+  $('#new').value = '';
+}
+$('#add').addEventListener('click', addSite);
+$('#new').addEventListener('keydown', (e) => { if (e.key === 'Enter') addSite(); });
+$('#q').addEventListener('input', (e) => { st.q = e.target.value.trim().toLowerCase(); render(); });
+send('get');
+</script>
+</body>
+</html>

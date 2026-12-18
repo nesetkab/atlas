@@ -7,6 +7,8 @@
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="palette.css">
 <link rel="stylesheet" href="views.css">
+<link rel="stylesheet" href="extensions.css">
+<link rel="stylesheet" href="extras.css">
 </head>
 <body>
 <div id="frame" class="frame"><div class="empty" id="empty"><div class="empty-title">Nothing open</div><div class="empty-hint"><kbd>⌘</kbd><kbd>T</kbd> to open a tab</div></div></div>
@@ -23,9 +25,11 @@
   </div>
   <div class="urlbar" id="urlbar" title="⌘L">
     <span id="urltext"></span>
+    <div class="ext-bar" id="extbar"></div>
     <button class="icon-btn small" data-cmd="copyUrl" title="Copy URL (⇧⌘C)"><svg viewBox="0 0 16 16"><path d="M6.5 9.5 9.5 6.5M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"/></svg></button>
     <div class="progress" id="progress"></div>
   </div>
+  <div class="ext-install" id="extinstall"></div>
   <div class="favorites" id="favorites"></div>
   <div class="spaces-track" id="track"><div class="rail" id="rail"></div></div>
   <div class="bottombar" data-drag>
@@ -47,5 +51,7 @@
 <script src="sidebar.js"></script>
 <script src="palette.js"></script>
 <script src="views.js"></script>
+<script src="extensions.js"></script>
+<script src="extras.js"></script>
 </body>
 </html>

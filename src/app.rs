@@ -178,6 +178,10 @@ impl App {
             Event::Tab { tab, ev } => self.on_tab(tab, ev),
             Event::Window { window, ev } => self.on_window(window, ev),
             Event::OpenUrls(urls) => {
+                let urls = crate::atc::route_external(self, urls);
+                if urls.is_empty() {
+                    return;
+                }
                 if self.session.settings.little_arc_external {
                     for url in urls {
                         crate::views::open_little(self, &url);
@@ -218,6 +222,7 @@ impl App {
     }
 
     fn flush(&mut self) {
+        crate::extensions::sync(self);
         if self.dirty_full {
             self.dirty_full = false;
             self.dirty_tabs.clear();
@@ -460,7 +465,7 @@ impl App {
         let url = self.session.tabs.get(&tab)?.url.clone();
         let store = self.profile_store_for(tab, win);
         let ds = tab::data_store(store.as_deref(), self.mtm);
-        let config = tab::new_configuration(&ds, self.mtm);
+        let config = crate::extensions::page_configuration(&url).unwrap_or_else(|| tab::new_configuration(&ds, self.mtm));
         let wv = tab::make_webview(tab, &config, self.mtm);
         if !url.is_empty() {
             tab::load(&wv, &url);
@@ -538,6 +543,7 @@ impl App {
         if let Some(w) = self.window_mut(win) {
             w.active = Some(tab);
         }
+        crate::features::on_select(self, win, tab);
         self.layout(win);
         if let Some(w) = self.window(win) {
             if !w.overlay {
@@ -825,6 +831,7 @@ impl App {
         if !self.session.tabs.contains_key(&tab) {
             return;
         }
+        crate::features::on_tab(self, tab, &ev);
         if crate::content::on_tab(self, tab, &ev) {
             return;
         }
@@ -1036,6 +1043,10 @@ impl App {
                 let url = self.resolve(&input);
                 crate::history::note_typed(&url);
                 let new_tab = msg["newTab"].as_bool().unwrap_or(false);
+                if crate::atc::route_typed(self, win, &url, new_tab || self.active_tab(Some(win)).is_none()) {
+                    self.set_overlay(win, false);
+                    return;
+                }
                 match self.active_tab(Some(win)).filter(|_| !new_tab) {
                     Some(tab) => {
                         self.navigate(tab, &url);
@@ -1275,6 +1286,7 @@ impl App {
     fn tick(&mut self) {
         crate::dev::poll(self);
         crate::content::tick(self);
+        crate::features::tick(self);
         if crate::downloads::active() && crate::downloads::poll_progress() {
             self.push_downloads();
         }

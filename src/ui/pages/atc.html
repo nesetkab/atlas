@@ -1,0 +1,145 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Air Traffic Control</title>
+<link rel="stylesheet" href="atlas://pages/pages.css">
+<style>
+.lead { color: var(--fg-2); margin: 18px 0 18px; max-width: 580px; }
+.group { border-radius: 10px; box-shadow: 0 0 0 0.5px var(--line-2); padding: 4px 16px; margin-bottom: 26px; }
+.item { display: flex; align-items: center; gap: 14px; min-height: 52px; border-top: 0.5px solid var(--line); }
+.item:first-child { border-top: 0; }
+.item .text { flex: 1; min-width: 0; }
+.item .label { font-weight: 500; }
+.item .desc { color: var(--fg-3); font-size: 12px; }
+h2 { font-size: 13px; font-weight: 600; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+h2 .spacer { flex: 1; }
+.rule { display: grid; grid-template-columns: 30px minmax(0, 1fr) 20px 170px 26px; align-items: center; gap: 10px; min-height: 48px; border-top: 0.5px solid var(--line); }
+.rule:first-child { border-top: 0; }
+.rule input[type="text"] { height: 30px; border: 0; border-radius: 7px; background: var(--field); padding: 0 10px; outline: 0; font: 12.5px var(--mono); }
+.rule input[type="text"]:focus { background: var(--bg); box-shadow: 0 0 0 1px var(--line-2), 0 0 0 3.5px var(--accent-soft); }
+.rule .arrow { color: var(--fg-3); }
+.rule .select { min-width: 0; width: 100%; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.none { color: var(--fg-3); padding: 18px 0; text-align: center; }
+.test { display: flex; gap: 8px; align-items: center; }
+.test input { flex: 1; height: 30px; border: 0; border-radius: 8px; background: var(--field); padding: 0 10px; outline: 0; }
+.result { color: var(--fg-2); font-size: 12.5px; min-height: 22px; padding-top: 8px; }
+.result b { color: var(--fg); font-weight: 600; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="bar"><h1>Air Traffic Control</h1></div>
+  </div>
+</header>
+<main class="wrap">
+  <p class="lead">Route links to the right Space. When a link opens from another app, Atlas checks these rules from top to bottom and sends it to the first match. A rule matches when the link contains its text, like <code>figma.com</code> or <code>github.com/my-org</code>.</p>
+  <h2>Rules<span class="spacer"></span><button class="btn" id="add">Add Rule</button></h2>
+  <div class="group" id="rules"></div>
+  <h2>Options</h2>
+  <div class="group">
+    <div class="item">
+      <div class="text"><div class="label">Apply to addresses I type</div><div class="desc">New tabs opened from the command bar follow the rules too.</div></div>
+      <input type="checkbox" class="switch" id="typed">
+    </div>
+    <div class="item">
+      <div class="text"><div class="label">Open other links in Little Atlas</div><div class="desc">Links that match no rule open in a small window instead of your main window.</div></div>
+      <input type="checkbox" class="switch" id="little">
+    </div>
+  </div>
+  <h2>Try a link</h2>
+  <div class="test"><input id="try" placeholder="https://www.figma.com/file/…" spellcheck="false" autocomplete="off"></div>
+  <div class="result" id="result"></div>
+</main>
+<script src="atlas://pages/pages.js"></script>
+<script>
+const st = { rules: [], spaces: [] };
+
+function targetOptions(r) {
+  const opts = st.spaces.map((s) => `<option value="${s.id}"${!r.little && r.space === s.id ? ' selected' : ''}>${esc(s.name || 'Space')}</option>`).join('');
+  return opts + `<option value="little"${r.little ? ' selected' : ''}>Little Atlas</option>`;
+}
+
+function render() {
+  const box = $('#rules');
+  if (!st.rules.length) {
+    box.innerHTML = '<div class="none">No rules yet. Add one to send sites to a Space automatically.</div>';
+    return;
+  }
+  const focus = document.activeElement?.dataset?.pattern;
+  box.innerHTML = st.rules.map((r) => `
+    <div class="rule" data-id="${r.id}">
+      <input type="checkbox" class="switch" data-on ${r.enabled ? 'checked' : ''} title="Enabled">
+      <input type="text" data-pattern="${r.id}" value="${esc(r.pattern)}" placeholder="figma.com" spellcheck="false">
+      <span class="arrow">${'<svg viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></svg>'}</span>
+      <select class="select" data-target>${targetOptions(r)}</select>
+      <button class="icon-btn danger" data-del title="Delete rule">${icon('trash')}</button>
+    </div>`).join('');
+  if (focus) {
+    const el = $(`[data-pattern="${focus}"]`);
+    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  }
+}
+
+function ruleOf(el) {
+  const id = Number(el.closest('[data-id]')?.dataset.id);
+  return st.rules.find((r) => r.id === id);
+}
+
+const save = (r) => send('update', { rule: r });
+const saveLater = debounce(save, 350);
+
+on('atc', (m) => {
+  st.rules = m.rules || [];
+  st.spaces = m.spaces || [];
+  $('#typed').checked = !!m.typed;
+  $('#little').checked = !!m.little;
+  const a = document.activeElement;
+  if (a && a.dataset && a.dataset.pattern) return;
+  render();
+});
+
+$('#add').addEventListener('click', () => {
+  send('add', { pattern: '' });
+  setTimeout(() => { const all = $$('[data-pattern]'); all[all.length - 1]?.focus(); }, 120);
+});
+
+$('#rules').addEventListener('input', (e) => {
+  const r = ruleOf(e.target);
+  if (r && e.target.dataset.pattern) { r.pattern = e.target.value; saveLater(r); }
+});
+
+$('#rules').addEventListener('change', (e) => {
+  const r = ruleOf(e.target);
+  if (!r) return;
+  if (e.target.matches('[data-on]')) r.enabled = e.target.checked;
+  if (e.target.matches('[data-target]')) {
+    if (e.target.value === 'little') { r.little = true; }
+    else { r.little = false; r.space = Number(e.target.value); }
+  }
+  save(r);
+});
+
+$('#rules').addEventListener('click', (e) => {
+  if (!e.target.closest('[data-del]')) return;
+  const r = ruleOf(e.target);
+  if (r) send('delete', { id: r.id });
+});
+
+$('#typed').addEventListener('change', (e) => send('typed', { value: e.target.checked }));
+$('#little').addEventListener('change', (e) => send('little', { value: e.target.checked }));
+$('#try').addEventListener('input', debounce(() => {
+  const url = $('#try').value.trim();
+  if (!url) { $('#result').textContent = ''; return; }
+  send('test', { url: /^[a-z]+:\/\//i.test(url) ? url : 'https://' + url });
+}, 200));
+on('atcTest', (m) => {
+  $('#result').innerHTML = `Opens in <b>${esc(m.target)}</b>`;
+});
+send('get');
+</script>
+</body>
+</html>

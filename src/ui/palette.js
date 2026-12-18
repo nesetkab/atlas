@@ -31,6 +31,12 @@ const COMMANDS = [
   { name: 'Actual Size', cmd: 'zoomReset', k: '⌘0' },
   { name: 'New Note', cmd: 'newNote' },
   { name: 'Print', cmd: 'print', k: '⌘P' },
+  { name: 'Boost This Site', cmd: 'newBoost', k: '⌥⌘B' },
+  { name: 'Toggle Boost', cmd: 'toggleBoost' },
+  { name: 'Zap Elements', cmd: 'zap', k: '⇧⌥⌘Z' },
+  { name: 'All Boosts', cmd: 'boosts' },
+  { name: 'Capture', cmd: 'capture', k: '⇧⌘2' },
+  { name: 'Air Traffic Control', cmd: 'atc' },
 ];
 
 const ENGINES = {

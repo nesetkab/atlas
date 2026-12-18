@@ -243,8 +243,8 @@ pub fn install(mtm: MainThreadMarker) {
             Sep,
             Cmd("Next Tab", "nextTab", "\u{F701}", CMD | OPT),
             Cmd("Previous Tab", "prevTab", "\u{F700}", CMD | OPT),
-            Cmd("Next Tab ", "nextTab", "\t", CTRL),
-            Cmd("Previous Tab ", "prevTab", "\t", CTRL | SHIFT),
+            Cmd("Recent Tab", "mruNext", "\t", CTRL),
+            Cmd("Previous Recent Tab", "mruPrev", "\t", CTRL | SHIFT),
             Sep,
             Cmd("Tab 1", "selectIndex:1", "1", CMD),
             Cmd("Tab 2", "selectIndex:2", "2", CMD),
@@ -258,6 +258,36 @@ pub fn install(mtm: MainThreadMarker) {
         ],
     );
     add_submenu(mtm, &bar, &tabs);
+
+    let extensions = build(
+        mtm,
+        "Extensions",
+        &[
+            Cmd("Manage Extensions…", "extMenu", "", 0),
+            Cmd("Add Extension from Web Store", "extInstallStore", "", 0),
+            Cmd("Load Unpacked Extension…", "extLoadUnpacked", "", 0),
+            Sep,
+            Cmd("Get Extensions…", "extGetMore", "", 0),
+        ],
+    );
+    add_submenu(mtm, &bar, &extensions);
+    let tools = build(
+        mtm,
+        "Tools",
+        &[
+            Cmd("Boost This Site…", "newBoost", "b", CMD | OPT),
+            Cmd("Toggle Boost", "toggleBoost", "", 0),
+            Cmd("Zap Elements", "zap", "z", CMD | OPT | SHIFT),
+            Cmd("Restore Last Zapped Element", "unzap", "", 0),
+            Cmd("All Boosts", "boosts", "", 0),
+            Sep,
+            Cmd("Capture", "capture", "2", CMD | SHIFT),
+            Cmd("Capture Visible Page", "captureVisible", "", 0),
+            Sep,
+            Cmd("Air Traffic Control…", "atc", "", 0),
+        ],
+    );
+    add_submenu(mtm, &bar, &tools);
 
     let window = build(
         mtm,

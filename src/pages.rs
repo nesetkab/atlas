@@ -21,6 +21,8 @@ pub fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "settings" => (include_bytes!("ui/pages/settings.html"), "text/html"),
         "history" => (include_bytes!("ui/pages/history.html"), "text/html"),
         "library" => (include_bytes!("ui/pages/library.html"), "text/html"),
+        "boosts" => (include_bytes!("ui/pages/boosts.html"), "text/html"),
+        "atc" => (include_bytes!("ui/pages/atc.html"), "text/html"),
         "pages/pages.css" => (include_bytes!("ui/pages/pages.css"), "text/css"),
         "pages/pages.js" => (include_bytes!("ui/pages/pages.js"), "text/javascript"),
         _ => return None,
@@ -45,7 +47,7 @@ fn send(app: &App, tab: Id, value: Value) {
     }
 }
 
-fn broadcast(app: &App, prefix: &str, value: Value) {
+pub fn broadcast(app: &App, prefix: &str, value: Value) {
     for (id, t) in &app.session.tabs {
         if t.url.starts_with(prefix) {
             send(app, *id, value.clone());
@@ -66,7 +68,7 @@ fn window_of(app: &App, tab: Id) -> Option<Id> {
         .map(|w| w.id)
 }
 
-fn open_page(app: &mut App, win: Id, url: &str) {
+pub fn open_page(app: &mut App, win: Id, url: &str) {
     let base = url.split('#').next().unwrap_or(url);
     let existing = app.session.all_placed_tabs().into_iter().find(|t| {
         app.session.tabs.get(t).is_some_and(|d| d.url.split('#').next().unwrap_or("").trim_end_matches('/') == base)
@@ -134,6 +136,8 @@ pub fn handle_internal(app: &mut App, tab: Id, payload: Value) {
         "history" => history_op(app, tab, op, &payload),
         "library" => library_op(app, tab, op, &payload),
         "note" if op == "save" => save_note(&payload),
+        "boosts" => crate::boosts::page_op(app, op, &payload),
+        "atc" => crate::atc::page_op(app, tab, op, &payload),
         _ => {}
     }
 }
@@ -245,7 +249,7 @@ fn clear_data(app: &mut App, tab: Id, p: &Value) {
     }
 }
 
-fn is_default_browser() -> bool {
+pub fn is_default_browser() -> bool {
     let Some(probe) = crate::util::nsurl("https://example.com") else { return false };
     let ws = NSWorkspace::sharedWorkspace();
     let Some(handler) = ws.URLForApplicationToOpenURL(&probe) else { return false };
