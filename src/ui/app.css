@@ -282,33 +282,6 @@ body.right .resizer { right: auto; left: -4px; }
 }
 .toast.on { opacity: 1; transform: none; }
 
-.palette-wrap { position: fixed; inset: 0; display: none; z-index: 10; }
-body.overlay .palette-wrap.on { display: block; }
-.palette {
-  position: absolute;
-  width: min(640px, 80vw);
-  border-radius: 12px;
-  background: var(--panel);
-  color: var(--panel-fg);
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(0, 0, 0, 0.15);
-  overflow: hidden;
-  animation: pop 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-@keyframes pop { from { opacity: 0; transform: scale(0.97) translateY(-4px); } }
-.palette-input { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 54px; }
-.palette-input svg { width: 18px; height: 18px; color: color-mix(in oklab, var(--panel-fg) 45%, transparent); }
-.palette-input input { flex: 1; border: 0; outline: 0; background: transparent; font: 17px var(--font); color: var(--panel-fg); }
-.palette-results { border-top: 1px solid var(--panel-line); padding: 6px; max-height: 420px; overflow-y: auto; }
-.palette-results:empty { display: none; }
-.prow { height: 40px; border-radius: 8px; display: flex; align-items: center; gap: 10px; padding: 0 10px; }
-.prow.sel { background: var(--panel-2); }
-.prow .favicon, .prow svg { width: 16px; height: 16px; color: color-mix(in oklab, var(--panel-fg) 55%, transparent); }
-.prow .ptitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
-.prow .psub { color: color-mix(in oklab, var(--panel-fg) 45%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; font-size: 12.5px; }
-.prow .pact { color: color-mix(in oklab, var(--panel-fg) 50%, transparent); font-size: 12px; flex: none; display: flex; align-items: center; gap: 4px; }
-.prow.sel .pact::after { content: "↵"; }
-.psection { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; color: color-mix(in oklab, var(--panel-fg) 40%, transparent); }
-
 .ctxmenu {
   position: fixed;
   z-index: 30;

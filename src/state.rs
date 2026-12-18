@@ -72,6 +72,7 @@ pub struct Profile {
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub search_engine: String,
+    pub search_suggestions: bool,
     pub archive_after_hours: f64,
     pub hibernate_after_minutes: f64,
     pub block_ads: bool,
@@ -83,7 +84,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            search_engine: "https://www.google.com/search?q=%s".into(),
+            search_engine: "google".into(),
+            search_suggestions: true,
             archive_after_hours: 12.0,
             hibernate_after_minutes: 30.0,
             block_ads: true,

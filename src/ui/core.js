@@ -196,10 +196,7 @@ window.atlas = {
         openPalette(msg.mode, msg.url || '');
         break;
       case 'results':
-        if (S.palette && msg.seq === S.seq) {
-          S.remote = msg;
-          renderResults();
-        }
+        onResults(msg);
         break;
       case 'toast':
         toast(msg.text);

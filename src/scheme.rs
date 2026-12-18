@@ -11,6 +11,7 @@ pub fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
     Some(match path {
         "ui/index.html" | "ui/" | "ui" => (include_bytes!("ui/index.html"), "text/html"),
         "ui/app.css" => (include_bytes!("ui/app.css"), "text/css"),
+        "ui/palette.css" => (include_bytes!("ui/palette.css"), "text/css"),
         "ui/core.js" => (include_bytes!("ui/core.js"), "text/javascript"),
         "ui/sidebar.js" => (include_bytes!("ui/sidebar.js"), "text/javascript"),
         "ui/palette.js" => (include_bytes!("ui/palette.js"), "text/javascript"),
