@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width">
 <title>Atlas</title>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="palette.css">
 </head>
 <body>
 <div id="bg" class="bg"></div>
@@ -40,7 +41,7 @@
 <div id="toast" class="toast"></div>
 <div id="palette-wrap" class="palette-wrap">
   <div class="palette" id="palette">
-    <div class="palette-input"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><input id="pinput" spellcheck="false" autocomplete="off" placeholder="Search or Enter URL…"></div>
+    <div class="palette-input"><span class="picon" id="picon"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg></span><span class="pchip" id="pchip"></span><input id="pinput" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="Search or Enter URL…"></div>
     <div class="palette-results" id="presults"></div>
   </div>
 </div>

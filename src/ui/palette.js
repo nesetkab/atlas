@@ -33,6 +33,34 @@ const COMMANDS = [
   { name: 'Print', cmd: 'print', k: '⌘P' },
 ];
 
+const ENGINES = {
+  google: { name: 'Google', url: 'https://www.google.com/search?q=%s' },
+  duckduckgo: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=%s' },
+  bing: { name: 'Bing', url: 'https://www.bing.com/search?q=%s' },
+  kagi: { name: 'Kagi', url: 'https://kagi.com/search?q=%s' },
+  brave: { name: 'Brave', url: 'https://search.brave.com/search?q=%s' },
+  perplexity: { name: 'Perplexity', url: 'https://www.perplexity.ai/search?q=%s' },
+  ecosia: { name: 'Ecosia', url: 'https://www.ecosia.org/search?q=%s' },
+};
+
+const SITES = [
+  { name: 'YouTube', keys: ['yt'], at: ['youtube'], url: 'https://www.youtube.com/results?search_query=%s', home: 'https://www.youtube.com/' },
+  { name: 'Wikipedia', keys: ['w', 'wiki'], at: ['wikipedia'], url: 'https://en.wikipedia.org/w/index.php?search=%s', home: 'https://en.wikipedia.org/' },
+  { name: 'GitHub', keys: ['gh'], at: ['github'], url: 'https://github.com/search?q=%s', home: 'https://github.com/' },
+  { name: 'Google Maps', keys: [], at: ['maps'], url: 'https://www.google.com/maps/search/%s', home: 'https://www.google.com/maps' },
+  { name: 'Amazon', keys: ['amz'], at: ['amazon'], url: 'https://www.amazon.com/s?k=%s', home: 'https://www.amazon.com/' },
+  { name: 'Google', keys: ['g'], at: ['google'], url: 'https://www.google.com/search?q=%s', home: 'https://www.google.com/' },
+  { name: 'DuckDuckGo', keys: ['ddg'], at: ['duckduckgo'], url: 'https://duckduckgo.com/?q=%s', home: 'https://duckduckgo.com/' },
+];
+
+const PICONS = {
+  calc: '<svg viewBox="0 0 16 16"><rect x="3" y="2" width="10" height="12" rx="2"/><path d="M5.5 5h5M5.5 8.5h1M9.5 8.5h1M5.5 11h1M9.5 11h1"/></svg>',
+  arrow: '<svg viewBox="0 0 16 16" class="parrow"><path d="M3.5 8h9M9 4.5 12.5 8 9 11.5"/></svg>',
+  enter: '<svg viewBox="0 0 16 16" class="parrow"><path d="M12.5 3.5v4a2 2 0 0 1-2 2h-7M6 7 3.5 9.5 6 12"/></svg>',
+};
+
+const P = { typed: '', inline: null, local: null, noComplete: false, site: null, hist: null, sugg: null, untouched: false, url: '', timer: 0, rows: new Map(), mouse: null, spaceOf: null };
+
 function score(text, q) {
   text = (text || '').toLowerCase();
   if (!q) return 0;
@@ -49,18 +77,96 @@ function looksLikeUrl(s) {
   s = s.trim();
   if (/\s/.test(s)) return false;
   if (/^[a-z]+:\/\//i.test(s) || /^(about|atlas|data):/i.test(s) || /^localhost/.test(s)) return true;
-  return /^[^/?#]+\.[a-z]{2,}([:/?#].*)?$/i.test(s);
+  if (/^\d{1,3}(\.\d{1,3}){3}([:/?#].*)?$/.test(s)) return true;
+  return /^[^/?#\s]+\.[a-z]{2,}([:/?#].*)?$/i.test(s);
+}
+
+function bareUrl(url) {
+  return (url || '').replace(/^[a-z]+:\/\//i, '').replace(/^www\./i, '').replace(/^([^/?#]*)\/$/, '$1');
+}
+
+function engine() {
+  return ENGINES[S.data.settings.searchEngine] || ENGINES.google;
+}
+
+function calc(src) {
+  const s = src.replace(/,/g, '').replace(/×/g, '*').replace(/÷/g, '/').replace(/(\d)\s*x\s*(?=[\d(])/gi, '$1*').replace(/\*\*/g, '^');
+  if (!/^[\d\s.+\-*/^%()]+$/.test(s) || !/\d/.test(s) || !/[\d)]\s*[+\-*/^%]\s*[\d(.-]/.test(s)) return null;
+  const toks = s.match(/\d*\.?\d+(e[+-]?\d+)?|[+\-*/^%()]/gi);
+  if (!toks || toks.join('') !== s.replace(/\s+/g, '')) return null;
+  let i = 0;
+  const peek = () => toks[i];
+  const expr = () => {
+    let v = term();
+    while (peek() === '+' || peek() === '-') v = toks[i++] === '+' ? v + term() : v - term();
+    return v;
+  };
+  const term = () => {
+    let v = unary();
+    while (peek() === '*' || peek() === '/' || peek() === '%') {
+      const op = toks[i++], r = unary();
+      v = op === '*' ? v * r : op === '/' ? v / r : v % r;
+    }
+    return v;
+  };
+  const unary = () => (peek() === '-' ? (i++, -unary()) : peek() === '+' ? (i++, unary()) : power());
+  const power = () => {
+    const b = atom();
+    return peek() === '^' ? (i++, Math.pow(b, unary())) : b;
+  };
+  const atom = () => {
+    const t = toks[i++];
+    if (t === '(') {
+      const v = expr();
+      if (toks[i++] !== ')') throw 0;
+      return v;
+    }
+    if (t === undefined || !/\d/.test(t)) throw 0;
+    return parseFloat(t);
+  };
+  try {
+    const v = expr();
+    if (i !== toks.length || !isFinite(v)) return null;
+    return String(Number(v.toPrecision(12)));
+  } catch {
+    return null;
+  }
+}
+
+function siteFor(word, at) {
+  const w = word.toLowerCase();
+  return SITES.find((s) => s.at.includes(w) || (at ? s.at.some((a) => a.startsWith(w)) && w.length >= 2 : s.keys.includes(w)));
+}
+
+function tabSpaces() {
+  const map = new Map();
+  const walk = (nodes, sp) => {
+    for (const n of nodes || []) {
+      if (n.kind === 'tab') map.set(n.id, sp);
+      else walk(n.children, sp);
+    }
+  };
+  for (const sp of S.data.spaces) {
+    walk(sp.pinned, sp);
+    for (const id of sp.unpinned || []) map.set(id, sp);
+  }
+  return map;
 }
 
 function openPalette(mode, url) {
   setOverlay(true);
   S.palette = { mode };
-  S.remote = null;
-  const wrap = $('palette-wrap');
-  wrap.classList.add('on');
+  P.hist = P.sugg = P.inline = P.local = P.site = null;
+  P.untouched = mode === 'current' && !!url;
+  P.url = url;
+  P.noComplete = false;
+  P.mouse = null;
+  P.spaceOf = tabSpaces();
+  $('palette-wrap').classList.add('on');
   const input = $('pinput');
-  input.value = mode === 'current' ? url : '';
-  input.placeholder = mode === 'current' ? 'Search or Enter URL…' : 'Search or Enter URL…';
+  input.value = P.untouched ? url : '';
+  P.typed = input.value;
+  setSite(null);
   input.focus();
   input.select();
   onQuery();
@@ -69,97 +175,353 @@ function openPalette(mode, url) {
 function closePalette() {
   if (!S.palette) return;
   S.palette = null;
+  clearTimeout(P.timer);
   $('palette-wrap').classList.remove('on');
   $('presults').textContent = '';
+  P.rows.clear();
   setOverlay(false);
 }
 
+function setSite(site) {
+  P.site = site;
+  const chip = $('pchip');
+  chip.textContent = site ? site.name : '';
+  chip.classList.toggle('on', !!site);
+  $('picon').classList.toggle('off', !!site);
+  $('pinput').placeholder = site ? `Search ${site.name}…` : 'Search or Enter URL…';
+}
+
+function onInput(e) {
+  const input = $('pinput');
+  P.untouched = false;
+  P.noComplete = (e.inputType || '').startsWith('delete');
+  if (!P.site) {
+    const m = input.value.match(/^(@?)([a-z]+)\s(.*)$/i);
+    const site = m && siteFor(m[2], m[1] === '@');
+    if (site) {
+      setSite(site);
+      input.value = m[3];
+    }
+  }
+  P.typed = input.value;
+  onQuery();
+}
+
 function onQuery() {
-  const q = $('pinput').value;
   S.seq++;
   S.sel = 0;
+  const q = P.typed;
+  const query = q.trim();
+  P.inline = null;
+  if (!P.site && !P.untouched && !P.noComplete && query && !/\s/.test(q)) applyInline(localInline(q));
   renderResults();
-  if (q.trim()) post({ t: 'query', q, seq: S.seq });
+  clearTimeout(P.timer);
+  if (!query || P.untouched) return;
+  post({ t: 'query', q, seq: S.seq });
+  if (/^[a-z]+:\/\//i.test(query) || calc(query) !== null) return;
+  const seq = S.seq;
+  P.timer = setTimeout(() => post({ t: 'suggest', q: query, seq }), 80);
+}
+
+function localInline(q) {
+  const lq = q.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '');
+  if (!lq) return null;
+  let best = null;
+  for (const t of Object.values(S.data.tabs)) {
+    if (!t.url || !/^https?:/.test(t.url)) continue;
+    const host = hostOf(t.url).toLowerCase();
+    if (host.startsWith(lq) && host.length > lq.length && (!best || (t.lastActive || 0) > (best.t.lastActive || 0))) best = { t, host };
+  }
+  if (!best) return null;
+  const prefix = q.slice(0, q.length - lq.length);
+  const u = new URL(best.t.url);
+  return { text: prefix + q.slice(prefix.length) + best.host.slice(lq.length), url: u.origin + '/' };
+}
+
+function applyInline(cand) {
+  const input = $('pinput');
+  const typed = P.typed;
+  if (!cand || P.noComplete || P.site || P.untouched) return;
+  if (!cand.text.toLowerCase().startsWith(typed.toLowerCase()) || cand.text.length <= typed.length) return;
+  const caretAtEnd = input.selectionEnd === input.value.length;
+  if (!caretAtEnd || (input.value !== typed && input.value.slice(0, typed.length) !== typed)) return;
+  P.inline = { text: typed + cand.text.slice(typed.length), url: cand.url };
+  input.value = P.inline.text;
+  input.setSelectionRange(typed.length, input.value.length, 'backward');
+}
+
+function acceptInline() {
+  if (!P.inline) return false;
+  const input = $('pinput');
+  input.setSelectionRange(input.value.length, input.value.length);
+  P.typed = input.value;
+  P.noComplete = true;
+  onQuery();
+  P.noComplete = false;
+  return true;
+}
+
+function onResults(msg) {
+  if (!S.palette || msg.seq !== S.seq) return;
+  if (msg.history) P.hist = { q: msg.q, list: msg.history };
+  if (msg.suggestions) P.sugg = { q: msg.q, list: msg.suggestions };
+  if (msg.inline && !P.noComplete && msg.q === P.typed) {
+    const prev = P.inline;
+    if (!prev || prev.url !== msg.inline.url) {
+      P.inline = null;
+      applyInline(msg.inline);
+    }
+  }
+  renderResults();
+}
+
+function matchesAll(text, words) {
+  text = text.toLowerCase();
+  return words.every((w) => text.includes(w));
+}
+
+function tabRow(t, act) {
+  const sp = P.spaceOf.get(t.id);
+  const other = sp && S.win && sp.id !== S.win.space;
+  return { kind: 'tab', key: 'tab:' + t.id, id: t.id, title: tabTitle(t), sub: displayUrl(t.url) + (other ? '  ·  ' + sp.name : ''), tab: t, act: act || 'Switch to Tab' };
+}
+
+function urlRow(url, title, favicon, key) {
+  return { kind: 'url', key: key || 'url:' + url, url, title: title || displayUrl(url), sub: title ? displayUrl(url) : '', tab: { url, favicon }, act: 'Open' };
 }
 
 function buildResults() {
-  const raw = $('pinput').value;
-  const q = raw.trim().toLowerCase();
-  const out = [];
-  if (!q) {
-    const recent = Object.values(S.data.tabs)
-      .filter((t) => t.id !== S.win?.active && t.url)
+  const raw = P.typed;
+  const query = raw.trim();
+  const q = query.toLowerCase();
+  const sections = [];
+  const tabs = Object.values(S.data.tabs);
+  const active = S.win?.active;
+
+  if (P.site) {
+    const top = query
+      ? { kind: 'go', key: 'site', url: P.site.url.replace('%s', encodeURIComponent(query)), title: query, sub: P.site.name, tab: { url: P.site.home }, act: 'Search' }
+      : { kind: 'go', key: 'site', url: P.site.home, title: P.site.name, sub: displayUrl(P.site.home), tab: { url: P.site.home }, act: 'Open' };
+    sections.push({ items: [top] });
+    if (query && P.sugg && P.sugg.list.length) {
+      const items = P.sugg.list
+        .filter((s) => s.toLowerCase() !== q && s.toLowerCase().startsWith(q.slice(0, Math.min(q.length, 2))))
+        .slice(0, 5)
+        .map((s) => ({ kind: 'go', key: 'ss:' + s, url: P.site.url.replace('%s', encodeURIComponent(s)), title: s, sub: '', icon: ICONS.search, act: 'Search' }));
+      sections.push({ title: 'Suggestions', items });
+    }
+    return sections;
+  }
+
+  if (!q || P.untouched) {
+    const items = [];
+    if (P.untouched) {
+      const cur = tabs.find((t) => t.id === active);
+      items.push({ kind: 'open', key: 'cur', input: P.url, title: cur ? tabTitle(cur) : P.url, sub: displayUrl(P.url), tab: cur || { url: P.url }, act: 'Open' });
+    }
+    sections.push({ items });
+    const recent = tabs
+      .filter((t) => t.id !== active && t.url)
       .sort((a, b) => (b.lastActive || 0) - (a.lastActive || 0))
-      .slice(0, 6);
-    for (const t of recent) out.push({ kind: 'tab', id: t.id, title: tabTitle(t), sub: displayUrl(t.url), tab: t, act: 'Switch to Tab' });
-    return out;
+      .slice(0, 7)
+      .map((t) => tabRow(t));
+    sections.push({ title: 'Tabs', items: recent });
+    return sections;
   }
-  const isUrl = looksLikeUrl(raw);
-  out.push(isUrl
-    ? { kind: 'open', input: raw, title: raw.trim(), sub: '', icon: ICONS.globe, act: S.palette.mode === 'current' ? 'Open' : 'Open' }
-    : { kind: 'open', input: raw, title: raw.trim(), sub: '— Search', icon: ICONS.search, act: 'Search' });
-  const tabs = Object.values(S.data.tabs)
-    .map((t) => ({ t, s: Math.max(score(t.title, q), score(t.url, q) * 0.9) }))
-    .filter((x) => x.s > 0)
+
+  const words = q.split(/\s+/);
+  const used = new Set();
+  const top = [];
+  const result = calc(query);
+  if (result !== null) {
+    top.push({ kind: 'calc', key: 'calc', value: result, title: result, sub: query + ' =', icon: PICONS.calc, act: 'Copy' });
+  }
+  const kw = query.match(/^@([a-z]+)$/i);
+  const kwSite = kw && siteFor(kw[1], true);
+  if (kwSite) top.push({ kind: 'site', key: 'kw', site: kwSite, title: kwSite.name, sub: `Search ${kwSite.name}`, tab: { url: kwSite.home }, act: 'Tab' });
+
+  if (P.inline) {
+    const ib = bareUrl(P.inline.url).toLowerCase();
+    const ihost = ib.split(/[/?#]/)[0];
+    const tab = tabs.find((t) => t.url && /^https?:/.test(t.url) && hostOf(t.url).toLowerCase() === ihost && t.id !== active);
+    if (tab && !ib.includes('/')) {
+      top.push(tabRow(tab));
+      used.add(tab.id);
+    } else {
+      const h = P.hist?.list.find((x) => bareUrl(x.url).toLowerCase() === ib);
+      top.push(urlRow(P.inline.url, h?.title, h?.favicon, 'inline'));
+    }
+    used.add(P.inline.url);
+  }
+  const searchRow = { kind: 'open', key: 'search', input: query, title: query, sub: `Search ${engine().name}`, icon: ICONS.search, act: 'Search' };
+  if (looksLikeUrl(query) && !P.inline) {
+    top.push({ kind: 'open', key: 'typed', input: query, title: query, sub: 'Open URL', icon: ICONS.globe, act: 'Open' });
+    if (!/^[a-z]+:\/\//i.test(query)) top.push(searchRow);
+  } else {
+    top.push(searchRow);
+  }
+  sections.push({ items: top });
+
+  const cmds = COMMANDS.map((c) => ({ c, s: score(c.name, q) }))
+    .filter((x) => x.s >= 2 || (x.s >= 1 && q.length >= 3))
     .sort((a, b) => b.s - a.s)
-    .slice(0, 4);
-  for (const { t } of tabs) out.push({ kind: 'tab', id: t.id, title: tabTitle(t), sub: displayUrl(t.url), tab: t, act: 'Switch to Tab' });
-  const cmds = COMMANDS.map((c) => ({ c, s: score(c.name, q) })).filter((x) => x.s >= 1).sort((a, b) => b.s - a.s).slice(0, 3);
-  for (const { c } of cmds) out.push({ kind: 'cmd', cmd: c.cmd, title: c.name, sub: '', icon: ICONS.bolt, act: c.k || '' });
-  const remote = S.remote;
-  if (remote) {
-    const seen = new Set(out.filter((r) => r.tab).map((r) => r.tab.url));
-    for (const h of remote.history || []) {
-      if (seen.has(h.url)) continue;
-      seen.add(h.url);
-      out.push({ kind: 'url', url: h.url, title: h.title || displayUrl(h.url), sub: displayUrl(h.url), tab: { url: h.url, favicon: null }, act: 'Open' });
+    .slice(0, 3)
+    .map(({ c }) => ({ kind: 'cmd', key: 'cmd:' + c.cmd, cmd: c.cmd, title: c.name, sub: '', icon: ICONS.bolt, keys: c.k, act: 'Run' }));
+  const strongCmd = cmds.length && score(cmds[0].title, q) === 3 && q.length >= 2;
+  if (strongCmd) sections.push({ title: 'Commands', items: cmds });
+
+  const tabHits = tabs
+    .filter((t) => !used.has(t.id) && t.id !== active)
+    .map((t) => ({ t, s: matchesAll((t.title || '') + ' ' + bareUrl(t.url), words) ? Math.max(score(t.title, q), score(bareUrl(t.url), q)) + 0.5 : 0 }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s || (b.t.lastActive || 0) - (a.t.lastActive || 0))
+    .slice(0, 4)
+    .map(({ t }) => tabRow(t));
+  for (const r of tabHits) used.add(r.tab.url);
+  sections.push({ title: 'Tabs', items: tabHits });
+
+  if (P.hist) {
+    const items = [];
+    for (const h of P.hist.list) {
+      if (used.has(h.url) || !matchesAll((h.title || '') + ' ' + bareUrl(h.url), words)) continue;
+      used.add(h.url);
+      items.push(urlRow(h.url, h.title, h.favicon));
+      if (items.length >= 5) break;
     }
-    for (const s of remote.suggestions || []) {
-      if (s.toLowerCase() === q) continue;
-      out.push({ kind: 'open', input: s, title: s, sub: '', icon: ICONS.search, act: 'Search' });
-    }
+    sections.push({ title: 'History', items });
   }
-  return out.slice(0, 12);
+
+  if (P.sugg) {
+    const items = [];
+    for (const s of P.sugg.list) {
+      const ls = s.toLowerCase();
+      if (ls === q || !ls.startsWith(q.slice(0, Math.min(q.length, 3)))) continue;
+      items.push({ kind: 'open', key: 'sug:' + s, input: s, title: s, sub: '', icon: ICONS.search, act: 'Search', hint: q });
+      if (items.length >= 4) break;
+    }
+    sections.push({ title: `${engine().name} Suggestions`, items });
+  }
+
+  if (!strongCmd) sections.push({ title: 'Commands', items: cmds });
+  return sections;
+}
+
+function rowHTML(r) {
+  const icon = r.tab ? faviconHTML(r.tab, 'favicon') : r.icon;
+  let title = esc(r.title);
+  if (r.hint && r.title.toLowerCase().startsWith(r.hint)) title = esc(r.title.slice(0, r.hint.length)) + '<b>' + esc(r.title.slice(r.hint.length)) + '</b>';
+  const keys = r.keys ? `<span class="pkeys">${[...r.keys].map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span>` : '';
+  return `<span class="pico">${icon}</span><span class="ptitle${r.hint ? ' psug' : ''}">${title}</span>${r.sub ? `<span class="psub">${esc(r.sub)}</span>` : '<span class="psub"></span>'}${keys}<span class="pact">${esc(r.act || '')}${PICONS.enter}</span>`;
 }
 
 function renderResults() {
   if (!S.palette) return;
-  S.results = buildResults();
-  S.sel = Math.min(S.sel, Math.max(0, S.results.length - 1));
+  const sections = buildResults();
   const box = $('presults');
-  box.innerHTML = S.results.map((r, i) => {
-    const icon = r.tab ? faviconHTML(r.tab) : r.icon;
-    return `<div class="prow${i === S.sel ? ' sel' : ''}" data-i="${i}">${icon}<span class="ptitle">${esc(r.title)}</span><span class="psub">${r.sub ? esc(r.sub.startsWith('—') ? r.sub : '— ' + r.sub) : ''}</span><span class="pact">${esc(r.act || '')}</span></div>`;
-  }).join('');
+  const results = [];
+  const nodes = [];
+  const next = new Map();
+  const take = (key, html, cls) => {
+    let el = P.rows.get(key);
+    if (!el || el.dataset.h !== html) {
+      el = document.createElement('div');
+      el.className = cls;
+      el.innerHTML = html;
+      el.dataset.h = html;
+    }
+    next.set(key, el);
+    nodes.push(el);
+    return el;
+  };
+  for (const sec of sections) {
+    if (!sec.items.length) continue;
+    if (sec.title) take('h:' + sec.title, esc(sec.title), 'psection');
+    for (const r of sec.items) {
+      const el = take(r.key, rowHTML(r), r.kind === 'calc' ? 'prow pcalc' : 'prow');
+      el.dataset.i = results.length;
+      el.classList.toggle('sel', results.length === S.sel);
+      results.push(r);
+    }
+  }
+  S.results = results;
+  P.rows = next;
+  const cur = box.children;
+  if (cur.length !== nodes.length || nodes.some((n, i) => cur[i] !== n)) box.replaceChildren(...nodes);
+  $('palette').classList.toggle('has-results', nodes.length > 0);
+}
+
+function select(i) {
+  const n = S.results.length;
+  if (!n) return;
+  i = (i + n) % n;
+  const rows = $('presults').querySelectorAll('.prow');
+  rows[S.sel]?.classList.remove('sel');
+  S.sel = i;
+  const el = rows[i];
+  if (el) {
+    el.classList.add('sel');
+    el.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 function runResult(r, alt) {
   if (!r) return;
   const newTab = S.palette?.mode !== 'current' || alt;
+  if (r.kind === 'site') {
+    setSite(r.site);
+    $('pinput').value = '';
+    P.typed = '';
+    onQuery();
+    return;
+  }
+  if (r.kind === 'calc') {
+    post({ t: 'copyText', text: r.value });
+    closePalette();
+    toast(`Copied ${r.value}`);
+    return;
+  }
   closePalette();
   if (r.kind === 'tab') post({ t: 'selectTab', id: r.id });
   else if (r.kind === 'cmd') cmd(r.cmd);
-  else if (r.kind === 'url') post({ t: 'navigate', input: r.url, newTab });
+  else if (r.kind === 'url' || r.kind === 'go') post({ t: 'navigate', input: r.url, newTab });
   else post({ t: 'navigate', input: r.input, newTab });
 }
 
-$('pinput').addEventListener('input', onQuery);
-$('pinput').addEventListener('keydown', (e) => {
-  const n = S.results.length;
-  if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) { S.sel = (S.sel + 1) % Math.max(1, n); renderResults(); e.preventDefault(); }
-  else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) { S.sel = (S.sel - 1 + n) % Math.max(1, n); renderResults(); e.preventDefault(); }
-  else if (e.key === 'Enter') { runResult(S.results[S.sel], e.metaKey); e.preventDefault(); }
-  else if (e.key === 'Escape') { closePalette(); e.preventDefault(); }
+const pinput = $('pinput');
+pinput.addEventListener('input', onInput);
+pinput.addEventListener('keydown', (e) => {
+  if (e.isComposing) return;
+  const k = e.key;
+  if (k === 'ArrowDown' || (e.ctrlKey && k === 'n')) { select(S.sel + 1); e.preventDefault(); }
+  else if (k === 'ArrowUp' || (e.ctrlKey && k === 'p')) { select(S.sel - 1); e.preventDefault(); }
+  else if (k === 'Enter') { runResult(S.results[S.sel], e.metaKey); e.preventDefault(); }
+  else if (k === 'Escape') { closePalette(); e.preventDefault(); }
+  else if (k === 'Tab') {
+    e.preventDefault();
+    if (acceptInline()) return;
+    const r = S.results[S.sel];
+    if (r?.kind === 'site') runResult(r);
+    else if (!e.shiftKey) select(S.sel + 1);
+    else select(S.sel - 1);
+  }
+  else if ((k === 'ArrowRight' || k === 'End') && P.inline && pinput.selectionStart !== pinput.selectionEnd) { acceptInline(); }
+  else if (k === 'Backspace' && P.site && pinput.selectionStart === 0 && pinput.selectionEnd === 0) {
+    e.preventDefault();
+    setSite(null);
+    P.typed = pinput.value;
+    onQuery();
+  }
 });
 $('presults').addEventListener('mousedown', (e) => {
   const row = e.target.closest('.prow');
   if (row) { runResult(S.results[Number(row.dataset.i)], e.metaKey); e.preventDefault(); }
 });
 $('presults').addEventListener('mousemove', (e) => {
+  if (P.mouse && P.mouse[0] === e.screenX && P.mouse[1] === e.screenY) return;
+  P.mouse = [e.screenX, e.screenY];
   const row = e.target.closest('.prow');
-  if (row && Number(row.dataset.i) !== S.sel) { S.sel = Number(row.dataset.i); renderResults(); }
+  if (row && Number(row.dataset.i) !== S.sel) select(Number(row.dataset.i));
 });
 $('palette-wrap').addEventListener('mousedown', (e) => { if (e.target.id === 'palette-wrap') closePalette(); });
-
 
 post({ t: 'ready' });
