@@ -347,8 +347,8 @@ body.dragging .fav:hover:not(.active):not(.drop-into):not(.placeholder) { backgr
 .space-dot.drop { background: var(--press); opacity: 1; transform: scale(1.18); }
 .space-dot.shift { transition: transform 0.2s var(--ease); }
 
-.resizer { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; cursor: col-resize; }
-body.right .resizer { right: auto; left: -4px; }
+.resizer { position: absolute; top: 0; bottom: 0; right: -2px; width: 8px; cursor: col-resize; }
+body.right .resizer { right: auto; left: -2px; }
 
 .pop-layer { position: fixed; inset: 0; z-index: 25; display: none; }
 .pop-layer.on { display: block; }
