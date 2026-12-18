@@ -194,7 +194,7 @@ pub fn hover(app: &App, tab: Id, url: &str) {
     let wins: Vec<(Id, Option<NSRect>)> = app
         .windows
         .iter()
-        .map(|w| (w.id, w.tab_frames(sw, right).into_iter().find(|(t, _)| *t == tab).map(|(_, f)| f)))
+        .map(|w| (w.id, w.tab_frames(sw, right).into_iter().find(|(t, _)| *t == tab && w.peek.is_none()).map(|(_, f)| f)))
         .collect();
     for (win, frame) in wins {
         with_hud(app, win, |w, hud| match frame {
