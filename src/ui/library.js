@@ -203,7 +203,8 @@
     place();
     render(true);
     root.classList.add('on');
-    requestAnimationFrame(() => requestAnimationFrame(() => L.open && root.classList.add('show')));
+    void panel.offsetWidth;
+    root.classList.add('show');
     post({ t: 'library', op: 'open' });
   }
 
