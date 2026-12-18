@@ -87,7 +87,7 @@
     if (k === 'little' && t && !t.url) {
       prompted = true;
       setTimeout(() => cmd('openLocation'), 60);
-    } else if (k === 'incognito' && S.win.active == null) {
+    } else if ((k === 'incognito' || k === 'normal') && S.win.active == null) {
       prompted = true;
       setTimeout(() => cmd('newTab'), 60);
     } else if (S.win.active != null) {

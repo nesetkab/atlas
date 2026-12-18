@@ -1051,8 +1051,9 @@ impl App {
                     .map(|w| w.space)
                     .filter(|s| self.session.space(*s).is_some_and(|x| !x.ephemeral))
                     .unwrap_or_else(|| crate::views::normal_space(self));
+                let shown: HashSet<Id> = self.windows.iter().flat_map(|w| w.shown_tabs()).collect();
                 let w = self.open_window(WindowKind::Normal, space);
-                if let Some(t) = self.session.space(space).and_then(|s| s.last_tab) {
+                if let Some(t) = self.session.space(space).and_then(|s| s.last_tab).filter(|t| !shown.contains(t)) {
                     self.select_tab(w, t);
                 }
             }
