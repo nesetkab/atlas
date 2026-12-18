@@ -90,7 +90,7 @@ fn send(app: &App) {
     });
 }
 
-fn step(app: &mut App, win: Id, delta: i64) {
+fn step(app: &mut App, win: Id, delta: i64, hold: bool) {
     let running = ACTIVE.with(|a| a.borrow().as_ref().map(|s| s.win));
     if running.is_some_and(|w| w != win) {
         finish(app, false);
@@ -110,7 +110,7 @@ fn step(app: &mut App, win: Id, delta: i64) {
         return;
     }
     let index = if delta > 0 { 1 } else { tabs.len() - 1 };
-    let held = NSEvent::modifierFlags_class().contains(NSEventModifierFlags::Control);
+    let held = hold || NSEvent::modifierFlags_class().contains(NSEventModifierFlags::Control);
     if !held {
         let t = tabs[index];
         app.select_tab(win, t);
@@ -154,12 +154,12 @@ pub fn on_ui(app: &mut App, _win: Id, t: &str, msg: &Value) -> bool {
     true
 }
 
-pub fn command(app: &mut App, win: Option<Id>, name: &str, _arg: &Value) -> bool {
+pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool {
     match name {
         "mruNext" | "mruPrev" => {
             let win = ACTIVE.with(|a| a.borrow().as_ref().map(|s| s.win)).or(win);
             if let Some(w) = win {
-                step(app, w, if name == "mruNext" { 1 } else { -1 });
+                step(app, w, if name == "mruNext" { 1 } else { -1 }, arg == "hold");
             }
         }
         "mruCommit" => finish(app, true),
