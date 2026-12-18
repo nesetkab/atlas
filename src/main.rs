@@ -13,6 +13,7 @@ mod import;
 mod hud;
 mod menu;
 mod pages;
+mod passwords;
 mod scheme;
 mod search;
 mod source;

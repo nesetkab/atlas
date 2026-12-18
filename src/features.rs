@@ -9,6 +9,7 @@ pub fn init() {
     crate::content::init();
     crate::views::init();
     crate::extensions::init();
+    crate::passwords::init();
 }
 
 pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) {
@@ -16,6 +17,7 @@ pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) {
         || crate::content::on_ui(app, win, t, msg)
         || crate::views::on_ui(app, win, t, msg)
         || crate::extensions::on_ui(app, win, t, msg)
+        || crate::passwords::on_ui(app, win, t, msg)
         || crate::pages::on_ui(app, win, t, msg);
 }
 
@@ -25,6 +27,7 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) {
         || crate::content::command(app, win, name, arg)
         || crate::views::command(app, win, name, arg)
         || crate::extensions::command(app, win, name, arg)
+        || crate::passwords::command(app, win, name, arg)
         || crate::pages::command(app, win, name, arg);
 }
 
