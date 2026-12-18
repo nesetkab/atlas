@@ -206,7 +206,14 @@
   function renderMini(msg) {
     X.mini = msg.tab == null ? null : msg;
     document.body.classList.toggle('x-has-mini', !!X.mini);
-    if (!X.mini) { mini.classList.remove('on'); return; }
+    if (!X.mini) {
+      if (mini.classList.contains('on') && !mini.classList.contains('leaving')) {
+        mini.classList.add('leaving');
+        setTimeout(() => { if (!X.mini) mini.classList.remove('on', 'leaving'); }, 170);
+      }
+      return;
+    }
+    mini.classList.remove('leaving');
     const m = X.mini;
     const art = m.art
       ? `<img class="x-art" src="${esc(m.art)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'x-art none'}))">`
@@ -377,9 +384,9 @@
       <div class="x-ob-mark" style="background:${esc(o.color)}"></div>
       <h2>Welcome to Atlas</h2>
       <p class="x-ob-lead">A calm browser that keeps your tabs tidy. A few quick choices and you're set.</p>
-      <div class="x-ob-label">Pick a color for your space</div>
+      <div class="x-ob-label">Pick a color for your sidebar</div>
       <div class="x-ob-swatches">${SWATCHES.map((c) => `<button class="x-ob-sw${c === o.color ? ' on' : ''}" data-color="${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>
-      ${o.arc ? step(XI.arc, 'Import from Arc', 'Bring over your spaces, pinned tabs and favorites.', '<button class="btn" data-o="import">Import</button>', o.imported) : ''}
+      ${o.arc ? step(XI.arc, 'Import from Arc', 'Bring over your pinned tabs, folders and favorites.', '<button class="btn" data-o="import">Import</button>', o.imported) : ''}
       ${step(XI.globe, 'Make Atlas your default browser', 'Links from other apps will open here.', '<button class="btn" data-o="default">Set Default</button>', o.isDefault || o.madeDefault)}
       <div class="x-ob-actions"><button class="btn primary" data-o="done">Get Started</button></div>
     </div>`;
@@ -404,7 +411,7 @@
       if (space) {
         const theme = { ...(space.theme || {}), color: o.color };
         space.theme = theme;
-        post({ t: 'updateSpace', id: space.id, theme });
+        post({ t: 'setTheme', theme });
         applyTheme(theme);
       }
       drawOnboard();

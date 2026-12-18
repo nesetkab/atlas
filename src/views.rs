@@ -578,7 +578,7 @@ pub fn after_layout(w: &mut BrowserWindow, content: NSRect, dividers_added: bool
             peek.attach(&w.root);
         }
     }
-    if w.overlay {
+    if w.overlay || w.lingering {
         w.raise_chrome();
     }
 }
@@ -700,14 +700,6 @@ pub fn close_unplaced(app: &mut App, tab: Id) {
     }
 }
 
-pub fn normal_space(app: &App) -> Id {
-    let s = &app.session;
-    if s.space(s.active_space).is_some_and(|x| !x.ephemeral) {
-        return s.active_space;
-    }
-    s.spaces.iter().find(|x| !x.ephemeral).map(|x| x.id).unwrap_or(s.active_space)
-}
-
 pub fn normal_window(app: &mut App) -> Id {
     let ordered = NSApplication::sharedApplication(app.mtm).orderedWindows();
     for nw in ordered.iter() {
@@ -719,7 +711,7 @@ pub fn normal_window(app: &mut App) -> Id {
     if let Some(w) = app.windows.iter().rev().find(|w| w.kind == WindowKind::Normal) {
         return w.id;
     }
-    let space = normal_space(app);
+    let space = app.session.main_space();
     app.open_window(WindowKind::Normal, space)
 }
 
@@ -752,10 +744,6 @@ pub fn before_select(app: &mut App, win: Id, tab: Id) {
     if open {
         close_peek(app, win);
     }
-}
-
-pub fn can_switch_space(app: &App, win: Id, space: Id) -> bool {
-    app.window(win).is_some_and(|w| w.kind == WindowKind::Normal) && app.session.space(space).is_some_and(|s| !s.ephemeral)
 }
 
 pub fn cascade_frame(app: &App, kind: WindowKind) -> Option<NSRect> {
@@ -838,7 +826,7 @@ pub fn restore_windows(app: &mut App) -> Option<Id> {
 }
 
 pub fn open_little(app: &mut App, url: &str) -> Id {
-    let space = normal_space(app);
+    let space = app.session.main_space();
     let frame = cascade_frame(app, WindowKind::Little);
     let win = app.open_window_with(WindowKind::Little, space, frame);
     let tab = app.session.new_tab(url);
@@ -901,7 +889,7 @@ pub fn open_popup_window(app: &mut App, opener: Id, config: &WKWebViewConfigurat
     let parent = app.windows.iter().find(|w| w.shown_tabs().contains(&opener)).or(app.windows.first());
     let (private, space, pf) = match parent {
         Some(p) => (p.private, p.space, Some(p.window.frame())),
-        None => (false, normal_space(app), None),
+        None => (false, app.session.main_space(), None),
     };
     let w = size.0.unwrap_or(500.0).clamp(320.0, 1400.0);
     let h = size.1.unwrap_or(620.0).clamp(240.0, 1000.0) + POPUP_BAR;
@@ -955,9 +943,6 @@ pub fn special_window_closed(app: &mut App, w: &BrowserWindow) {
             }
             app.session.spaces.retain(|s| s.id != space);
             app.session.closed.retain(|(_, loc)| !matches!(loc, Location::Unpinned { space: s, .. } | Location::Pinned { space: s, .. } if *s == space));
-            if app.session.active_space == space {
-                app.session.active_space = normal_space(app);
-            }
             crate::tab::drop_store(&format!("ephemeral-{space}"));
             app.mark_full();
         }

@@ -484,7 +484,7 @@ define_class!(
             let handler = handler.copy();
             later(move |app| {
                 let win = win.filter(|w| app.window(*w).is_some()).or_else(|| focused_or_first(app));
-                let win = win.unwrap_or_else(|| app.open_window(WindowKind::Normal, app.session.active_space));
+                let win = win.unwrap_or_else(|| app.open_window(WindowKind::Normal, app.session.main_space()));
                 let id = app.open_in_new_tab(win, &url, active);
                 if pinned {
                     app.toggle_pin(id);
@@ -502,7 +502,7 @@ define_class!(
             let focused = unsafe { config.shouldBeFocused() };
             let handler = handler.copy();
             later(move |app| {
-                let win = app.open_window(WindowKind::Normal, app.session.active_space);
+                let win = app.open_window(WindowKind::Normal, app.session.main_space());
                 for (i, url) in urls.iter().enumerate() {
                     app.open_in_new_tab(win, url, i == 0);
                 }

@@ -86,7 +86,6 @@ pub struct Settings {
     pub auto_pip: bool,
     pub site_zoom: BTreeMap<String, f64>,
     pub atc_rules: Vec<crate::atc::AtcRule>,
-    pub atc_typed: bool,
 }
 
 impl Default for Settings {
@@ -106,7 +105,6 @@ impl Default for Settings {
             auto_pip: true,
             site_zoom: BTreeMap::new(),
             atc_rules: Vec::new(),
-            atc_typed: false,
         }
     }
 }
@@ -183,17 +181,11 @@ impl Session {
             let id = self.alloc_id();
             self.profiles.push(Profile { id, name: "Default".into(), store: None });
         }
+        self.spaces.retain(|s| !s.ephemeral);
         if self.spaces.is_empty() {
             let profile = self.profiles[0].id;
             let id = self.alloc_id();
-            self.spaces.push(Space {
-                id,
-                name: "Personal".into(),
-                icon: "P".into(),
-                theme: Theme::default(),
-                profile,
-                ..Default::default()
-            });
+            self.spaces.push(Space { id, name: "Atlas".into(), theme: Theme::default(), profile, ..Default::default() });
         }
         let max = self
             .tabs
@@ -204,9 +196,7 @@ impl Session {
             .max()
             .unwrap_or(0);
         self.next_id = self.next_id.max(max);
-        if !self.spaces.iter().any(|s| s.id == self.active_space) {
-            self.active_space = self.spaces[0].id;
-        }
+        self.merge_spaces();
         let tabs = &self.tabs;
         self.favorites.retain(|id| tabs.contains_key(id));
         for space in &mut self.spaces {
@@ -219,6 +209,33 @@ impl Session {
         let referenced: std::collections::HashSet<Id> = self.all_placed_tabs().into_iter().collect();
         self.tabs.retain(|id, _| referenced.contains(id));
         self.closed.truncate(50);
+    }
+
+    fn merge_spaces(&mut self) {
+        let main = self.spaces[0].id;
+        let rest: Vec<Space> = self.spaces.drain(1..).collect();
+        let last = rest.iter().find(|s| s.id == self.active_space).and_then(|s| s.last_tab);
+        let first = &mut self.spaces[0];
+        for s in rest {
+            first.pinned.extend(s.pinned);
+            first.unpinned.extend(s.unpinned);
+        }
+        if last.is_some() {
+            first.last_tab = last;
+        }
+        self.active_space = main;
+        for w in &mut self.windows {
+            w.space = main;
+        }
+        for (_, loc) in &mut self.closed {
+            if let Location::Pinned { space, .. } | Location::Unpinned { space, .. } = loc {
+                *space = main;
+            }
+        }
+    }
+
+    pub fn main_space(&self) -> Id {
+        self.spaces.iter().find(|s| !s.ephemeral).map(|s| s.id).unwrap_or(self.active_space)
     }
 
     pub fn all_placed_tabs(&self) -> Vec<Id> {
@@ -485,5 +502,34 @@ mod tests {
         assert_eq!(s.locate(b), Some(Location::Pinned { space, folder: Some(fid), index: 0 }));
         assert_eq!(s.space_tab_order(space), vec![a, b]);
         assert_eq!(s.remove_folder(space, fid), vec![b]);
+    }
+
+    #[test]
+    fn merges_spaces_on_load() {
+        let json = r##"{
+            "nextId": 20,
+            "tabs": { "1": { "id": 1, "url": "https://a.com" }, "2": { "id": 2, "url": "https://b.com" }, "3": { "id": 3, "url": "https://c.com" }, "4": { "id": 4, "url": "https://d.com" } },
+            "profiles": [{ "id": 9, "name": "Default" }],
+            "spaces": [
+                { "id": 10, "name": "Work", "profile": 9, "pinned": [{ "kind": "tab", "id": 1 }], "unpinned": [2], "theme": { "color": "#e8776f" } },
+                { "id": 11, "name": "Home", "profile": 9, "pinned": [{ "kind": "folder", "id": 12, "name": "F", "children": [{ "kind": "tab", "id": 3 }] }], "unpinned": [4], "lastTab": 4 }
+            ],
+            "activeSpace": 11,
+            "windows": [{ "frame": [0, 0, 800, 600], "space": 11 }],
+            "closed": [[{ "id": 5, "url": "https://e.com" }, { "in": "unpinned", "space": 11, "index": 0 }]]
+        }"##;
+        let s = Session::load_from_bytes(json.as_bytes());
+        assert_eq!(s.spaces.len(), 1);
+        let sp = &s.spaces[0];
+        assert_eq!(sp.id, 10);
+        assert_eq!(sp.theme.color, "#e8776f");
+        assert_eq!(sp.pinned.len(), 2);
+        assert_eq!(sp.unpinned, vec![2, 4]);
+        assert_eq!(sp.last_tab, Some(4));
+        assert_eq!(s.active_space, 10);
+        assert_eq!(s.windows[0].space, 10);
+        assert_eq!(s.closed[0].1, Location::Unpinned { space: 10, index: 0 });
+        assert_eq!(s.tabs.len(), 4);
+        assert_eq!(s.locate(3), Some(Location::Pinned { space: 10, folder: Some(12), index: 0 }));
     }
 }

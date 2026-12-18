@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::collections::HashSet;
 
 pub fn init() {
-    crate::spaces::init();
+    crate::sidebar::init();
     crate::content::init();
     crate::views::init();
     crate::extensions::init();
@@ -33,7 +33,7 @@ pub fn on_tab_message(app: &mut App, tab: Id, msg: &Value) {
 }
 
 pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) {
-    let _ = crate::spaces::on_ui(app, win, t, msg)
+    let _ = crate::sidebar::on_ui(app, win, t, msg)
         || crate::content::on_ui(app, win, t, msg)
         || crate::views::on_ui(app, win, t, msg)
         || crate::extensions::on_ui(app, win, t, msg)
@@ -50,7 +50,7 @@ pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) {
 
 pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) {
     let _ = crate::import::command(app, win, name, arg)
-        || crate::spaces::command(app, win, name, arg)
+        || crate::sidebar::command(app, win, name, arg)
         || crate::content::command(app, win, name, arg)
         || crate::views::command(app, win, name, arg)
         || crate::extensions::command(app, win, name, arg)
@@ -76,11 +76,7 @@ pub fn strip_ephemeral(s: &mut Session) {
         w.active = w.active.filter(|t| placed.contains(t));
         w.split.retain(|t| placed.contains(t));
     }
-    if gone.contains(&s.active_space) {
-        if let Some(first) = s.spaces.first() {
-            s.active_space = first.id;
-        }
-    }
+    s.active_space = s.main_space();
 }
 
 pub fn on_special_window_closed(app: &mut App, w: &BrowserWindow) {

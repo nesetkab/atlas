@@ -33,11 +33,16 @@
   </div>
   <div class="ext-install" id="extinstall"></div>
   <div class="favorites" id="favorites"></div>
-  <div class="spaces-track" id="track"><div class="rail" id="rail"></div></div>
+  <div class="track" id="track">
+    <div class="list pinned" id="pinned"></div>
+    <div class="divider" id="divider"><span class="line"></span><button data-cmd="clearUnpinned" title="Archive Today’s Tabs (⇧⌘K)"><svg viewBox="0 0 16 16"><path d="M8 3v10m-4-4 4 4 4-4"/></svg>Clear</button></div>
+    <div class="tab newtab" data-cmd="newTab"><span class="ico"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span><span class="title">New Tab</span></div>
+    <div class="list unpinned" id="unpinned"></div>
+    <div class="filler" data-drag></div>
+  </div>
   <div class="bottombar" data-drag>
     <button class="icon-btn" id="btn-library" data-cmd="downloads" title="Library"><svg viewBox="0 0 16 16"><rect x="2.5" y="6.5" width="11" height="7" rx="1.8"/><path d="M4 4.25h8M5.5 2h5"/></svg></button>
-    <div class="space-dots" id="spacedots"></div>
-    <button class="icon-btn" data-cmd="newSpace" title="New Space" id="btn-newspace"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
+    <span class="grow" data-drag></span>
   </div>
   <div class="resizer" id="resizer"></div>
 </aside>

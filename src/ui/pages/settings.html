@@ -59,20 +59,7 @@ section > p.lead { margin: 0 0 14px; color: var(--fg-2); }
   font-weight: 650;
   flex: none;
 }
-.name-input {
-  width: 100%;
-  max-width: 280px;
-  height: 26px;
-  margin-left: -6px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  font-weight: 500;
-  outline: 0;
-}
-.name-input:hover { background: var(--hover); }
-.name-input:focus { background: var(--field); box-shadow: 0 0 0 2px var(--accent-soft); }
+.theme-chip { width: 22px; height: 22px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.18); }
 .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px 28px; margin-top: 12px; }
 .keys .grp h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-3); }
 .keys .k { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 28px; border-bottom: 1px solid var(--line); }
@@ -237,20 +224,19 @@ kbd + kbd { margin-left: 4px; }
             <div class="text"><div class="label">Sidebar position</div><div class="desc">Which side of the window the sidebar lives on.</div></div>
             <div class="seg" id="side-seg"><button data-v="false">Left</button><button data-v="true">Right</button></div>
           </div>
+          <div class="item" data-k="theme color sidebar tint gradient dark light">
+            <span class="theme-chip" id="theme-chip"></span>
+            <div class="text"><div class="label">Sidebar theme</div><div class="desc" id="theme-desc">Color, gradient and light or dark mode.</div></div>
+            <button class="btn" id="edit-theme">Edit…</button>
+          </div>
         </div>
-      </section>
-
-      <section id="profiles" data-icon="user" data-name="Profiles">
-        <h2>Profiles</h2>
-        <p class="lead">Each profile keeps its own cookies, logins and site data. Spaces choose which profile they use.</p>
-        <div class="group" id="profile-list"></div>
       </section>
 
       <section id="import" data-icon="import" data-name="Import">
         <h2>Import</h2>
         <div class="group">
           <div class="item" data-k="import arc spaces pinned favorites">
-            <div class="text"><div class="label">Import from Arc</div><div class="desc" id="arc-desc">Brings over your spaces, pinned tabs, folders and favorites.</div></div>
+            <div class="text"><div class="label">Import from Arc</div><div class="desc" id="arc-desc">Brings over your pinned tabs, folders and favorites.</div></div>
             <button class="btn" id="import-arc">Import</button>
           </div>
         </div>
@@ -360,33 +346,14 @@ function ensureOption(sel, value) {
   }
 }
 
-function renderProfiles(profiles) {
-  const list = $('#profile-list');
-  if (list.contains(document.activeElement)) return;
-  list.innerHTML = profiles.map((p) => `
-    <div class="item" data-k="profile ${esc(p.name.toLowerCase())}">
-      <span class="avatar">${esc((p.name[0] || '?').toUpperCase())}</span>
-      <div class="text">
-        <input class="name-input" data-id="${p.id}" value="${esc(p.name)}" spellcheck="false">
-        <div class="desc">${p.spaces.length ? `Used by ${esc(p.spaces.join(', '))}` : 'Not used by any space'}</div>
-      </div>
-    </div>`).join('');
-  $$('.name-input', list).forEach((inp) => {
-    const commit = () => {
-      const name = inp.value.trim();
-      if (!name) { inp.value = inp.defaultValue; return; }
-      if (name !== inp.defaultValue) {
-        inp.defaultValue = name;
-        send('renameProfile', { id: Number(inp.dataset.id), name });
-        inp.closest('.item').querySelector('.avatar').textContent = name[0].toUpperCase();
-      }
-    };
-    inp.addEventListener('blur', commit);
-    inp.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') inp.blur();
-      if (e.key === 'Escape') { inp.value = inp.defaultValue; inp.blur(); }
-    });
-  });
+$('#edit-theme').onclick = () => send('command', { name: 'editTheme' });
+
+function renderTheme(th) {
+  if (!th) return;
+  const chip = $('#theme-chip');
+  chip.style.background = th.secondary ? `linear-gradient(135deg, ${th.color}, ${th.secondary})` : th.color;
+  const mode = { light: 'Always light', dark: 'Always dark' }[th.mode] || 'Follows the system';
+  $('#theme-desc').textContent = `${th.secondary ? 'Gradient' : 'Solid color'} · ${mode}`;
 }
 
 function renderKeys(groups) {
@@ -395,7 +362,7 @@ function renderKeys(groups) {
     const items = [];
     let run = null;
     for (const it of g.items) {
-      const m = it.title.match(/^(Tab|Space) (\d)$/);
+      const m = it.title.match(/^(Tab) (\d)$/);
       if (m && run && run.kind === m[1]) {
         run.last = it;
         continue;
@@ -410,7 +377,7 @@ function renderKeys(groups) {
     }
     const rows = items.map((it) => {
       if (it.kind) {
-        const title = it.kind === 'Tab' ? 'Go to tab 1–8' : `Go to space 1–${it.last.title.slice(-1)}`;
+        const title = 'Go to tab 1–8';
         const k = it.first.keys[0].slice(0, -1);
         return { title, keys: [`${k}1–${it.last.keys[0].slice(-1)}`] };
       }
@@ -442,7 +409,7 @@ on('settings', (m) => {
   const engine = $('#engine');
   if (!engine.options.length) engine.innerHTML = m.engines.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
   render();
-  renderProfiles(m.profiles);
+  renderTheme(m.theme);
   renderKeys(m.shortcuts);
   $('#default-status').innerHTML = m.isDefault
     ? `<span class="status">${icon('check')}Atlas is your default browser</span>`
@@ -450,7 +417,7 @@ on('settings', (m) => {
   const md = $('#make-default');
   if (md) md.onclick = () => send('command', { name: 'setDefaultBrowser' });
   $('#import-arc').disabled = !m.arc;
-  $('#arc-desc').textContent = m.arc ? 'Brings over your spaces, pinned tabs, folders and favorites.' : "Arc's sidebar data wasn't found on this Mac.";
+  $('#arc-desc').textContent = m.arc ? 'Brings over your pinned tabs, folders and favorites.' : "Arc's sidebar data wasn't found on this Mac.";
   $('#version').textContent = `Version ${m.version}`;
   filter();
   if (!st.ready) {
