@@ -1,4 +1,8 @@
 use crate::app::{dispatch, App, Event};
+use objc2::rc::Retained;
+use objc2::runtime::{AnyClass, NSObject, NSObjectProtocol};
+use objc2::{msg_send, sel, ClassType, MainThreadMarker, MainThreadOnly};
+use objc2_web_kit::WKProcessPool;
 use std::ffi::c_void;
 
 const WARN: usize = 0x2;
@@ -46,4 +50,34 @@ pub fn watch() {
 
 pub fn relieve() {
     unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+}
+
+thread_local! {
+    static POOL: std::cell::OnceCell<Retained<WKProcessPool>> = const { std::cell::OnceCell::new() };
+}
+
+pub fn process_pool(mtm: MainThreadMarker) -> Retained<WKProcessPool> {
+    POOL.with(|p| p.get_or_init(|| build_pool(mtm)).clone())
+}
+
+fn build_pool(mtm: MainThreadMarker) -> Retained<WKProcessPool> {
+    let Some(cls) = AnyClass::get(c"_WKProcessPoolConfiguration") else { return unsafe { WKProcessPool::new(mtm) } };
+    let config: Retained<NSObject> = unsafe { msg_send![cls, new] };
+    unsafe {
+        if config.respondsToSelector(sel!(setPrewarmsProcessesAutomatically:)) {
+            let _: () = msg_send![&*config, setPrewarmsProcessesAutomatically: false];
+        }
+        if config.respondsToSelector(sel!(setUsesWebProcessCache:)) {
+            let _: () = msg_send![&*config, setUsesWebProcessCache: false];
+        }
+        if config.respondsToSelector(sel!(setSuspendsWebProcessesAggressivelyOnMemoryPressure:)) {
+            let _: () = msg_send![&*config, setSuspendsWebProcessesAggressivelyOnMemoryPressure: true];
+        }
+        let alloc = WKProcessPool::alloc(mtm);
+        if WKProcessPool::class().responds_to(sel!(_initWithConfiguration:)) {
+            msg_send![alloc, _initWithConfiguration: &*config]
+        } else {
+            msg_send![alloc, init]
+        }
+    }
 }

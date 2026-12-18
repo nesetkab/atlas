@@ -82,6 +82,8 @@ impl ChromeView {
             config.setUserContentController(&ucc);
             config.setURLSchemeHandler_forURLScheme(Some(ProtocolObject::from_ref(&*crate::tab::scheme_handler())), &ns("atlas"));
             config.setWebsiteDataStore(&WKWebsiteDataStore::nonPersistentDataStore(mtm));
+            #[allow(deprecated)]
+            config.setProcessPool(&crate::memory::process_pool(mtm));
             let _: () = msg_send![&*config.preferences(), setValue: &*NSNumber::new_bool(true), forKey: &*ns("developerExtrasEnabled")];
         }
         let this = Self::alloc(mtm).set_ivars(ChromeIvars { window: Cell::new(window), drag_rects: RefCell::new(Vec::new()) });

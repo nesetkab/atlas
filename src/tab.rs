@@ -376,6 +376,8 @@ pub fn new_configuration(store: &WKWebsiteDataStore, mtm: MainThreadMarker) -> R
         let config = WKWebViewConfiguration::new(mtm);
         config.setUserContentController(&user_content());
         config.setWebsiteDataStore(store);
+        #[allow(deprecated)]
+        config.setProcessPool(&crate::memory::process_pool(mtm));
         config.setApplicationNameForUserAgent(Some(&ns("Version/26.0 Safari/605.1.15")));
         config.setURLSchemeHandler_forURLScheme(Some(ProtocolObject::from_ref(&*scheme_handler())), &ns("atlas"));
         let prefs = config.preferences();
