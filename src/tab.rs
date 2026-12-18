@@ -118,12 +118,13 @@ define_class!(
         #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
         fn decide_response(&self, _webview: &WKWebView, response: &WKNavigationResponse, handler: &block2::DynBlock<dyn Fn(WKNavigationResponsePolicy)>) {
             unsafe {
-                let attachment = response
-                    .response()
-                    .downcast_ref::<objc2_foundation::NSHTTPURLResponse>()
+                let resp = response.response();
+                let http = resp.downcast_ref::<objc2_foundation::NSHTTPURLResponse>();
+                let failed = http.is_some_and(|r| r.statusCode() >= 400);
+                let attachment = http
                     .and_then(|r| r.valueForHTTPHeaderField(&ns("Content-Disposition")))
                     .is_some_and(|v| v.to_string().trim_start().to_ascii_lowercase().starts_with("attachment"));
-                let policy = if attachment || (response.isForMainFrame() && !response.canShowMIMEType()) {
+                let policy = if !failed && (attachment || (response.isForMainFrame() && !response.canShowMIMEType())) {
                     WKNavigationResponsePolicy::Download
                 } else {
                     WKNavigationResponsePolicy::Allow
