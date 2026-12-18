@@ -38,3 +38,8 @@ An Arc-style browser for macOS written in Rust on top of Apple WebKit (WKWebView
 - App bundle: `scripts/bundle.sh` builds release and writes a signed `dist/Atlas.app` (icon drawn by `scripts/icon.swift`). Launch it against scratch data with `open -n --env ATLAS_DATA_DIR=/some/dir dist/Atlas.app --args https://example.com`.
 - Screenshot a window: write `{"windowId":"$OUT"}`, wait, then `screencapture -x -o -l $(cat $OUT) shot.png` and look at it. Always verify UI work visually before calling it done.
 - Kill only your own instance (`kill <pid>`), never `pkill atlas` when other agents may be running theirs.
+
+## Real keyboard input
+Real keystrokes DO reach the app via System Events once the app is frontmost:
+`osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is PID) to true' -e 'delay 0.3' -e 'tell application "System Events" to keystroke "t" using command down'`.
+Use `key down control` / `key code 48` (Tab) / `key up control` for held modifiers. Always test shortcuts this way, not only through the dev channel: pages can swallow keys before the menu sees them.
