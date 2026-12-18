@@ -94,6 +94,7 @@ impl ChromeView {
             this.setInspectable(true);
             this.setAllowsBackForwardNavigationGestures(false);
             this.setAllowsMagnification(false);
+            this.setNavigationDelegate(Some(ProtocolObject::from_ref(&*handler())));
             let url = format!("atlas://ui/index.html{hash}");
             if let Some(u) = nsurl(&url) {
                 this.loadRequest(&NSURLRequest::requestWithURL(&u));
@@ -110,6 +111,29 @@ define_class!(
     pub struct ChromeHandler;
 
     unsafe impl NSObjectProtocol for ChromeHandler {}
+
+    unsafe impl WKNavigationDelegate for ChromeHandler {
+        #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
+        fn decide_action(&self, webview: &WKWebView, action: &WKNavigationAction, handler: &block2::DynBlock<dyn Fn(WKNavigationActionPolicy)>) {
+            let url = unsafe { crate::util::url_string(action.request().URL()) };
+            if url.starts_with("atlas://ui/") {
+                handler.call((WKNavigationActionPolicy::Allow,));
+                return;
+            }
+            handler.call((WKNavigationActionPolicy::Cancel,));
+            let Some(win) = webview.downcast_ref::<ChromeView>().map(|c| c.window_id()) else { return };
+            if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("file://") {
+                dispatch(Event::Async(Box::new(move |app| {
+                    app.open_in_new_tab(win, &url, true);
+                })));
+            }
+        }
+
+        #[unsafe(method(webViewWebContentProcessDidTerminate:))]
+        fn crashed(&self, webview: &WKWebView) {
+            unsafe { webview.reload() };
+        }
+    }
 
     unsafe impl WKScriptMessageHandler for ChromeHandler {
         #[unsafe(method(userContentController:didReceiveScriptMessage:))]
