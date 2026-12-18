@@ -98,7 +98,7 @@ h1 { font-size: 24px; line-height: 1.2; font-weight: 650; letter-spacing: -0.02e
   color: var(--fg);
 }
 .search input::placeholder { color: var(--fg-3); }
-.search:focus-within { box-shadow: 0 0 0 2px var(--accent-soft), 0 0 0 1px var(--accent); }
+.search:focus-within { background: var(--bg); box-shadow: 0 0 0 1px var(--line-2), 0 0 0 3.5px var(--accent-soft); }
 
 .btn {
   display: inline-flex;
@@ -245,6 +245,7 @@ h1 { font-size: 24px; line-height: 1.2; font-weight: 650; letter-spacing: -0.02e
   font-size: 9.5px;
   font-weight: 650;
 }
+.fav.letter svg { width: 12px; height: 12px; }
 
 .day { padding-top: 22px; }
 .day h3 {

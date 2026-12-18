@@ -351,10 +351,15 @@ fn archive_state(app: &App) -> Value {
     json!({ "type": "archive", "items": app.session.archived })
 }
 
+fn is_empty_note(url: &str) -> bool {
+    url.strip_prefix("atlas://note/").and_then(note_path).is_some_and(|p| !p.exists())
+}
+
 fn library_op(app: &mut App, tab: Id, op: &str, p: &Value) {
     let id = p["id"].as_u64();
     match op {
         "get" => {
+            app.session.archived.retain(|t| !is_empty_note(&t.url));
             send(app, tab, json!({ "type": "downloads", "items": crate::downloads::list() }));
             send(app, tab, archive_state(app));
         }

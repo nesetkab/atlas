@@ -49,11 +49,19 @@ const ICONS = {
 
 const icon = (n) => ICONS[n] || '';
 
+const INTERNAL = { note: ['doc', 'Note'], settings: ['gear', 'Settings'], history: ['clock', 'History'], library: ['archive', 'Library'], newtab: ['globe', 'New Tab'] };
+
+const internalOf = (url) => (/^atlas:\/\/([a-z]+)/.exec(url || '') || [])[1];
+
 function hostOf(url) {
+  const page = internalOf(url);
+  if (page) return INTERNAL[page] ? INTERNAL[page][1] : 'Atlas';
   try { return new URL(url).hostname.replace(/^www\./, '') || url; } catch { return url || ''; }
 }
 
 function faviconHTML(url, src) {
+  const page = internalOf(url);
+  if (page) return `<span class="fav letter">${icon((INTERNAL[page] || ['globe'])[0])}</span>`;
   const letter = esc((hostOf(url)[0] || '?').toUpperCase());
   const fallback = `<span class="fav letter">${letter}</span>`;
   let s = src;
