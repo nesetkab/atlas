@@ -114,3 +114,18 @@ pub fn media_permission(webview: &WKWebView, origin: &WKSecurityOrigin, kind: WK
         handler.call((d,));
     });
 }
+
+pub fn confirm_window(app: &crate::app::App, win: crate::state::Id, title: &str, body: &str, ok: &str, done: impl Fn(&mut crate::app::App) + 'static) {
+    let Some(w) = app.window(win) else { return };
+    let alert = make_alert(app.mtm, title, body);
+    alert.addButtonWithTitle(&ns(ok));
+    alert.addButtonWithTitle(&ns("Cancel"));
+    let done = std::rc::Rc::new(done);
+    let block = RcBlock::new(move |r: NSModalResponse| {
+        if r == NSAlertFirstButtonReturn {
+            let done = done.clone();
+            crate::app::dispatch(crate::app::Event::Async(Box::new(move |app| done(app))));
+        }
+    });
+    alert.beginSheetModalForWindow_completionHandler(&w.window, Some(&block));
+}

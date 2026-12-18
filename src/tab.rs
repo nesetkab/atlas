@@ -226,7 +226,11 @@ define_class!(
                         dispatch(Event::Async(Box::new(move |app| crate::features::on_tab_message(app, tab, &payload))));
                         return;
                     }
-                    TabScriptMsg::Pw { payload } => {
+                    TabScriptMsg::Pw { mut payload } => {
+                        if name != "atlasTab" {
+                            return;
+                        }
+                        payload["frameHost"] = message.frameInfo().securityOrigin().host().to_string().into();
                         dispatch(Event::Async(Box::new(move |app| crate::passwords::on_tab(app, tab, payload))));
                         return;
                     }

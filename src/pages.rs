@@ -41,6 +41,10 @@ fn note_path(id: &str) -> Option<PathBuf> {
     valid.then(|| data_dir().join("notes").join(format!("{id}.html")))
 }
 
+pub fn send_to_tab(app: &App, tab: Id, value: Value) {
+    send(app, tab, value);
+}
+
 fn send(app: &App, tab: Id, value: Value) {
     if let Some(wv) = app.runtime.get(&tab).and_then(|r| r.webview.as_ref()) {
         crate::tab::eval(wv, &format!("window.atlasPage&&atlasPage.recv({value})"));
@@ -165,6 +169,9 @@ fn settings_state(app: &App) -> Value {
 }
 
 fn settings_op(app: &mut App, tab: Id, op: &str, p: &Value) {
+    if op.starts_with("pw") && crate::passwords::page_op(app, tab, op, p) {
+        return;
+    }
     match op {
         "get" => send(app, tab, settings_state(app)),
         "set" => {

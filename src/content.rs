@@ -445,6 +445,7 @@ pub fn on_select(app: &mut App, win: Id, prev: Option<Id>, next: Id) {
     if crate::find::is_open(win) {
         crate::find::close(app, win, false);
     }
+    crate::prompt::on_select(app, win, next);
     crate::hud::hide_hover(app, win);
     if let Some(prev) = prev {
         let playing = app.runtime.get(&prev).is_some_and(|r| r.audio && !r.muted);
@@ -462,4 +463,5 @@ pub fn on_select(app: &mut App, win: Id, prev: Option<Id>, next: Id) {
 
 pub fn on_layout(app: &App, win: Id) {
     crate::find::layout(app, win);
+    crate::prompt::layout(app, win);
 }

@@ -148,19 +148,33 @@
   document.addEventListener('focusout', () => setTimeout(() => { if (box && !box.contains(document.activeElement)) close(); }, 150), true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); }, true);
 
-  function captureSubmit() {
-    const pass = document.querySelector('input[type=password]');
-    if (!pass || !pass.value) return;
+  let lastOffer = '';
+
+  function captureSubmit(scope) {
+    const root = scope && scope.querySelector ? scope : document;
+    const pass = [...root.querySelectorAll('input[type=password]')].find((p) => p.value) || null;
+    if (!pass) return;
     const userEl = partnerUsername(pass);
-    const username = userEl && userEl.value ? userEl.value : '';
+    const username = userEl && userEl.value ? userEl.value.trim() : '';
     const password = pass.value;
     if (!username || !password) return;
-    request({ op: 'save', host, username, password });
+    const sig = username + '\u0000' + password;
+    if (sig === lastOffer) return;
+    lastOffer = sig;
+    request({ op: 'offer', host, username, password });
   }
 
-  document.addEventListener('submit', captureSubmit, true);
-  window.addEventListener('beforeunload', () => {
-    const pass = document.querySelector('input[type=password]');
-    if (pass && pass.value) captureSubmit();
+  document.addEventListener('submit', (e) => captureSubmit(e.target), true);
+  document.addEventListener('click', (e) => {
+    const b = e.target instanceof Element ? e.target.closest('button, input[type=submit], input[type=button], [role=button]') : null;
+    if (!b || (b.form && b.type !== 'submit')) return;
+    const scope = b.closest('form') || document;
+    setTimeout(() => captureSubmit(scope), 0);
   }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement && (e.target.type === 'password' || isUsername(e.target))) {
+      captureSubmit(e.target.form || document);
+    }
+  }, true);
+  window.addEventListener('pagehide', () => captureSubmit(document), true);
 })();

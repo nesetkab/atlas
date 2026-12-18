@@ -96,6 +96,23 @@ kbd + kbd { margin-left: 4px; }
 .mark svg { width: 26px; height: 26px; stroke-width: 1.6; }
 .about b { font-size: 15px; font-weight: 650; }
 .about div div { color: var(--fg-2); }
+.pw-tools { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.pw-tools .search { flex: 1; width: auto; }
+.pw-row { gap: 12px; min-height: 52px; }
+.pw-row .avatar { border-radius: 7px; width: 26px; height: 26px; font-size: 12px; }
+.pw-row .text .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pw-secret { font: 12.5px/1 var(--mono); color: var(--fg-2); min-width: 92px; letter-spacing: 0.02em; user-select: text; }
+.pw-secret.masked { letter-spacing: 0.12em; }
+.pw-actions { display: flex; gap: 2px; flex: none; }
+.pw-form { display: grid; grid-template-columns: 90px 1fr; gap: 8px 12px; align-items: center; padding: 14px 16px 16px; }
+.pw-row + .pw-form, .pw-form + .item { border-top: 1px solid var(--line); }
+.pw-form label { color: var(--fg-2); font-size: 12px; }
+.pw-form input { height: 28px; padding: 0 9px; border: 0; border-radius: 7px; background: var(--field); color: var(--fg); outline: 0; font: inherit; }
+.pw-form input:focus { box-shadow: 0 0 0 2px var(--accent-soft); background: var(--bg); }
+.pw-form .foot { grid-column: 2; display: flex; gap: 8px; margin-top: 4px; }
+.pw-empty { padding: 10px 0; color: var(--fg-3); text-align: center; }
+.pw-note { margin-top: 10px; color: var(--fg-2); font-size: 12px; min-height: 16px; }
+.pw-never-row { min-height: 40px; padding: 8px 16px; }
 .none { padding: 48px 0; color: var(--fg-3); text-align: center; display: none; }
 @media (max-width: 720px) {
   .layout { grid-template-columns: 1fr; }
@@ -193,6 +210,23 @@ kbd + kbd { margin-left: 4px; }
               <button class="btn ghost" id="clear-cancel">Cancel</button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section id="passwords" data-icon="key" data-name="Passwords">
+        <h2>Passwords</h2>
+        <p class="lead">Saved logins are encrypted on this Mac. Atlas offers to save them when you sign in.</p>
+        <div class="pw-tools">
+          <label class="search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><input id="pw-q" placeholder="Search passwords" autocomplete="off" spellcheck="false"></label>
+          <button class="btn" id="pw-add">Add</button>
+          <button class="btn" id="pw-import">Import CSV…</button>
+          <input type="file" id="pw-file" accept=".csv,text/csv" hidden>
+        </div>
+        <div class="group" id="pw-list"><div class="item" data-k="passwords saved logins accounts"><div class="text"><div class="desc">Loading…</div></div></div></div>
+        <div class="pw-note" id="pw-note">Import works with CSV exports from Chrome, Arc, Safari, Firefox and 1Password.</div>
+        <div id="pw-never-wrap" hidden>
+          <h3 style="margin:22px 0 0;font-size:13px;font-weight:600">Never saved</h3>
+          <div class="group" id="pw-never"></div>
         </div>
       </section>
 
@@ -454,6 +488,139 @@ $('#q').addEventListener('input', () => {
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) send('get'); });
 send('get');
+
+const pw = { items: [], never: [], editing: null, adding: false, revealed: new Map(), timers: new Map() };
+
+function pwRowHTML(it) {
+  const shown = pw.revealed.get(it.id);
+  const letter = esc((it.host[0] || '?').toUpperCase());
+  return `<div class="item pw-row" data-id="${it.id}" data-k="password login ${esc(it.host.toLowerCase())} ${esc(it.username.toLowerCase())}">
+    <span class="avatar">${letter}</span>
+    <div class="text"><div class="label">${esc(it.host)}</div><div class="desc">${esc(it.username)}</div></div>
+    <span class="pw-secret${shown == null ? ' masked' : ''}">${shown == null ? '••••••••' : esc(shown)}</span>
+    <span class="pw-actions">
+      <button class="icon-btn" data-pw="reveal" title="${shown == null ? 'Show password' : 'Hide password'}">${icon(shown == null ? 'eye' : 'eyeOff')}</button>
+      <button class="icon-btn" data-pw="copy" title="Copy password">${icon('copy')}</button>
+      <button class="icon-btn" data-pw="edit" title="Edit">${icon('edit')}</button>
+      <button class="icon-btn danger" data-pw="delete" title="Delete">${icon('trash')}</button>
+    </span>
+  </div>${pw.editing === it.id ? pwFormHTML(it) : ''}`;
+}
+
+function pwFormHTML(it) {
+  const add = !it;
+  return `<form class="pw-form" data-form="${add ? 'add' : it.id}" autocomplete="off">
+    <label>Website</label><input name="host" value="${add ? '' : esc(it.host)}" placeholder="example.com" spellcheck="false">
+    <label>Username</label><input name="username" value="${add ? '' : esc(it.username)}" spellcheck="false" autocomplete="off">
+    <label>Password</label><input name="password" type="password" placeholder="${add ? '' : 'Leave blank to keep current'}" autocomplete="new-password">
+    <div class="foot"><button class="btn primary" type="submit">${add ? 'Add Password' : 'Save'}</button><button class="btn ghost" type="button" data-pw="cancel">Cancel</button></div>
+  </form>`;
+}
+
+function pwClose() {
+  pw.adding = false;
+  pw.editing = null;
+  delete $('#pw-list').dataset.focused;
+  if (document.activeElement && document.activeElement.closest('.pw-form')) document.activeElement.blur();
+  pwRender();
+}
+
+function pwRender() {
+  const list = $('#pw-list');
+  const q = $('#pw-q').value.trim().toLowerCase();
+  const items = pw.items.filter((it) => !q || it.host.toLowerCase().includes(q) || it.username.toLowerCase().includes(q));
+  let html = pw.adding ? pwFormHTML(null) : '';
+  html += items.map(pwRowHTML).join('');
+  if (!items.length && !pw.adding) {
+    html = `<div class="item" data-k="passwords saved logins accounts"><div class="pw-empty" style="flex:1">${q ? 'No passwords match your search.' : 'No saved passwords yet.'}</div></div>`;
+  }
+  list.innerHTML = html;
+  $('#pw-never-wrap').hidden = !pw.never.length;
+  $('#pw-never').innerHTML = pw.never.map((h) => `<div class="item pw-never-row" data-k="never save password ${esc(h)}"><div class="text"><div class="label">${esc(h)}</div></div><button class="btn ghost" data-never="${esc(h)}">Remove</button></div>`).join('');
+  const f = $('.pw-form input', list);
+  if (f && !list.dataset.focused) {
+    list.dataset.focused = '1';
+    f.focus();
+  }
+  filter();
+}
+
+function pwNote(text) { $('#pw-note').textContent = text; }
+
+$('#pw-q').addEventListener('input', pwRender);
+$('#pw-add').onclick = () => { pw.adding = true; pw.editing = null; delete $('#pw-list').dataset.focused; pwRender(); };
+$('#pw-import').onclick = () => $('#pw-file').click();
+$('#pw-file').addEventListener('change', () => {
+  const file = $('#pw-file').files[0];
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) { pwNote('That file is too large to be a password export.'); return; }
+  const reader = new FileReader();
+  reader.onload = () => { send('pwImport', { csv: String(reader.result || '') }); $('#pw-file').value = ''; };
+  reader.readAsText(file);
+  pwNote('Importing…');
+});
+
+$('#pw-list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pw]');
+  if (!b) return;
+  const act = b.dataset.pw;
+  if (act === 'cancel') { pwClose(); return; }
+  const id = Number(b.closest('.pw-row')?.dataset.id);
+  if (act === 'reveal') {
+    if (pw.revealed.has(id)) { pw.revealed.delete(id); pwRender(); } else send('pwReveal', { id });
+  } else if (act === 'copy') send('pwCopy', { id });
+  else if (act === 'edit') { pw.editing = pw.editing === id ? null : id; pw.adding = false; delete $('#pw-list').dataset.focused; pwRender(); }
+  else if (act === 'delete') send('pwDelete', { id });
+});
+
+$('#pw-list').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const data = Object.fromEntries(new FormData(form));
+  if (form.dataset.form === 'add') send('pwAdd', data);
+  else {
+    const payload = { id: Number(form.dataset.form), host: data.host, username: data.username };
+    if (data.password) payload.password = data.password;
+    pw.revealed.delete(payload.id);
+    send('pwUpdate', payload);
+  }
+  pwNote('');
+  pwClose();
+});
+
+$('#pw-list').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && e.target.closest('.pw-form')) pwClose();
+});
+
+$('#pw-never').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-never]');
+  if (b) send('pwNeverRemove', { host: b.dataset.never });
+});
+
+on('passwords', (m) => {
+  pw.items = m.items;
+  pw.never = m.never || [];
+  if (!pw.adding && pw.editing == null) pwRender();
+});
+on('pwRevealed', (m) => {
+  pw.revealed.set(m.id, m.password);
+  clearTimeout(pw.timers.get(m.id));
+  pw.timers.set(m.id, setTimeout(() => { pw.revealed.delete(m.id); pwRender(); }, 30000));
+  pwRender();
+});
+on('pwError', (m) => pwNote(m.text));
+on('pwImported', (m) => {
+  const parts = [];
+  if (m.added) parts.push(`${m.added} added`);
+  if (m.updated) parts.push(`${m.updated} updated`);
+  if (m.skipped) parts.push(`${m.skipped} skipped`);
+  pwNote(parts.length ? `Import finished: ${parts.join(', ')}.` : 'No passwords were found in that file. Export a CSV from your other browser or password manager and try again.');
+  if (m.added || m.updated) toast(`Imported ${m.added + m.updated} password${m.added + m.updated === 1 ? '' : 's'}`);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { pw.revealed.clear(); pwRender(); } else send('pwList');
+});
+send('pwList');
 </script>
 </body>
 </html>

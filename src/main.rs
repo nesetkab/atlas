@@ -23,6 +23,7 @@ mod mru;
 mod onboard;
 mod pages;
 mod passwords;
+mod prompt;
 mod scheme;
 mod search;
 mod source;
