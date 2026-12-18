@@ -138,6 +138,9 @@ function topBlock() {
   if (!s) return null;
   let n = s.anchorNode;
   if (n === ed) return ed.childNodes[Math.min(s.anchorOffset, ed.childNodes.length - 1)] || null;
+  const el = n.nodeType === 1 ? n : n.parentElement;
+  const b = el && el.closest('div, p, h1, h2, h3, blockquote, li, pre');
+  if (b && ed.contains(b) && b !== ed) return b;
   while (n && n.parentNode !== ed) n = n.parentNode;
   return n;
 }
@@ -160,24 +163,36 @@ function heading(level) {
   exec('formatBlock', blockTag() === tag ? '<div>' : `<${tag}>`);
 }
 
+function isolate(li, todo) {
+  const ul = li.parentNode;
+  if (ul.classList.contains('todo') === todo) return;
+  const s = getSelection();
+  const [node, offset] = [s.anchorNode, s.anchorOffset];
+  const after = [...ul.children].slice([...ul.children].indexOf(li) + 1);
+  const mine = document.createElement('ul');
+  if (todo) mine.className = 'todo';
+  ul.after(mine);
+  mine.append(li);
+  if (after.length) {
+    const rest = ul.cloneNode(false);
+    mine.after(rest);
+    rest.append(...after);
+  }
+  if (!ul.children.length) ul.remove();
+  if (node && li.contains(node)) s.collapse(node, offset);
+}
+
 function list(kind) {
   const ul = closest('ul, ol');
-  if (kind === 'todo') {
-    if (ul && ul.tagName === 'UL' && ul.classList.contains('todo')) {
-      exec('insertUnorderedList');
-      return;
-    }
-    if (!ul || ul.tagName !== 'UL') exec('insertUnorderedList');
-    const now = closest('ul');
-    if (now) now.classList.add('todo');
-    return;
-  }
-  if (kind === 'ul' && ul && ul.tagName === 'UL' && ul.classList.contains('todo')) {
-    ul.classList.remove('todo');
-    changed();
-    return;
-  }
+  const todo = !!ul && ul.tagName === 'UL' && ul.classList.contains('todo');
+  if (kind === 'todo' && todo) return exec('insertUnorderedList');
+  if (kind === 'ul' && todo) return ul.classList.remove('todo');
+  if (kind === 'todo' && ul && ul.tagName === 'UL') return ul.classList.add('todo');
   exec(kind === 'ol' ? 'insertOrderedList' : 'insertUnorderedList');
+  const li = closest('li');
+  if (!li || li.parentNode.tagName !== 'UL') return;
+  if (ul) li.parentNode.classList.toggle('todo', kind === 'todo');
+  else isolate(li, kind === 'todo');
 }
 
 function quote() {
@@ -245,7 +260,7 @@ function markdown() {
   const s = sel();
   if (!s || !s.isCollapsed) return false;
   const b = topBlock();
-  if (!b || (b.nodeType === 1 && /^(UL|OL|PRE)$/.test(b.tagName))) return false;
+  if (!b || (b.nodeType === 1 && /^(UL|OL|LI|PRE)$/.test(b.tagName))) return false;
   const r = document.createRange();
   r.selectNodeContents(b);
   r.setEnd(s.anchorNode, s.anchorOffset);

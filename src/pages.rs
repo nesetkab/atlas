@@ -286,11 +286,12 @@ fn shortcuts(mtm: MainThreadMarker) -> Vec<Value> {
         let mut items: Vec<(String, Vec<String>)> = Vec::new();
         for item in menu.itemArray().iter() {
             let key = item.keyEquivalent().to_string();
-            if item.isSeparatorItem() || key.is_empty() {
+            let mods = item.keyEquivalentModifierMask();
+            if item.isSeparatorItem() || key.is_empty() || mods.contains(NSEventModifierFlags::Function) || item.isHidden() {
                 continue;
             }
             let title = item.title().to_string().trim().trim_end_matches('…').to_string();
-            let label = key_label(&key, item.keyEquivalentModifierMask());
+            let label = key_label(&key, mods);
             match items.iter_mut().find(|(t, _)| *t == title) {
                 Some((_, keys)) => keys.push(label),
                 None => items.push((title, vec![label])),
