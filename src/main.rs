@@ -22,6 +22,7 @@ mod minip;
 mod mru;
 mod onboard;
 mod pages;
+mod passwords;
 mod scheme;
 mod search;
 mod source;

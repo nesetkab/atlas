@@ -19,6 +19,7 @@ const COMMANDS = [
   { name: 'History', cmd: 'history', k: '⌘Y' },
   { name: 'Downloads', cmd: 'downloads', k: '⇧⌘J' },
   { name: 'Archived Tabs', cmd: 'archive' },
+  { name: 'Passwords', cmd: 'passwords' },
   { name: 'Settings', cmd: 'settings', k: '⌘,' },
   { name: 'Developer Tools', cmd: 'inspector', k: '⌥⌘I' },
   { name: 'Reader Mode', cmd: 'reader' },

@@ -15,6 +15,7 @@ use std::ffi::c_void;
 const OBSERVED: &[&str] = &["title", "URL", "estimatedProgress", "loading", "canGoBack", "canGoForward"];
 
 const TAB_SCRIPT: &str = include_str!("ui/tab.js");
+const PW_SCRIPT: &str = include_str!("ui/pw.js");
 
 pub struct TabDelegateIvars;
 
@@ -220,6 +221,10 @@ define_class!(
                         dispatch(Event::Async(Box::new(move |app| crate::features::on_tab_message(app, tab, &payload))));
                         return;
                     }
+                    TabScriptMsg::Pw { payload } => {
+                        dispatch(Event::Async(Box::new(move |app| crate::passwords::on_tab(app, tab, payload))));
+                        return;
+                    }
                     TabScriptMsg::Internal { payload } => {
                         if name != "atlasInternal" {
                             return;
@@ -295,6 +300,7 @@ enum TabScriptMsg {
     Hover { url: String },
     Extra { payload: serde_json::Value },
     Internal { payload: serde_json::Value },
+    Pw { payload: serde_json::Value },
 }
 
 struct Shared {
@@ -333,6 +339,14 @@ fn with_shared<R>(f: impl FnOnce(&Shared) -> R) -> R {
                     &world,
                 );
                 content.addUserScript(&script);
+                let pw_script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
+                    WKUserScript::alloc(mtm),
+                    &ns(PW_SCRIPT),
+                    WKUserScriptInjectionTime::AtDocumentEnd,
+                    false,
+                    &world,
+                );
+                content.addUserScript(&pw_script);
                 content.addScriptMessageHandler_contentWorld_name(ProtocolObject::from_ref(&*delegate), &world, &ns("atlasTab"));
                 content.addScriptMessageHandler_contentWorld_name(
                     ProtocolObject::from_ref(&*delegate),
