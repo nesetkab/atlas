@@ -280,7 +280,7 @@ function matchesAll(text, words) {
   return words.every((w) => text.includes(w));
 }
 
-function tabRow(t, act) {
+function paletteTabRow(t, act) {
   const sp = P.spaceOf.get(t.id);
   const other = sp && S.win && sp.id !== S.win.space;
   return { kind: 'tab', key: 'tab:' + t.id, id: t.id, title: tabTitle(t), sub: displayUrl(t.url) + (other ? '  ·  ' + sp.name : ''), tab: t, act: act || 'Switch to Tab' };
@@ -324,7 +324,7 @@ function buildResults() {
       .filter((t) => t.id !== active && t.url)
       .sort((a, b) => (b.lastActive || 0) - (a.lastActive || 0))
       .slice(0, 7)
-      .map((t) => tabRow(t));
+      .map((t) => paletteTabRow(t));
     sections.push({ title: 'Tabs', items: recent });
     return sections;
   }
@@ -345,7 +345,7 @@ function buildResults() {
     const ihost = ib.split(/[/?#]/)[0];
     const tab = tabs.find((t) => t.url && /^https?:/.test(t.url) && hostOf(t.url).toLowerCase() === ihost && t.id !== active);
     if (tab && !ib.includes('/')) {
-      top.push(tabRow(tab));
+      top.push(paletteTabRow(tab));
       used.add(tab.id);
     } else {
       const h = P.hist?.list.find((x) => bareUrl(x.url).toLowerCase() === ib);
@@ -376,7 +376,7 @@ function buildResults() {
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s || (b.t.lastActive || 0) - (a.t.lastActive || 0))
     .slice(0, 4)
-    .map(({ t }) => tabRow(t));
+    .map(({ t }) => paletteTabRow(t));
   for (const r of tabHits) used.add(r.tab.url);
   sections.push({ title: 'Tabs', items: tabHits });
 

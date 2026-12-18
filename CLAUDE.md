@@ -21,7 +21,7 @@ An Arc-style browser for macOS written in Rust on top of Apple WebKit (WKWebView
 - `src/scheme.rs` – `atlas://` scheme handler; `ui/*` serves chrome assets, everything else goes to `pages.rs`.
 - `src/menu.rs` – main menu and every keyboard shortcut. Menu items dispatch `Event::Command { name, arg }`; `"name:arg"` encodes a numeric arg.
 - `src/features.rs` – routes unknown UI messages and commands to feature modules in order: `spaces`, `content`, `views`, `pages`. Each exposes `init()`, `on_ui(app, win, t, msg) -> bool`, `command(app, win, name, arg) -> bool` (return true when handled).
-- `src/ui/` – chrome UI: `index.html`, `app.css`, `core.js` (state, theme, layout, IPC), `sidebar.js` (sidebar render + interaction), `palette.js` (command bar). Plain JS, no build step, no frameworks. New assets must be added to `scheme.rs::asset`.
+- `src/ui/` – chrome UI: `index.html`, `app.css`, `core.js` (state, theme, layout, IPC), `sidebar.js` (sidebar render + interaction), `palette.js` (command bar). Plain JS, no build step, no frameworks. New assets must be added to `scheme.rs::asset`. All UI scripts share ONE global scope: never declare a top-level name that another script already uses (prefix file-specific helpers, e.g. `paletteTabRow`). JS errors in the chrome are forwarded to stderr as `[chrome N] ...` — check the log after every UI change.
 
 ## IPC
 

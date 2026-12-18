@@ -891,6 +891,7 @@ impl App {
                 }
             }
             "overlay" => self.set_overlay(win, msg["on"].as_bool().unwrap_or(false)),
+            "log" => eprintln!("[chrome {win}] {}", msg["msg"].as_str().unwrap_or("")),
             "dragRects" => {
                 if let Some(w) = self.window(win) {
                     let rects = serde_json::from_value::<Vec<[f64; 4]>>(msg["rects"].clone()).unwrap_or_default();

@@ -2,6 +2,8 @@
 
 const $ = (id) => document.getElementById(id);
 const post = (m) => { try { webkit.messageHandlers.atlas.postMessage(JSON.stringify(m)); } catch (e) { console.log('post', m); } };
+addEventListener('error', (e) => post({ t: 'log', msg: `${e.message} @ ${(e.filename || '').split('/').pop()}:${e.lineno}` }));
+addEventListener('unhandledrejection', (e) => post({ t: 'log', msg: `rejection: ${e.reason}` }));
 const cmd = (name, arg) => post({ t: 'command', name, arg: arg ?? null });
 
 const S = {
