@@ -65,6 +65,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <string>Websites you visit can ask to use your camera.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Websites you visit can ask to use your microphone.</string>
+  <key>NSLocationUsageDescription</key>
+  <string>Websites you visit can ask to use your location.</string>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>Websites you visit can ask to use your location.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

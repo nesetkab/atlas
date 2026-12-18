@@ -40,6 +40,17 @@ define_class!(
             handler.call((Retained::as_ptr(&data) as *mut objc2_foundation::NSData,));
         }
 
+        #[unsafe(method(_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:))]
+        fn geolocation_origin(&self, webview: &WKWebView, _origin: &WKSecurityOrigin, _frame: &WKFrameInfo, handler: &block2::DynBlock<dyn Fn(WKPermissionDecision)>) {
+            let decision = if tab_for(webview).is_some() { WKPermissionDecision::Prompt } else { WKPermissionDecision::Deny };
+            handler.call((decision,));
+        }
+
+        #[unsafe(method(_webView:requestGeolocationPermissionForFrame:decisionHandler:))]
+        fn geolocation_frame(&self, webview: &WKWebView, frame: &WKFrameInfo, handler: &block2::DynBlock<dyn Fn(objc2::runtime::Bool)>) {
+            crate::dialogs::geolocation(webview, unsafe { frame.securityOrigin().host() }.to_string(), handler.copy());
+        }
+
         #[unsafe(method(observeValueForKeyPath:ofObject:change:context:))]
         fn observe(&self, key: Option<&NSString>, object: Option<&AnyObject>, _change: Option<&NSDictionary>, _ctx: *mut c_void) {
             let (Some(key), Some(object)) = (key, object) else { return };

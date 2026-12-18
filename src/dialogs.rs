@@ -139,3 +139,40 @@ pub fn confirm_window(app: &crate::app::App, win: crate::state::Id, title: &str,
     });
     alert.beginSheetModalForWindow_completionHandler(&w.window, Some(&block));
 }
+
+thread_local! {
+    static GEO: std::cell::RefCell<std::collections::HashMap<String, bool>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+pub fn geolocation(webview: &WKWebView, host: String, handler: RcBlock<dyn Fn(Bool)>) {
+    if let Some(allowed) = GEO.with(|g| g.borrow().get(&host).copied()) {
+        handler.call((Bool::new(allowed),));
+        return;
+    }
+    let Some(tab) = crate::tab::tab_for(webview) else {
+        handler.call((Bool::NO,));
+        return;
+    };
+    crate::app::dispatch(crate::app::Event::Async(Box::new(move |app| {
+        let Some(win) = app.windows.iter().find(|w| w.visible_tabs().contains(&tab)).map(|w| w.id) else {
+            handler.call((Bool::NO,));
+            return;
+        };
+        let label = if host.is_empty() { "This page".to_string() } else { host.clone() };
+        let title = format!("Allow {label} to use your location?");
+        let spec = crate::prompt::Spec {
+            key: format!("geo:{tab}:{host}"),
+            symbol: "location.fill",
+            title: &title,
+            detail: "The site will see your approximate location until you quit Atlas.",
+            buttons: &["Allow", "Don\u{2019}t Allow"],
+        };
+        crate::prompt::show(app, win, tab, spec, move |_, choice| {
+            let allowed = choice == Some(0);
+            if choice.is_some() {
+                GEO.with(|g| g.borrow_mut().insert(host.clone(), allowed));
+            }
+            handler.call((Bool::new(allowed),));
+        });
+    })));
+}
