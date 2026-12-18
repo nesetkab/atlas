@@ -464,6 +464,20 @@ impl App {
             self.dirty_full = true;
         }
         crate::content::on_layout(self, win);
+        self.sync_title(win);
+    }
+
+    fn sync_title(&self, win: Id) {
+        let Some(w) = self.window(win) else { return };
+        let title = w
+            .active
+            .and_then(|t| self.session.tabs.get(&t))
+            .map(|t| if t.title.is_empty() { host_of(&t.url).to_string() } else { t.title.clone() })
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| "Atlas".into());
+        if w.window.title().to_string() != title {
+            w.window.setTitle(&crate::util::ns(&title));
+        }
     }
 
     fn profile_store_for(&self, tab: Id, win: Id) -> Option<String> {
@@ -908,6 +922,10 @@ impl App {
                     if let Some(t) = self.session.tabs.get(&tab) {
                         crate::history::update_title(&t.url, &t.title);
                     }
+                }
+                let shown: Vec<Id> = self.windows.iter().filter(|w| w.active == Some(tab)).map(|w| w.id).collect();
+                for w in shown {
+                    self.sync_title(w);
                 }
                 self.save_pending = true;
             }
