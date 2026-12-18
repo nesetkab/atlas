@@ -16,6 +16,7 @@ mod features;
 mod find;
 mod history;
 mod import;
+mod library;
 mod hud;
 mod memory;
 mod menu;

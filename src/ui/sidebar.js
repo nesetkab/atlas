@@ -21,7 +21,7 @@ function sync(parent, els) {
 const visibleSpaces = () => S.data.spaces.filter((s) => (S.win.kind !== 'normal' ? s.id === S.win.space : !s.ephemeral));
 
 function releaseOverlay() {
-  if (S.palette || UI.pop || UI.renaming || document.body.classList.contains('peek') || (window.extrasBusy && extrasBusy())) return;
+  if (S.palette || UI.pop || UI.renaming || document.body.classList.contains('peek') || (window.extrasBusy && extrasBusy()) || (window.libraryOpen && libraryOpen())) return;
   setOverlay(false);
 }
 
@@ -710,10 +710,10 @@ $('peekzone').addEventListener('mouseenter', () => {
 });
 $('sidebar').addEventListener('mouseenter', () => clearTimeout(UI.peekOut));
 document.addEventListener('pointerdown', (e) => {
-  if (document.body.classList.contains('peek') && !e.target.closest('#sidebar, #peekzone')) hidePeek();
+  if (document.body.classList.contains('peek') && !e.target.closest('#sidebar, #peekzone, #lib')) hidePeek();
 }, true);
 $('sidebar').addEventListener('mouseleave', () => {
-  if (!document.body.classList.contains('peek') || UI.drag || UI.pop || UI.renaming) return;
+  if (!document.body.classList.contains('peek') || UI.drag || UI.pop || UI.renaming || (window.libraryOpen && libraryOpen())) return;
   clearTimeout(UI.peekOut);
   UI.peekOut = setTimeout(hidePeek, 280);
 });

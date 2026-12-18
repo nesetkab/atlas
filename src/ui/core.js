@@ -215,7 +215,10 @@ function sendDragRects() {
       const [x, y, w] = S.win.content;
       rects.push([x, 0, w, y]);
     }
-    post({ t: 'dragRects', rects });
+    const holes = [...document.querySelectorAll('[data-drag] :is(button, a, input, [data-cmd], [data-switch])')]
+      .filter((el) => el.offsetParent !== null)
+      .map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
+    post({ t: 'dragRects', rects, holes });
   }, 30);
 }
 

@@ -2,7 +2,7 @@ use crate::app::{dispatch, Event};
 use crate::state::Id;
 use crate::util::{ns, nsurl};
 use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
+use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSEvent, NSView};
 use objc2_foundation::{NSNumber, NSObject, NSObjectProtocol, NSPoint, NSRect, NSString, NSURLRequest};
@@ -12,6 +12,7 @@ use std::cell::{Cell, RefCell};
 pub struct ChromeIvars {
     pub window: Cell<Id>,
     pub drag_rects: RefCell<Vec<[f64; 4]>>,
+    pub drag_holes: RefCell<Vec<[f64; 4]>>,
 }
 
 define_class!(
@@ -42,6 +43,21 @@ define_class!(
             true
         }
 
+        #[unsafe(method(acceptsPreviewPanelControl:))]
+        fn accepts_preview(&self, _panel: &AnyObject) -> bool {
+            crate::library::ql_wanted()
+        }
+
+        #[unsafe(method(beginPreviewPanelControl:))]
+        fn begin_preview(&self, panel: &AnyObject) {
+            crate::library::ql_begin(panel, self.mtm());
+        }
+
+        #[unsafe(method(endPreviewPanelControl:))]
+        fn end_preview(&self, panel: &AnyObject) {
+            crate::library::ql_end(panel);
+        }
+
         #[unsafe(method(mouseDownCanMoveWindow))]
         fn can_move_window(&self) -> bool {
             false
@@ -54,11 +70,13 @@ impl ChromeView {
         let p = self.convertPoint_fromView(event.locationInWindow(), None);
         let h = self.bounds().size.height;
         let y = if self.isFlipped() { p.y } else { h - p.y };
-        self.ivars().drag_rects.borrow().iter().any(|r| p.x >= r[0] && p.x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3])
+        let hit = |r: &[f64; 4]| p.x >= r[0] && p.x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
+        self.ivars().drag_rects.borrow().iter().any(hit) && !self.ivars().drag_holes.borrow().iter().any(hit)
     }
 
-    pub fn set_drag_rects(&self, rects: Vec<[f64; 4]>) {
+    pub fn set_drag_rects(&self, rects: Vec<[f64; 4]>, holes: Vec<[f64; 4]>) {
         *self.ivars().drag_rects.borrow_mut() = rects;
+        *self.ivars().drag_holes.borrow_mut() = holes;
     }
 
     pub fn window_id(&self) -> Id {
@@ -86,7 +104,7 @@ impl ChromeView {
             config.setProcessPool(&crate::memory::process_pool(mtm));
             let _: () = msg_send![&*config.preferences(), setValue: &*NSNumber::new_bool(true), forKey: &*ns("developerExtrasEnabled")];
         }
-        let this = Self::alloc(mtm).set_ivars(ChromeIvars { window: Cell::new(window), drag_rects: RefCell::new(Vec::new()) });
+        let this = Self::alloc(mtm).set_ivars(ChromeIvars { window: Cell::new(window), drag_rects: RefCell::new(Vec::new()), drag_holes: RefCell::new(Vec::new()) });
         let frame = NSRect::new(NSPoint::new(0.0, 0.0), objc2_foundation::NSSize::new(1200.0, 800.0));
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame, configuration: &*config] };
         unsafe {

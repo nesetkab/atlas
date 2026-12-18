@@ -179,14 +179,14 @@ unsafe extern "C" {
     fn dispatch_async_f(queue: *const c_void, context: *mut c_void, work: extern "C" fn(*mut c_void));
 }
 
-type MainJob = Box<dyn FnOnce() + Send>;
+pub type MainJob = Box<dyn FnOnce() + Send>;
 
 extern "C" fn run_job(ctx: *mut c_void) {
     let job = unsafe { Box::from_raw(ctx as *mut MainJob) };
     job();
 }
 
-fn on_main(job: MainJob) {
+pub fn on_main(job: MainJob) {
     let ctx = Box::into_raw(Box::new(job)) as *mut c_void;
     unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_job) };
 }

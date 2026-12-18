@@ -24,6 +24,8 @@ pub fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "ui/passwords.js" => (include_bytes!("ui/passwords.js"), "text/javascript"),
         "ui/downloads.js" => (include_bytes!("ui/downloads.js"), "text/javascript"),
         "ui/passwords.css" => (include_bytes!("ui/passwords.css"), "text/css"),
+        "ui/library.js" => (include_bytes!("ui/library.js"), "text/javascript"),
+        "ui/library.css" => (include_bytes!("ui/library.css"), "text/css"),
         p => return crate::pages::asset(p),
     })
 }
@@ -38,12 +40,16 @@ define_class!(
 
     unsafe impl WKURLSchemeHandler for SchemeHandler {
         #[unsafe(method(webView:startURLSchemeTask:))]
-        fn start(&self, _webview: &WKWebView, task: &ProtocolObject<dyn WKURLSchemeTask>) {
+        fn start(&self, webview: &WKWebView, task: &ProtocolObject<dyn WKURLSchemeTask>) {
             unsafe {
                 let request = task.request();
                 let url = request.URL();
                 let full = url_string(url.clone());
                 let rest = full.strip_prefix("atlas://").unwrap_or("");
+                if rest.starts_with("thumb?") && webview.downcast_ref::<crate::chrome::ChromeView>().is_some() {
+                    crate::library::thumb(task, rest);
+                    return;
+                }
                 let (status, body, mime): (isize, std::borrow::Cow<'static, [u8]>, &str) = match asset(rest) {
                     Some((bytes, mime)) => (200, bytes.into(), mime),
                     None => match crate::content::dynamic(rest).or_else(|| crate::pages::dynamic(rest)) {
@@ -71,7 +77,9 @@ define_class!(
         }
 
         #[unsafe(method(webView:stopURLSchemeTask:))]
-        fn stop(&self, _webview: &WKWebView, _task: &ProtocolObject<dyn WKURLSchemeTask>) {}
+        fn stop(&self, _webview: &WKWebView, task: &ProtocolObject<dyn WKURLSchemeTask>) {
+            crate::library::stop(task);
+        }
     }
 );
 

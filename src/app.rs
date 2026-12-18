@@ -1162,7 +1162,8 @@ impl App {
             "dragRects" => {
                 if let Some(w) = self.window(win) {
                     let rects = serde_json::from_value::<Vec<[f64; 4]>>(msg["rects"].clone()).unwrap_or_default();
-                    w.chrome.set_drag_rects(rects);
+                    let holes = serde_json::from_value::<Vec<[f64; 4]>>(msg["holes"].clone()).unwrap_or_default();
+                    w.chrome.set_drag_rects(rects, holes);
                 }
             }
             "sidebarWidth" => {

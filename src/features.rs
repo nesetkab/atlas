@@ -17,6 +17,7 @@ pub fn init() {
 
 pub fn tick(app: &mut App) {
     crate::minip::tick(app);
+    crate::library::tick(app);
 }
 
 pub fn on_tab(app: &mut App, tab: Id, ev: &crate::app::TabEvent) {
@@ -40,6 +41,7 @@ pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) {
         || crate::minip::on_ui(app, win, t, msg)
         || crate::mru::on_ui(app, win, t, msg)
         || crate::capture::on_ui(app, win, t, msg)
+        || crate::library::on_ui(app, win, t, msg)
         || crate::atc::on_ui(app, win, t, msg)
         || crate::onboard::on_ui(app, win, t, msg)
         || crate::passwords::on_ui(app, win, t, msg)
