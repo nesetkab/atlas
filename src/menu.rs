@@ -2,7 +2,7 @@ use crate::app::{dispatch, Event};
 use crate::util::ns;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
-use objc2::{define_class, msg_send, sel, MainThreadMarker, MainThreadOnly};
+use objc2::{define_class, msg_send, sel, ClassType, MainThreadMarker, MainThreadOnly};
 use block2::RcBlock;
 use objc2_app_kit::{NSApplication, NSEvent, NSEventMask, NSEventModifierFlags, NSMenu, NSMenuItem};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSString};
@@ -60,7 +60,8 @@ fn install_monitor(mtm: MainThreadMarker) {
             return ev.as_ptr();
         }
         let app = NSApplication::sharedApplication(mtm);
-        let free = event.window(mtm).is_some_and(|w| w.attachedSheet().is_none()) && app.modalWindow().is_none();
+        let browser = |w: &objc2_app_kit::NSWindow| w.contentView().is_some_and(|v| v.isKindOfClass(crate::window::RootView::class()));
+        let free = event.window(mtm).is_some_and(|w| browser(&w) && w.attachedSheet().is_none()) && app.modalWindow().is_none();
         if free && app.mainMenu().is_some_and(|m| m.performKeyEquivalent(event)) {
             return std::ptr::null_mut();
         }

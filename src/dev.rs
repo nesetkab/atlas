@@ -20,12 +20,15 @@ fn post_mouse(app: &App, v: &Value, action: &str) {
     #[allow(deprecated)]
     nsapp.activateIgnoringOtherApps(true);
     w.window.makeKeyAndOrderFront(None);
-    if action == "escape" {
-        let ev = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
-            NSEventType::KeyDown, NSPoint::new(0.0, 0.0), flags, 0.0, num, None, &crate::util::ns("\u{1b}"), &crate::util::ns("\u{1b}"), false, 53,
-        );
-        if let Some(ev) = ev {
-            nsapp.postEvent_atStart(&ev, false);
+    if action == "escape" || action == "key" {
+        let (chars, code) = if action == "escape" { ("\u{1b}".to_string(), 53) } else { (v["chars"].as_str().unwrap_or("").to_string(), v["code"].as_u64().unwrap_or(0) as u16) };
+        for kind in [NSEventType::KeyDown, NSEventType::KeyUp] {
+            let ev = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+                kind, NSPoint::new(0.0, 0.0), flags, 0.0, num, None, &crate::util::ns(&chars), &crate::util::ns(&chars), false, code,
+            );
+            if let Some(ev) = ev {
+                nsapp.postEvent_atStart(&ev, false);
+            }
         }
         return;
     }
