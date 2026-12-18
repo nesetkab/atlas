@@ -115,7 +115,7 @@ pub fn media_permission(webview: &WKWebView, origin: &WKSecurityOrigin, kind: WK
         _ => "your camera and microphone",
     };
     let host = unsafe { origin.host().to_string() };
-    let alert = make_alert(mtm, &format!("Allow {host} to use {what}?"), "You can change this later in site settings.");
+    let alert = make_alert(mtm, &format!("Allow {host} to use {what}?"), "Atlas will ask again the next time this site wants access.");
     alert.addButtonWithTitle(&ns("Allow"));
     alert.addButtonWithTitle(&ns("Don't Allow"));
     let handler = handler.copy();

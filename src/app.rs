@@ -632,6 +632,11 @@ impl App {
             self.runtime.remove(&tab);
             self.session.detach(tab);
             if let Some(data) = self.session.tabs.remove(&tab).filter(|_| !incognito) {
+                if data.url.starts_with("http") {
+                    self.session.archived.retain(|t| t.id != data.id);
+                    self.session.archived.insert(0, data.clone());
+                    self.session.archived.truncate(500);
+                }
                 self.session.closed.insert(0, (data, loc));
                 self.session.closed.truncate(50);
             }
@@ -674,6 +679,7 @@ impl App {
         }
         let (data, loc) = self.session.closed.remove(0);
         let id = data.id;
+        self.session.archived.retain(|t| t.id != id);
         self.session.tabs.insert(id, data);
         let loc = if matches!(&loc, Location::Unpinned { space, .. } if self.session.space(*space).is_some()) {
             loc
