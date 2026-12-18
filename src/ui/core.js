@@ -38,35 +38,6 @@ const ICONS = {
   auto: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>',
 };
 
-const GLYPHS = {
-  home: '<path d="M2.5 7.5 8 3l5.5 4.5"/><path d="M4 6.5V13h8V6.5"/><path d="M6.75 13V9.5h2.5V13"/>',
-  briefcase: '<rect x="2" y="5" width="12" height="8" rx="1.8"/><path d="M5.75 5V3.75A.75.75 0 0 1 6.5 3h3a.75.75 0 0 1 .75.75V5M2 8.5h12"/>',
-  code: '<path d="m5.5 4.5-3.5 3.5 3.5 3.5M10.5 4.5l3.5 3.5-3.5 3.5"/>',
-  book: '<path d="M3.5 12.5v-9A1.5 1.5 0 0 1 5 2h7.5v9.5H5a1.5 1.5 0 0 0 0 3h7.5"/>',
-  star: '<path d="m8 2.2 1.75 3.6 3.95.55-2.87 2.77.7 3.93L8 11.2l-3.53 1.85.7-3.93L2.3 6.35l3.95-.55z"/>',
-  heart: '<path d="M8 13.2S2.5 10 2.5 6.1A2.9 2.9 0 0 1 8 4.6a2.9 2.9 0 0 1 5.5 1.5C13.5 10 8 13.2 8 13.2z"/>',
-  bolt: '<path d="M9 2 3.5 9H8l-1 5 5.5-7H8l1-5z"/>',
-  leaf: '<path d="M3 13c0-6 3.5-9.5 10-10-.3 6.5-4 10-10 10z"/><path d="M3 13 9 7"/>',
-  globe: '<circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c1.6 1.7 2.4 3.5 2.4 5.5S9.6 11.8 8 13.5C6.4 11.8 5.6 10 5.6 8S6.4 4.2 8 2.5z"/>',
-  music: '<path d="M6 12V3.5l7-1.5v8.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="10.5" r="1.5"/>',
-  camera: '<rect x="2" y="4.5" width="12" height="8.5" rx="1.8"/><path d="M5.5 4.5 6.5 3h3l1 1.5"/><circle cx="8" cy="8.75" r="2.25"/>',
-  flag: '<path d="M3.5 14V2.5M3.5 3h8l-1.75 3 1.75 3h-8"/>',
-  cup: '<path d="M3 5.5h8v4a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z"/><path d="M11 6.5h.75a1.75 1.75 0 0 1 0 3.5H11M5.5 2.5v1M8 2.5v1"/>',
-  game: '<rect x="1.75" y="4.5" width="12.5" height="7.5" rx="3.75"/><path d="M5 7v2.5M3.75 8.25h2.5"/><circle cx="10.5" cy="7.5" r=".5"/><circle cx="11.5" cy="9.25" r=".5"/>',
-  chat: '<path d="M2.5 4.5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7l-3 2.5v-2.5a2 2 0 0 1-1.5-2z"/>',
-  flask: '<path d="M6.5 2.5h3M7 2.5v4l-3.5 5.8a1 1 0 0 0 .9 1.2h7.2a1 1 0 0 0 .9-1.2L9 6.5v-4"/><path d="M5 10h6"/>',
-};
-
-function glyph(name) {
-  return GLYPHS[name] ? `<svg viewBox="0 0 16 16">${GLYPHS[name]}</svg>` : '';
-}
-
-function spaceIconHTML(space) {
-  const icon = space?.icon || '';
-  if (icon.startsWith('svg:')) return glyph(icon.slice(4));
-  return icon ? esc(icon) : '';
-}
-
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function hostOf(url) {
@@ -145,19 +116,11 @@ function themeColors(th) {
 
 const BG = { cur: '' };
 
-function paintBg(theme, dark, from = 1) {
+function paintBg(theme, dark) {
   const key = JSON.stringify([theme, dark]);
   if (key === BG.cur) return;
   BG.cur = key;
-  post({ t: 'backdrop', theme, dark, from });
-}
-
-function previewBg(theme, p) {
-  post({ t: 'backdrop', theme, dark: themeIsDark(theme || {}), preview: Math.max(0, Math.min(1, p)) });
-}
-
-function cancelPreviewBg() {
-  post({ t: 'backdrop', cancel: true });
+  post({ t: 'backdrop', theme, dark });
 }
 
 function applyTheme(override) {
@@ -168,8 +131,7 @@ function applyTheme(override) {
   root.toggleAttribute('data-dark', t.dark);
   root.style.setProperty('--accent', t.accent);
   root.style.setProperty('--side-bg', t.bg);
-  paintBg(override || space.theme, t.dark, S.bgFrom ?? 1);
-  S.bgFrom = null;
+  paintBg(override || space.theme, t.dark);
 }
 
 function layoutFrame() {
@@ -190,11 +152,11 @@ function positionFloating() {
   pal.style.top = Math.round(y + Math.min(h * 0.18, 140)) + 'px';
 }
 
-function setOverlay(on) {
+function setOverlay(on, linger = 0) {
   if (S.overlayLocal === on) return;
   S.overlayLocal = on;
   document.body.classList.toggle('overlay', on);
-  post({ t: 'overlay', on });
+  post({ t: 'overlay', on, linger: on || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : linger });
 }
 
 let dragTimer = 0;

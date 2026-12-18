@@ -12,10 +12,7 @@ const COMMANDS = [
   { name: 'Split View', cmd: 'splitView', k: '⌃⌘=' },
   { name: 'Find in Page', cmd: 'find', k: '⌘F' },
   { name: 'Clear Unpinned Tabs', cmd: 'clearUnpinned', k: '⇧⌘K' },
-  { name: 'New Space', cmd: 'newSpace' },
-  { name: 'Edit Space Theme', cmd: 'editSpace' },
-  { name: 'Next Space', cmd: 'nextSpace', k: '⌥⌘→' },
-  { name: 'Previous Space', cmd: 'prevSpace', k: '⌥⌘←' },
+  { name: 'Sidebar Theme', cmd: 'editTheme' },
   { name: 'History', cmd: 'history', k: '⌘Y' },
   { name: 'Downloads', cmd: 'downloads', k: '⇧⌘J' },
   { name: 'Archived Tabs', cmd: 'archive' },
@@ -66,7 +63,7 @@ const PICONS = {
   enter: '<svg viewBox="0 0 16 16" class="parrow"><path d="M12.5 3.5v4a2 2 0 0 1-2 2h-7M6 7 3.5 9.5 6 12"/></svg>',
 };
 
-const P = { typed: '', inline: null, local: null, noComplete: false, site: null, hist: null, sugg: null, untouched: false, url: '', timer: 0, rows: new Map(), mouse: null, spaceOf: null };
+const P = { typed: '', inline: null, local: null, noComplete: false, site: null, hist: null, sugg: null, untouched: false, url: '', timer: 0, rows: new Map(), mouse: null };
 
 function score(text, q) {
   text = (text || '').toLowerCase();
@@ -145,21 +142,6 @@ function siteFor(word, at) {
   return SITES.find((s) => s.at.includes(w) || (at ? s.at.some((a) => a.startsWith(w)) && w.length >= 2 : s.keys.includes(w)));
 }
 
-function tabSpaces() {
-  const map = new Map();
-  const walk = (nodes, sp) => {
-    for (const n of nodes || []) {
-      if (n.kind === 'tab') map.set(n.id, sp);
-      else walk(n.children, sp);
-    }
-  };
-  for (const sp of S.data.spaces) {
-    walk(sp.pinned, sp);
-    for (const id of sp.unpinned || []) map.set(id, sp);
-  }
-  return map;
-}
-
 function openPalette(mode, url) {
   setOverlay(true);
   S.palette = { mode };
@@ -168,8 +150,12 @@ function openPalette(mode, url) {
   P.url = url;
   P.noComplete = false;
   P.mouse = null;
-  P.spaceOf = tabSpaces();
-  $('palette-wrap').classList.add('on');
+  clearTimeout(P.closing);
+  const wrap = $('palette-wrap');
+  wrap.classList.remove('closing');
+  $('presults').textContent = '';
+  P.rows.clear();
+  wrap.classList.add('on');
   const input = $('pinput');
   input.value = P.untouched ? url : '';
   P.typed = input.value;
@@ -183,10 +169,15 @@ function closePalette() {
   if (!S.palette) return;
   S.palette = null;
   clearTimeout(P.timer);
-  $('palette-wrap').classList.remove('on');
-  $('presults').textContent = '';
-  P.rows.clear();
-  if (!document.body.classList.contains('peek')) setOverlay(false);
+  const wrap = $('palette-wrap');
+  wrap.classList.add('closing');
+  clearTimeout(P.closing);
+  P.closing = setTimeout(() => {
+    wrap.classList.remove('on', 'closing');
+    $('presults').textContent = '';
+    P.rows.clear();
+  }, 130);
+  if (!document.body.classList.contains('peek')) setOverlay(false, 140);
 }
 
 function setSite(site) {
@@ -288,9 +279,7 @@ function matchesAll(text, words) {
 }
 
 function paletteTabRow(t, act) {
-  const sp = P.spaceOf.get(t.id);
-  const other = sp && S.win && sp.id !== S.win.space;
-  return { kind: 'tab', key: 'tab:' + t.id, id: t.id, title: tabTitle(t), sub: displayUrl(t.url) + (other ? '  ·  ' + sp.name : ''), tab: t, act: act || 'Switch to Tab' };
+  return { kind: 'tab', key: 'tab:' + t.id, id: t.id, title: tabTitle(t), sub: displayUrl(t.url), tab: t, act: act || 'Switch to Tab' };
 }
 
 function urlRow(url, title, favicon, key) {
@@ -431,8 +420,9 @@ function renderResults() {
   const take = (key, html, cls) => {
     let el = P.rows.get(key);
     if (!el || el.dataset.h !== html) {
+      const fresh = !el && box.children.length > 0;
       el = document.createElement('div');
-      el.className = cls;
+      el.className = cls + (fresh ? ' pfresh' : '');
       el.innerHTML = html;
       el.dataset.h = html;
     }

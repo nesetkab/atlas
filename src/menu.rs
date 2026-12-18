@@ -205,6 +205,7 @@ pub fn install(mtm: MainThreadMarker) {
         "View",
         &[
             Cmd("Toggle Sidebar", "toggleSidebar", "s", CMD),
+            Cmd("Sidebar Theme…", "editTheme", "", 0),
             Cmd("Command Bar", "openLocation", "l", CMD),
             Sep,
             Cmd("Reload Page", "reload", "r", CMD),
@@ -247,25 +248,6 @@ pub fn install(mtm: MainThreadMarker) {
         ],
     );
     add_submenu(mtm, &bar, &history);
-
-    let spaces = build(
-        mtm,
-        "Spaces",
-        &[
-            Cmd("New Space", "newSpace", "", 0),
-            Cmd("Edit Space", "editSpace", "", 0),
-            Sep,
-            Cmd("Next Space", "nextSpace", "\u{F703}", CMD | OPT),
-            Cmd("Previous Space", "prevSpace", "\u{F702}", CMD | OPT),
-            Sep,
-            Cmd("Space 1", "spaceIndex:1", "1", CTRL),
-            Cmd("Space 2", "spaceIndex:2", "2", CTRL),
-            Cmd("Space 3", "spaceIndex:3", "3", CTRL),
-            Cmd("Space 4", "spaceIndex:4", "4", CTRL),
-            Cmd("Space 5", "spaceIndex:5", "5", CTRL),
-        ],
-    );
-    add_submenu(mtm, &bar, &spaces);
 
     let tabs = build(
         mtm,

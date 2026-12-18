@@ -3,9 +3,9 @@
 const tabEls = new Map();
 const favEls = new Map();
 const folderEls = new Map();
-const panelEls = new Map();
-const dotEls = new Map();
-const UI = { drag: null, deferred: false, idx: 0, railReady: false, wheel: null, renaming: null, pendingRename: null, pop: null, suppressClick: false };
+const SB = { track: $('track'), pinned: $('pinned'), divider: $('divider'), unpinned: $('unpinned') };
+const UI = { drag: null, deferred: false, renaming: null, pendingRename: null, pop: null, suppressClick: false, painted: false };
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const mk = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
 
@@ -18,11 +18,9 @@ function sync(parent, els) {
   while (cur) { const n = cur.nextSibling; cur.remove(); cur = n; }
 }
 
-const visibleSpaces = () => S.data.spaces.filter((s) => (S.win.kind !== 'normal' ? s.id === S.win.space : !s.ephemeral));
-
-function releaseOverlay() {
+function releaseOverlay(linger) {
   if (S.palette || UI.pop || UI.renaming || document.body.classList.contains('peek') || (window.extrasBusy && extrasBusy())) return;
-  setOverlay(false);
+  setOverlay(false, linger);
 }
 
 function tabIcon(t) {
@@ -43,7 +41,8 @@ function tabRow(id, opts = {}) {
   const active = S.win?.active === id;
   const split = (S.win?.split || []).length > 1 && S.win.split.includes(id);
   const drifted = pinned && t.pinnedUrl && t.url && hostOf(t.pinnedUrl) !== hostOf(t.url);
-  el.className = 'tab' + (active ? ' active' : '') + (t.loaded ? '' : ' unloaded') + (t.audio ? ' playing' : '') + (t.muted ? ' muted' : '') + (split ? ' split-member' : '') + (drifted ? ' drifted' : '');
+  const keep = ['enter'].filter((c) => el.classList.contains(c)).map((c) => ' ' + c).join('');
+  el.className = 'tab' + (active ? ' active' : '') + (t.loaded ? '' : ' unloaded') + (t.audio ? ' playing' : '') + (t.muted ? ' muted' : '') + (split ? ' split-member' : '') + (drifted ? ' drifted' : '') + keep;
   const icon = tabIcon(t);
   const title = tabTitle(t);
   const sig = [icon, title, t.muted, pinned, drifted].join('|');
@@ -68,7 +67,8 @@ function favTile(id) {
     el.dataset.id = id;
     favEls.set(id, el);
   }
-  el.className = 'fav' + (S.win?.active === id ? ' active' : '') + (t.loaded ? '' : ' unloaded');
+  const keep = el.classList.contains('enter') ? ' enter' : '';
+  el.className = 'fav' + (S.win?.active === id ? ' active' : '') + (t.loaded ? '' : ' unloaded') + keep;
   const icon = tabIcon(t);
   const sig = icon + (t.audio ? '|a' : '');
   if (el._sig !== sig) {
@@ -109,7 +109,7 @@ function folderFor(n, spaceId, skip, seen) {
   const hold = skip == null && !n.open && ids.includes(active) ? active : null;
   f.name = n.name || 'Untitled';
   const sig = f.name + '|' + ids.length;
-  if (f.head._sig !== sig && !(UI.renaming?.kind === 'folder' && UI.renaming.id === n.id)) {
+  if (f.head._sig !== sig && !(UI.renaming && UI.renaming.id === n.id)) {
     f.head._sig = sig;
     f.head.innerHTML = `<span class="ico">${ICONS.folder.replace('<svg', '<svg class="f-closed"')}${ICONS.folderOpen.replace('<svg', '<svg class="f-open"')}</span><span class="title">${esc(f.name)}</span><span class="count">${ids.length || ''}</span>`;
   }
@@ -132,56 +132,11 @@ function buildNodes(nodes, spaceId, skip, seen) {
   return out;
 }
 
-function panelFor(sp, seen) {
-  let p = panelEls.get(sp.id);
-  if (!p) {
-    const panel = mk('section', 'space');
-    panel.dataset.space = sp.id;
-    const head = mk('div', 'space-head');
-    head.dataset.spaceHead = sp.id;
-    const pinned = mk('div', 'list pinned');
-    pinned.dataset.container = JSON.stringify({ in: 'pinned', space: sp.id, folder: null });
-    const divider = mk('div', 'divider');
-    divider.innerHTML = `<span class="line"></span><button data-cmd="clearUnpinned" title="Archive Today’s Tabs (⇧⌘K)">${ICONS.arrowDown}Clear</button>`;
-    const nt = mk('div', 'tab newtab');
-    nt.dataset.cmd = 'newTab';
-    nt.innerHTML = `<span class="ico">${ICONS.plus}</span><span class="title">New Tab</span>`;
-    const unpinned = mk('div', 'list unpinned');
-    unpinned.dataset.container = JSON.stringify({ in: 'unpinned', space: sp.id });
-    const filler = mk('div', 'filler');
-    filler.dataset.drag = '';
-    panel.append(head, pinned, divider, nt, unpinned, filler);
-    p = { panel, head, pinned, divider, unpinned };
-    panelEls.set(sp.id, p);
-  }
-  const icon = spaceIconHTML(sp);
-  const sig = icon + '|' + sp.name;
-  if (p.head._sig !== sig && !(UI.renaming?.kind === 'space' && UI.renaming.id === sp.id)) {
-    p.head._sig = sig;
-    p.head.innerHTML = (icon ? `<span class="space-icon">${icon}</span>` : '') + `<span class="name">${esc(sp.name)}</span><button class="icon-btn" data-space-menu="${sp.id}" title="Space Options">${ICONS.dots}</button>`;
-  }
-  p.divider.querySelector('button').style.display = sp.unpinned.length ? '' : 'none';
-  sync(p.pinned, buildNodes(sp.pinned, sp.id, null, seen));
-  sync(p.unpinned, sp.unpinned.map((id) => tabRow(id, { pinned: false })).filter(Boolean));
-  return p.panel;
-}
-
 function layoutFavorites() {
   const favs = $('favorites');
   const n = favs.children.length;
   const max = Math.max(3, Math.floor(((S.data.settings.sidebarWidth || 250) - 14) / 62));
   favs.style.gridTemplateColumns = `repeat(${Math.max(1, Math.min(n, max))}, minmax(0, 1fr))`;
-}
-
-function setRail(idx, animate, dx = 0) {
-  const rail = $('rail');
-  rail.classList.toggle('snap', !!animate);
-  rail.style.willChange = dx ? 'transform' : '';
-  rail.style.transform = `translateX(calc(${-idx * 100}% + ${dx}px))`;
-}
-
-function swiping() {
-  return UI.wheel && UI.wheel.axis === 'x' && !UI.wheel.done;
 }
 
 function renderTop() {
@@ -190,28 +145,90 @@ function renderTop() {
   $('btn-back').disabled = !active?.back;
   $('btn-forward').disabled = !active?.forward;
   const prog = $('progress');
-  prog.classList.toggle('on', !!active?.loading);
-  prog.style.width = active?.loading ? Math.max(8, (active.progress || 0) * 100) + '%' : '100%';
+  const loading = !!active?.loading;
+  if (loading) {
+    if (!prog.classList.contains('on')) {
+      prog.style.transition = 'none';
+      prog.style.transform = 'scaleX(0)';
+      prog.offsetWidth;
+      prog.style.transition = '';
+    }
+    prog.classList.remove('done');
+    prog.classList.add('on');
+    prog.style.transform = `scaleX(${Math.max(0.08, active.progress || 0)})`;
+  } else if (prog.classList.contains('on')) {
+    prog.classList.remove('on');
+    prog.classList.add('done');
+    prog.style.transform = 'scaleX(1)';
+  }
 }
 
-function renderDots(spaces) {
-  const dots = $('spacedots');
-  if (S.win.kind !== 'normal') { sync(dots, []); return; }
-  const els = spaces.map((sp) => {
-    let d = dotEls.get(sp.id);
-    if (!d) {
-      d = mk('button', 'space-dot');
-      d.dataset.switch = sp.id;
-      dotEls.set(sp.id, d);
+const FLIP_SEL = '#sidebar .tab, #sidebar .fav, #sidebar .divider';
+
+function motionOn() {
+  return UI.painted && !reduceMotion.matches && !UI.drag && (S.win?.sidebarVisible || document.body.classList.contains('peek'));
+}
+
+function settle(el) {
+  clearTimeout(el._flipT);
+  el._flipT = setTimeout(() => { el.style.transition = ''; el.style.transform = ''; el.style.willChange = ''; }, 260);
+}
+
+function leaveGhost(el, r) {
+  const track = SB.track.getBoundingClientRect();
+  const inTrack = SB.track.contains(el._lastParent || null);
+  if (!r.width || (inTrack && (r.bottom < track.top || r.top > track.bottom))) return;
+  const g = el.cloneNode(true);
+  g.classList.remove('enter');
+  g.classList.add('leaving');
+  Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0', transform: '', transition: '' });
+  document.body.appendChild(g);
+  setTimeout(() => g.remove(), 220);
+}
+
+function withMotion(mutate) {
+  if (!motionOn()) { mutate(); return; }
+  const before = [...document.querySelectorAll(FLIP_SEL)];
+  const first = new Map();
+  for (const el of before) {
+    if (el.dataset.ph !== undefined) continue;
+    el._lastParent = el.parentElement;
+    first.set(el, el.getBoundingClientRect());
+  }
+  mutate();
+  const after = [...document.querySelectorAll(FLIP_SEL)];
+  for (const el of after) if (el.style.transform) { el.style.transition = 'none'; el.style.transform = ''; }
+  const moved = [];
+  for (const el of after) {
+    if (el.dataset.ph !== undefined) continue;
+    const a = first.get(el);
+    const b = el.getBoundingClientRect();
+    if (!a) {
+      if (b.height && b.width) {
+        el.classList.remove('enter');
+        el.offsetWidth;
+        el.classList.add('enter');
+        clearTimeout(el._enterT);
+        el._enterT = setTimeout(() => el.classList.remove('enter'), 260);
+      }
+      continue;
     }
-    d.classList.toggle('active', sp.id === S.win.space);
-    const html = spaceIconHTML(sp) || '<span class="dot"></span>';
-    if (d._sig !== html) { d._sig = html; d.innerHTML = html; }
-    d.title = sp.name;
-    return d;
-  });
-  sync(dots, els);
-  for (const id of dotEls.keys()) if (!spaces.some((s) => s.id === id)) dotEls.delete(id);
+    if (!b.height || !a.height) continue;
+    const dx = a.left - b.left, dy = a.top - b.top;
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) moved.push([el, dx, dy]);
+  }
+  for (const [el, r] of first) if (!el.isConnected) leaveGhost(el, r);
+  for (const [el, dx, dy] of moved) {
+    el.style.transition = 'none';
+    el.style.willChange = 'transform';
+    el.style.transform = `translate(${dx}px, ${dy}px)`;
+  }
+  if (moved.length) document.body.offsetWidth;
+  for (const [el] of moved) {
+    el.style.transition = 'transform 0.22s var(--ease)';
+    el.style.transform = '';
+    settle(el);
+  }
 }
 
 function render() {
@@ -229,30 +246,29 @@ function render() {
   layoutFrame();
   renderTop();
 
-  const favs = S.data.favorites.map(favTile).filter(Boolean);
-  sync($('favorites'), favs);
-  layoutFavorites();
+  const sp = currentSpace();
+  withMotion(() => {
+    sync($('favorites'), S.data.favorites.map(favTile).filter(Boolean));
+    layoutFavorites();
+    const seen = new Set();
+    if (sp) {
+      SB.pinned.dataset.container = JSON.stringify({ in: 'pinned', space: sp.id, folder: null });
+      SB.unpinned.dataset.container = JSON.stringify({ in: 'unpinned', space: sp.id });
+      SB.divider.classList.toggle('has-tabs', sp.unpinned.length > 0);
+      sync(SB.pinned, buildNodes(sp.pinned, sp.id, null, seen));
+      sync(SB.unpinned, sp.unpinned.map((id) => tabRow(id, { pinned: false })).filter(Boolean));
+    }
+    for (const id of folderEls.keys()) if (!seen.has(id)) folderEls.delete(id);
+    for (const id of tabEls.keys()) if (!S.data.tabs[id]) tabEls.delete(id);
+    for (const id of favEls.keys()) if (!S.data.favorites.includes(id)) favEls.delete(id);
+  });
 
-  const spaces = visibleSpaces();
-  const seen = new Set();
-  sync($('rail'), spaces.map((sp) => panelFor(sp, seen)));
-  for (const id of panelEls.keys()) if (!spaces.some((s) => s.id === id)) panelEls.delete(id);
-  for (const id of folderEls.keys()) if (!seen.has(id)) folderEls.delete(id);
-  for (const id of tabEls.keys()) if (!S.data.tabs[id]) tabEls.delete(id);
-  for (const id of favEls.keys()) if (!S.data.favorites.includes(id)) favEls.delete(id);
-
-  const idx = Math.max(0, spaces.findIndex((s) => s.id === S.win.space));
-  if (!swiping()) {
-    UI.idx = idx;
-    setRail(idx, UI.railReady);
-    UI.railReady = true;
-  }
-  renderDots(spaces);
   if (UI.pendingRename != null && folderEls.has(UI.pendingRename)) {
     const id = UI.pendingRename;
     UI.pendingRename = null;
-    startRename('folder', id);
+    startRename(id);
   }
+  if (!UI.painted) requestAnimationFrame(() => { UI.painted = true; });
   sendDragRects();
 }
 
@@ -271,89 +287,19 @@ function patchTabs(tabs) {
   renderTop();
 }
 
-function localSwitch(id, from = 1) {
-  const spaces = visibleSpaces();
-  const i = spaces.findIndex((s) => s.id === id);
-  if (i < 0) return;
-  if (id !== S.win.space) {
-    S.win.space = id;
-    S.bgFrom = from;
-    applyTheme(UI.pop?.theme);
-    post({ t: 'switchSpace', id });
-  } else {
-    cancelPreviewBg();
-  }
-  UI.idx = i;
-  setRail(i, true);
-  renderDots(spaces);
-}
-
-function onWheel(e) {
-  if (UI.drag || !S.win || S.win.kind !== 'normal') return;
-  const now = performance.now();
-  if (!UI.wheel || now - UI.wheel.last > 160) {
-    UI.wheel = { axis: Math.abs(e.deltaX) > Math.abs(e.deltaY) ? 'x' : 'y', last: now, dx: 0, done: false };
-  }
-  const w = UI.wheel;
-  w.last = now;
-  if (w.axis !== 'x') return;
-  e.preventDefault();
-  if (w.done) return;
-  const spaces = visibleSpaces();
-  const W = $('track').clientWidth || 1;
-  w.dx -= e.deltaX;
-  const dir = w.dx < 0 ? 1 : -1;
-  const next = spaces[UI.idx + dir];
-  const dx = next ? w.dx : Math.sign(w.dx) * Math.min(W * 0.2, Math.abs(w.dx) * 0.28);
-  setRail(UI.idx, false, dx);
-  w.p = Math.min(1, Math.abs(dx) / W);
-  if (next) previewBg(next.theme, w.p);
-  if (next && Math.abs(w.dx) > W * 0.5) {
-    w.done = true;
-    localSwitch(next.id, 1 - w.p);
-    return;
-  }
-  clearTimeout(w.timer);
-  w.timer = setTimeout(endSwipe, 90);
-}
-
-function endSwipe() {
-  const w = UI.wheel;
-  if (!w || w.axis !== 'x' || w.done) return;
-  w.done = true;
-  const spaces = visibleSpaces();
-  const W = $('track').clientWidth || 1;
-  const next = spaces[UI.idx + (w.dx < 0 ? 1 : -1)];
-  if (next && Math.abs(w.dx) > W * 0.16) localSwitch(next.id, 1 - (w.p || 0));
-  else localSwitch(S.win.space);
-}
-
-$('track').addEventListener('wheel', onWheel, { passive: false });
-$('rail').addEventListener('transitionend', (e) => { if (e.target === $('rail')) sendDragRects(); });
-
-function startRename(kind, id) {
+function startRename(id) {
   finishRename(true);
-  let holder, value;
-  if (kind === 'folder') {
-    const f = folderEls.get(id);
-    if (!f) return;
-    holder = f.head.querySelector('.title');
-    value = f.name;
-    if (Number(f.head.dataset.space) !== S.win.space) localSwitch(Number(f.head.dataset.space));
-  } else {
-    const p = panelEls.get(id);
-    if (!p) return;
-    holder = p.head.querySelector('.name');
-    value = S.data.spaces.find((s) => s.id === id)?.name || '';
-  }
+  const f = folderEls.get(id);
+  if (!f) return;
+  const holder = f.head.querySelector('.title');
   if (!holder) return;
   const input = mk('input');
   input.type = 'text';
-  input.value = value;
+  input.value = f.name;
   input.spellcheck = false;
   holder.style.display = 'none';
   holder.after(input);
-  UI.renaming = { kind, id, input, holder, value };
+  UI.renaming = { id, input, holder, value: f.name };
   setOverlay(true);
   input.focus();
   input.select();
@@ -373,28 +319,21 @@ function finishRename(commit) {
   const name = r.input.value.trim();
   if (commit && name && name !== r.value) {
     r.holder.textContent = name;
-    if (r.kind === 'folder') post({ t: 'setFolderName', id: r.id, name });
-    else post({ t: 'updateSpace', id: r.id, name });
+    post({ t: 'setFolderName', id: r.id, name });
   }
   r.input.remove();
   r.holder.style.display = '';
-  if (r.kind === 'folder') { const f = folderEls.get(r.id); if (f) f.head._sig = ''; }
-  else { const p = panelEls.get(r.id); if (p) p.head._sig = ''; }
+  const f = folderEls.get(r.id);
+  if (f) f.head._sig = '';
   releaseOverlay();
 }
 
 function sidebarMessage(msg) {
   const id = msg.id;
   switch (msg.action) {
-    case 'newSpace': openSpacePop('new'); break;
-    case 'editSpace': openSpacePop('edit', id); break;
-    case 'renameSpace':
-      if (id === S.win.space && S.win.sidebarVisible) startRename('space', id);
-      else openSpacePop('edit', id);
-      break;
-    case 'deleteSpace': openDeletePop(id); break;
+    case 'editTheme': openThemePop(); break;
     case 'renameFolder':
-      if (folderEls.has(id)) startRename('folder', id);
+      if (folderEls.has(id)) startRename(id);
       else UI.pendingRename = id;
       break;
   }
@@ -418,97 +357,57 @@ function shiftHue(hex, deg) {
   return rgbHex([(rr + m) * 255, (gg + m) * 255, (bb + m) * 255]);
 }
 
-function iconPreview(icon) {
-  if (!icon) return ICONS.plus;
-  return icon.startsWith('svg:') ? glyph(icon.slice(4)) : esc(icon);
-}
-
-function openSpacePop(mode, id) {
+function openThemePop() {
   finishRename(true);
-  const space = mode === 'edit' ? S.data.spaces.find((s) => s.id === (id ?? S.win.space)) : null;
-  if (mode === 'edit' && !space) return;
-  const used = new Set(S.data.spaces.map((s) => s.theme?.color));
-  const fresh = PRESETS.find((c) => !used.has(c)) || PRESETS[0];
-  UI.pop = {
-    kind: 'space',
-    mode,
-    id: space?.id,
-    name: space?.name || '',
-    icon: space?.icon || '',
-    theme: { color: fresh, secondary: null, mode: 'auto', intensity: 0.6, ...(space?.theme || {}) },
-    profile: space?.profile ?? S.data.profiles[0]?.id,
-    newProfile: '',
-    glyphs: false,
-  };
+  if (S.win?.kind !== 'normal') return;
+  const sp = currentSpace();
+  UI.pop = { theme: { color: PRESETS[0], secondary: null, mode: 'auto', intensity: 0.6, ...(sp?.theme || {}) } };
   setOverlay(true);
-  drawSpacePop();
+  drawThemePop(true);
   applyTheme(UI.pop.theme);
-  setTimeout(() => $('sp-name')?.focus(), 0);
 }
 
-function drawSpacePop() {
-  const st = UI.pop;
-  const th = st.theme;
+function drawThemePop(first) {
+  const th = UI.pop.theme;
   const layer = $('pop');
-  const profiles = S.data.profiles.map((p) => `<option value="${p.id}"${p.id === st.profile ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-  const glyphs = st.glyphs
-    ? `<div class="glyphs">${Object.keys(GLYPHS).map((g) => `<button data-glyph="${g}" class="${st.icon === 'svg:' + g ? 'on' : ''}" title="${g}">${glyph(g)}</button>`).join('')}</div>`
-    : '';
-  const swatches = PRESETS.map((c) => `<button class="swatch${th.color === c ? ' on' : ''}" data-color="${c}" style="background:${c}"></button>`).join('') +
-    `<label class="swatch custom${PRESETS.includes(th.color) ? '' : ' on'}" title="Custom Color"><input type="color" id="sp-custom" value="${th.color}"></label>`;
+  const swatches = PRESETS.map((c) => `<button class="swatch${th.color === c ? ' on' : ''}" data-color="${c}" style="background:${c}" title="${c}"></button>`).join('') +
+    `<label class="swatch custom${PRESETS.includes(th.color) ? '' : ' on'}" title="Custom Color"><input type="color" id="th-custom" value="${th.color}"></label>`;
   const secondary = th.secondary || shiftHue(th.color, 40);
-  layer.innerHTML = `<div class="pop" id="spacepop">
-    <h3>${st.mode === 'new' ? 'New Space' : 'Edit Space'}</h3>
-    <div class="row">
-      <button class="icon-pick${st.glyphs ? ' on' : ''}" data-pop="glyphs" title="Choose Icon">${iconPreview(st.icon)}</button>
-      <input type="text" id="sp-name" placeholder="Space name" maxlength="40" value="${esc(st.name)}">
-    </div>
-    ${st.glyphs ? `<div class="row"><input type="text" id="sp-icon" placeholder="Or type a letter or emoji" maxlength="4" value="${st.icon.startsWith('svg:') ? '' : esc(st.icon)}"><button class="btn" data-pop="noicon">None</button></div>` : ''}
-    ${glyphs}
+  layer.innerHTML = `<div class="pop${first ? '' : ' still'}" id="themepop">
+    <h3>Sidebar Theme</h3>
     <div class="label">Color</div>
     <div class="swatches" style="grid-template-columns:repeat(${PRESETS.length + 1},1fr)">${swatches}</div>
     <div class="second">
       <button class="toggle" data-pop="second" title="${th.secondary ? 'Remove' : 'Add'} Gradient">
-        <span class="chip" style="background:${th.secondary ? secondary : 'transparent'};${th.secondary ? '' : 'box-shadow:inset 0 0 0 1.5px currentColor;opacity:.5'}">${th.secondary ? `<input type="color" id="sp-second" value="${secondary}">` : ''}</span>
+        <span class="chip" style="background:${th.secondary ? secondary : 'transparent'};${th.secondary ? '' : 'box-shadow:inset 0 0 0 1.5px currentColor;opacity:.5'}">${th.secondary ? `<input type="color" id="th-second" value="${secondary}">` : ''}</span>
         ${th.secondary ? 'Gradient' : 'Add gradient'}
       </button>
-      <div class="preview" id="sp-preview"></div>
+      <div class="preview" id="th-preview"></div>
     </div>
-    <div class="label">Intensity <span id="sp-int-label">${Math.round((th.intensity ?? 0.6) * 100)}%</span></div>
-    <input type="range" id="sp-intensity" min="0" max="100" value="${Math.round((th.intensity ?? 0.6) * 100)}">
+    <div class="label">Intensity <span id="th-int-label">${Math.round((th.intensity ?? 0.6) * 100)}%</span></div>
+    <input type="range" id="th-intensity" min="0" max="100" value="${Math.round((th.intensity ?? 0.6) * 100)}">
     <div class="seg">${MODES.map(([m, label]) => `<button data-mode="${m}" class="${(th.mode || 'auto') === m ? 'on' : ''}">${ICONS[m === 'auto' ? 'auto' : m === 'light' ? 'sun' : 'moon']}${label}</button>`).join('')}</div>
-    <div class="label">Profile</div>
-    <div class="row"><select id="sp-profile">${profiles}<option value="new"${st.profile === 'new' ? ' selected' : ''}>New Profile…</option></select></div>
-    ${st.profile === 'new' ? `<div class="row"><input type="text" id="sp-newprofile" placeholder="Profile name" value="${esc(st.newProfile)}"></div>` : ''}
-    <div class="actions"><button class="btn" data-pop="cancel">Cancel</button><button class="btn primary" data-pop="save">${st.mode === 'new' ? 'Create Space' : 'Done'}</button></div>
+    <div class="actions"><button class="btn" data-pop="cancel">Cancel</button><button class="btn primary" data-pop="save">Done</button></div>
   </div>`;
   layer.classList.add('on');
-  placePop($('spacepop'), 'side');
+  placePop($('themepop'));
   updatePreview();
 }
 
 function updatePreview() {
-  const st = UI.pop;
-  if (!st || st.kind !== 'space') return;
-  const th = st.theme;
-  const pv = $('sp-preview');
+  const th = UI.pop?.theme;
+  if (!th) return;
+  const pv = $('th-preview');
   if (pv) pv.style.background = themeColors({ ...th, mode: themeIsDark(th) ? 'dark' : 'light' }).bg;
-  const range = $('sp-intensity');
+  const range = $('th-intensity');
   if (range) range.style.setProperty('--track', `linear-gradient(90deg, ${themeIsDark(th) ? '#2a2b2f' : '#ececee'}, ${th.color})`);
-  const label = $('sp-int-label');
+  const label = $('th-int-label');
   if (label) label.textContent = Math.round((th.intensity ?? 0.6) * 100) + '%';
   applyTheme(th);
 }
 
-function placePop(pop, anchor) {
+function placePop(pop) {
   if (!pop || !S.win) return;
-  const [x, y, w, h] = S.win.content;
-  if (anchor === 'center') {
-    pop.style.left = Math.round(x + w / 2 - pop.offsetWidth / 2) + 'px';
-    pop.style.top = Math.round(y + Math.min(h * 0.25, 180)) + 'px';
-    pop.style.transformOrigin = '50% 0';
-    return;
-  }
   const sw = S.data.settings.sidebarWidth || 250;
   const docked = S.win.sidebarVisible || document.body.classList.contains('peek');
   const edge = docked ? sw + 2 : 14;
@@ -519,61 +418,38 @@ function placePop(pop, anchor) {
   else pop.style.left = edge + 'px';
 }
 
+function dismissPop() {
+  const layer = $('pop');
+  const pop = layer.firstElementChild;
+  layer.classList.remove('on');
+  if (pop && !reduceMotion.matches) {
+    const ghost = pop.cloneNode(true);
+    ghost.classList.add('closing');
+    ghost.removeAttribute('id');
+    layer.after(ghost);
+    ghost.style.position = 'fixed';
+    ghost.style.zIndex = '25';
+    setTimeout(() => ghost.remove(), 150);
+  }
+  layer.textContent = '';
+  releaseOverlay(150);
+}
+
 function closePop() {
   if (!UI.pop) return;
   UI.pop = null;
-  const layer = $('pop');
-  layer.classList.remove('on');
-  layer.textContent = '';
   applyTheme();
-  releaseOverlay();
+  dismissPop();
 }
 
 function savePop() {
   const st = UI.pop;
   if (!st) return;
-  if (st.kind === 'delete') {
-    post({ t: 'deleteSpace', id: st.id });
-    closePop();
-    return;
-  }
-  const name = ($('sp-name')?.value || st.name).trim();
-  const msg = { name, icon: st.icon, theme: st.theme };
-  if (st.profile === 'new') msg.newProfile = (st.newProfile || name || 'Profile').trim();
-  else msg.profile = Number(st.profile);
-  if (st.mode === 'new') post({ t: 'createSpace', ...msg, name: name || 'Untitled' });
-  else post({ t: 'updateSpace', id: st.id, ...msg });
-  if (st.mode === 'edit') {
-    const sp = S.data.spaces.find((s) => s.id === st.id);
-    if (sp) Object.assign(sp, { name: name || sp.name, icon: st.icon, theme: st.theme });
-  }
+  post({ t: 'setTheme', theme: st.theme });
+  const sp = currentSpace();
+  if (sp) sp.theme = st.theme;
   UI.pop = null;
-  closePopSilently();
-}
-
-function closePopSilently() {
-  const layer = $('pop');
-  layer.classList.remove('on');
-  layer.textContent = '';
-  releaseOverlay();
-}
-
-function openDeletePop(id) {
-  const sp = S.data.spaces.find((s) => s.id === id);
-  if (!sp || S.data.spaces.length < 2) return;
-  finishRename(true);
-  const count = collectTabIds(sp.pinned).length + sp.unpinned.length;
-  UI.pop = { kind: 'delete', id };
-  setOverlay(true);
-  const layer = $('pop');
-  layer.innerHTML = `<div class="pop" id="delpop">
-    <h3>Delete “${esc(sp.name)}”?</h3>
-    <p>${count ? `Its ${count} tab${count === 1 ? '' : 's'} will be moved to the archive.` : 'This space has no tabs.'} This can’t be undone.</p>
-    <div class="actions"><button class="btn" data-pop="cancel">Cancel</button><button class="btn danger" data-pop="save">Delete Space</button></div>
-  </div>`;
-  layer.classList.add('on');
-  placePop($('delpop'), 'center');
-  setTimeout(() => layer.querySelector('.danger')?.focus(), 0);
+  dismissPop();
 }
 
 $('pop').addEventListener('click', (e) => {
@@ -583,75 +459,46 @@ $('pop').addEventListener('click', (e) => {
   const act = e.target.closest('[data-pop]')?.dataset.pop;
   if (act === 'cancel') return closePop();
   if (act === 'save') return savePop();
-  if (st.kind !== 'space') return;
-  st.name = $('sp-name')?.value ?? st.name;
-  if (act === 'glyphs') { st.glyphs = !st.glyphs; drawSpacePop(); return; }
-  if (act === 'noicon') { st.icon = ''; drawSpacePop(); return; }
   if (act === 'second') {
     if (e.target.closest('input')) return;
     st.theme.secondary = st.theme.secondary ? null : shiftHue(st.theme.color, 40);
-    drawSpacePop();
+    drawThemePop();
     return;
   }
-  const g = e.target.closest('[data-glyph]');
-  if (g) { st.icon = 'svg:' + g.dataset.glyph; drawSpacePop(); return; }
   const sw = e.target.closest('[data-color]');
-  if (sw) { st.theme.color = sw.dataset.color; drawSpacePop(); return; }
+  if (sw) { st.theme.color = sw.dataset.color; drawThemePop(); return; }
   const m = e.target.closest('[data-mode]');
-  if (m) { st.theme.mode = m.dataset.mode; drawSpacePop(); }
+  if (m) { st.theme.mode = m.dataset.mode; drawThemePop(); }
 });
 
 $('pop').addEventListener('input', (e) => {
   const st = UI.pop;
-  if (!st || st.kind !== 'space') return;
+  if (!st) return;
   const id = e.target.id;
-  if (id === 'sp-name') st.name = e.target.value;
-  else if (id === 'sp-icon') {
-    st.icon = [...e.target.value.trim()].slice(0, 2).join('');
-    const pick = document.querySelector('#spacepop .icon-pick');
-    if (pick) pick.innerHTML = iconPreview(st.icon);
-  } else if (id === 'sp-intensity') { st.theme.intensity = Number(e.target.value) / 100; updatePreview(); }
-  else if (id === 'sp-custom') {
+  if (id === 'th-intensity') { st.theme.intensity = Number(e.target.value) / 100; updatePreview(); }
+  else if (id === 'th-custom') {
     st.theme.color = e.target.value;
-    document.querySelectorAll('#spacepop .swatch').forEach((s) => s.classList.toggle('on', s.classList.contains('custom')));
+    document.querySelectorAll('#themepop .swatch').forEach((s) => s.classList.toggle('on', s.classList.contains('custom')));
     updatePreview();
-  } else if (id === 'sp-second') {
+  } else if (id === 'th-second') {
     st.theme.secondary = e.target.value;
     e.target.parentElement.style.background = e.target.value;
     updatePreview();
-  } else if (id === 'sp-newprofile') st.newProfile = e.target.value;
+  }
 });
 
-$('pop').addEventListener('change', (e) => {
-  const st = UI.pop;
-  if (!st || st.kind !== 'space' || e.target.id !== 'sp-profile') return;
-  st.name = $('sp-name')?.value ?? st.name;
-  st.profile = e.target.value === 'new' ? 'new' : Number(e.target.value);
-  drawSpacePop();
-  if (st.profile === 'new') $('sp-newprofile')?.focus();
-});
-
-$('pop').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type === 'text') { e.preventDefault(); savePop(); }
-});
+function toggleFolder(id, open) {
+  const f = folderEls.get(id);
+  if (!f) return;
+  f.wrap.classList.toggle('open', open);
+  post({ t: 'setFolderOpen', id, open });
+}
 
 document.addEventListener('click', (e) => {
   if (UI.suppressClick) { UI.suppressClick = false; e.stopPropagation(); return; }
   if (e.target.closest('#pop, #palette-wrap')) return;
-  const menuBtn = e.target.closest('[data-space-menu]');
-  if (menuBtn) {
-    const r = menuBtn.getBoundingClientRect();
-    post({ t: 'contextMenu', target: { kind: 'space', id: Number(menuBtn.dataset.spaceMenu) }, x: r.left, y: r.bottom + 4 });
-    return;
-  }
   const btn = e.target.closest('[data-cmd]');
-  if (btn) {
-    if (btn.dataset.cmd === 'newSpace') openSpacePop('new');
-    else cmd(btn.dataset.cmd);
-    return;
-  }
-  const sw = e.target.closest('[data-switch]');
-  if (sw) { localSwitch(Number(sw.dataset.switch)); return; }
+  if (btn) { cmd(btn.dataset.cmd); return; }
   const act = e.target.closest('[data-act]');
   const row = e.target.closest('.tab[data-id], .fav[data-id]');
   if (act && row) {
@@ -664,25 +511,17 @@ document.addEventListener('click', (e) => {
   const fhead = e.target.closest('.folder-head');
   if (fhead && e.detail <= 1) {
     const id = Number(fhead.dataset.folder);
-    const f = folderEls.get(id);
-    const open = !f.wrap.classList.contains('open');
-    f.wrap.classList.toggle('open', open);
-    post({ t: 'setFolderOpen', id, open });
+    toggleFolder(id, !folderEls.get(id)?.wrap.classList.contains('open'));
   }
 });
 
 document.addEventListener('dblclick', (e) => {
   if (UI.renaming || e.target.closest('#pop, #palette-wrap')) return;
   const fhead = e.target.closest('.folder-head');
-  if (fhead) {
-    const id = Number(fhead.dataset.folder);
-    const f = folderEls.get(id);
-    if (f) { f.wrap.classList.toggle('open'); post({ t: 'setFolderOpen', id, open: f.wrap.classList.contains('open') }); }
-    startRename('folder', id);
-    return;
-  }
-  const head = e.target.closest('.space-head');
-  if (head && !e.target.closest('button')) startRename('space', Number(head.dataset.spaceHead));
+  if (!fhead) return;
+  const id = Number(fhead.dataset.folder);
+  toggleFolder(id, !folderEls.get(id)?.wrap.classList.contains('open'));
+  startRename(id);
 });
 
 document.addEventListener('auxclick', (e) => {
@@ -699,14 +538,19 @@ $('urlbar').addEventListener('click', (e) => {
 function hidePeek() {
   if (!document.body.classList.contains('peek')) return;
   document.body.classList.remove('peek');
-  releaseOverlay();
+  clearTimeout(UI.peekCard);
+  UI.peekCard = setTimeout(() => { if (!document.body.classList.contains('peek')) document.body.classList.remove('peek-card'); }, 240);
+  releaseOverlay(240);
 }
 
 $('peekzone').addEventListener('mouseenter', () => {
   clearTimeout(UI.peekOut);
   if (document.body.classList.contains('peek')) return;
-  document.body.classList.add('peek');
+  clearTimeout(UI.peekCard);
   setOverlay(true);
+  document.body.classList.add('peek-card');
+  document.body.offsetWidth;
+  document.body.classList.add('peek');
 });
 $('sidebar').addEventListener('mouseenter', () => clearTimeout(UI.peekOut));
 document.addEventListener('pointerdown', (e) => {
@@ -738,8 +582,8 @@ addEventListener('mouseup', () => {
 
 document.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || UI.drag || UI.renaming) return;
-  if (e.target.closest('[data-act], input, #pop, #palette-wrap, [data-space-menu]')) return;
-  const src = e.target.closest('.tab[data-id], .fav[data-id], .folder-head, .space-dot[data-switch]');
+  if (e.target.closest('[data-act], input, #pop, #palette-wrap')) return;
+  const src = e.target.closest('.tab[data-id], .fav[data-id], .folder-head');
   if (!src) return;
   if (src.matches('[data-id]')) {
     const id = Number(src.dataset.id);
@@ -781,18 +625,17 @@ function startDrag(e) {
   const d = UI.drag;
   d.active = true;
   const src = d.src;
-  d.kind = src.matches('.space-dot') ? 'space' : src.matches('.folder-head') ? 'folder' : src.matches('.fav') ? 'fav' : 'tab';
-  d.id = Number(d.kind === 'folder' ? src.dataset.folder : d.kind === 'space' ? src.dataset.switch : src.dataset.id);
+  d.kind = src.matches('.folder-head') ? 'folder' : src.matches('.fav') ? 'fav' : 'tab';
+  d.id = Number(d.kind === 'folder' ? src.dataset.folder : src.dataset.id);
   document.body.classList.add('dragging');
   clearTimeout(UI.peekOut);
-  if (d.kind === 'space') { src.style.opacity = '1'; return; }
   const r = src.getBoundingClientRect();
   d.ox = d.ox0 = e.clientX - r.left;
   d.oy = d.oy0 = e.clientY - r.top;
   const ghost = src.cloneNode(true);
   ghost.classList.add('ghost');
-  ghost.classList.remove('active', 'drop-into');
-  Object.assign(ghost.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px', display: '', transformOrigin: `${d.ox}px ${d.oy}px` });
+  ghost.classList.remove('active', 'drop-into', 'enter');
+  Object.assign(ghost.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px', display: '', transform: '', transition: '', transformOrigin: `${d.ox}px ${d.oy}px` });
   document.body.appendChild(ghost);
   d.ghost = ghost;
   d.overlay = !S.overlayLocal;
@@ -809,23 +652,15 @@ function logicalChildren(container) {
   return [...container.children].filter((c) => c.dataset.ph === undefined && c.style.display !== 'none' && !c.classList.contains('ghost'));
 }
 
-function currentPanel() {
-  const sp = visibleSpaces()[UI.idx];
-  return sp && panelEls.get(sp.id);
-}
-
 function hitTest(x, y) {
   const d = UI.drag;
-  const hit = document.elementFromPoint(x, y);
-  const dot = hit?.closest('.space-dot[data-switch]');
-  if (dot && (d.kind === 'tab' || d.kind === 'folder')) return { type: 'dot', el: dot, space: Number(dot.dataset.switch) };
   const sidebar = $('sidebar').getBoundingClientRect();
   if (x < sidebar.left - 30 || x > sidebar.right + 30) return d.target;
   const favs = $('favorites');
   const fr = favs.getBoundingClientRect();
   const hasFav = favs.children.length > 0;
   const zoneTop = hasFav ? fr.top - 4 : $('urlbar').getBoundingClientRect().bottom - 8;
-  const zoneBottom = hasFav ? fr.bottom + 4 : $('track').getBoundingClientRect().top + 2;
+  const zoneBottom = hasFav ? fr.bottom + 4 : SB.track.getBoundingClientRect().top + 2;
   if ((d.kind === 'tab' || d.kind === 'fav') && y >= zoneTop && y <= zoneBottom) {
     const tiles = logicalChildren(favs);
     let index = tiles.length;
@@ -836,17 +671,15 @@ function hitTest(x, y) {
     }
     return { type: 'grid', container: favs, index };
   }
-  const p = currentPanel();
-  if (!p) return d.target;
   if (d.kind === 'fav' && y < fr.bottom + 6 && fr.height) return d.target;
-  const pr = p.panel.getBoundingClientRect();
-  const py = y - pr.top + p.panel.scrollTop;
-  const divMid = p.divider.offsetTop + p.divider.offsetHeight / 2;
+  const pr = SB.track.getBoundingClientRect();
+  const py = y - pr.top + SB.track.scrollTop;
+  const divMid = SB.divider.offsetTop + SB.divider.offsetHeight / 2;
   if (py >= divMid && d.kind !== 'folder') {
-    const rows = logicalChildren(p.unpinned);
+    const rows = logicalChildren(SB.unpinned);
     let index = rows.length;
     for (let i = 0; i < rows.length; i++) if (py < rows[i].offsetTop + rows[i].offsetHeight / 2) { index = i; break; }
-    return { type: 'list', container: p.unpinned, index };
+    return { type: 'list', container: SB.unpinned, index };
   }
   const entries = [];
   const walk = (container) => {
@@ -859,7 +692,7 @@ function hitTest(x, y) {
       } else if (c.dataset.id) entries.push({ el: c, container, index: i });
     });
   };
-  walk(p.pinned);
+  walk(SB.pinned);
   for (const en of entries) {
     const top = en.el.offsetTop, h = en.el.offsetHeight;
     if (py >= top + h) continue;
@@ -872,7 +705,7 @@ function hitTest(x, y) {
     }
     return { type: 'list', container: en.container, index: rel < 0.5 ? en.index : en.index + 1 };
   }
-  return { type: 'list', container: p.pinned, index: logicalChildren(p.pinned).length };
+  return { type: 'list', container: SB.pinned, index: logicalChildren(SB.pinned).length };
 }
 
 function sameTarget(a, b) {
@@ -880,10 +713,7 @@ function sameTarget(a, b) {
 }
 
 function flipEls() {
-  const p = currentPanel();
-  const els = [...$('favorites').children];
-  if (p) els.push(...p.panel.querySelectorAll('.tab, .fav'));
-  return els.filter((el) => el.dataset.ph === undefined);
+  return [...document.querySelectorAll(FLIP_SEL)].filter((el) => el.dataset.ph === undefined && !el.classList.contains('ghost'));
 }
 
 function flip(mutate) {
@@ -901,14 +731,11 @@ function flip(mutate) {
     if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) { el.style.transform = `translate(${dx}px, ${dy}px)`; moved.push(el); }
   });
   document.body.offsetWidth;
-  for (const el of moved) { el.style.transition = 'transform 0.22s var(--ease)'; el.style.transform = ''; }
+  for (const el of moved) { el.style.transition = 'transform 0.2s var(--ease)'; el.style.transform = ''; }
 }
 
 function clearHighlights() {
   document.querySelectorAll('.drop-into').forEach((n) => n.classList.remove('drop-into'));
-  document.querySelectorAll('.space-dot.drop').forEach((n) => n.classList.remove('drop'));
-  UI.drag?.ghost?.classList.remove('over-dot');
-  clearTimeout(UI.drag?.dotTimer);
 }
 
 function applyTarget(t) {
@@ -916,12 +743,6 @@ function applyTarget(t) {
   if (sameTarget(t, d.target)) return;
   d.target = t;
   clearHighlights();
-  if (t.type === 'dot') {
-    t.el.classList.add('drop');
-    d.ghost.classList.add('over-dot');
-    if (t.space !== S.win.space) d.dotTimer = setTimeout(() => { if (UI.drag === d) localSwitch(t.space); }, 650);
-    return;
-  }
   if (t.type === 'into') {
     t.el.classList.add('drop-into');
     flip(() => d.ph.remove());
@@ -944,45 +765,20 @@ function applyTarget(t) {
 
 function moveDrag() {
   const d = UI.drag;
-  if (d.kind === 'space') return moveDot();
   d.ghost.style.left = d.x - d.ox + 'px';
   d.ghost.style.top = d.y - d.oy + 'px';
   applyTarget(hitTest(d.x, d.y));
 }
 
-function moveDot() {
-  const d = UI.drag;
-  const dots = [...$('spacedots').children];
-  const others = dots.filter((x) => x !== d.src);
-  let index = others.length;
-  for (let i = 0; i < others.length; i++) {
-    const r = others[i].getBoundingClientRect();
-    if (d.x < r.left + r.width / 2) { index = i; break; }
-  }
-  if (dots.indexOf(d.src) === index) return;
-  const first = dots.map((x) => x.getBoundingClientRect().left);
-  $('spacedots').insertBefore(d.src, others[index] || null);
-  dots.forEach((x, i) => {
-    const dx = first[i] - x.getBoundingClientRect().left;
-    if (!dx) return;
-    x.style.transition = 'none';
-    x.style.transform = `translateX(${dx}px)`;
-    x.offsetWidth;
-    x.style.transition = '';
-    x.style.transform = '';
-  });
-}
-
 function autoScroll() {
   const d = UI.drag;
   if (!d?.active) return;
-  const p = currentPanel();
-  if (p && d.y != null) {
-    const r = p.panel.getBoundingClientRect();
+  if (d.y != null) {
+    const r = SB.track.getBoundingClientRect();
     const edge = 36;
     const v = d.y < r.top + edge && d.y > r.top - 20 ? -(r.top + edge - d.y) / 3 : d.y > r.bottom - edge && d.y < r.bottom + 40 ? (d.y - (r.bottom - edge)) / 3 : 0;
     if (v) {
-      p.panel.scrollTop += v;
+      SB.track.scrollTop += v;
       applyTarget(hitTest(d.x, d.y));
     }
   }
@@ -1009,22 +805,11 @@ function endDrag(cancel) {
   cancelAnimationFrame(d.scroll);
   clearHighlights();
   document.body.classList.remove('dragging');
-  if (d.kind === 'space') {
-    UI.drag = null;
-    const index = [...$('spacedots').children].indexOf(d.src);
-    if (!cancel) post({ t: 'moveSpace', id: d.id, index });
-    if (UI.deferred || cancel) render();
-    return;
-  }
   const t = d.target;
   let sent = false;
   if (!cancel && t) {
-    if (t.type === 'dot') {
-      if (d.kind === 'folder') post({ t: 'moveFolder', id: d.id, space: t.space, parent: null, index: 0 });
-      else cmd('moveToSpace', { tab: d.id, space: t.space });
-      sent = true;
-    } else if (t.type === 'into') {
-      if (d.kind === 'folder') post({ t: 'moveFolder', id: d.id, space: Number(t.folder.head.dataset.space), parent: Number(t.folder.wrap.dataset.folder), index: 1e6 });
+    if (t.type === 'into') {
+      if (d.kind === 'folder') post({ t: 'moveFolder', id: d.id, parent: Number(t.folder.wrap.dataset.folder), index: 1e6 });
       else post({ t: 'moveTab', id: d.id, to: { ...containerLoc(t.container), index: 1e6 } });
       sent = true;
     } else if (d.ph.parentElement) {
@@ -1032,7 +817,7 @@ function endDrag(cancel) {
       const index = domIndex(container, d.ph);
       const loc = containerLoc(container);
       if (d.kind === 'folder') {
-        if (loc.in === 'pinned') post({ t: 'moveFolder', id: d.id, space: loc.space, parent: loc.folder, index });
+        if (loc.in === 'pinned') post({ t: 'moveFolder', id: d.id, parent: loc.folder, index });
       } else {
         post({ t: 'moveTab', id: d.id, to: { ...loc, index } });
       }
@@ -1045,10 +830,11 @@ function endDrag(cancel) {
   if (!cancel && sent && sameKind) {
     const r = ph.getBoundingClientRect();
     ghost.style.animation = 'none';
-    ghost.style.transition = 'left 0.18s var(--ease), top 0.18s var(--ease), transform 0.18s var(--ease), opacity 0.18s';
+    ghost.style.transition = 'left 0.18s var(--ease), top 0.18s var(--ease), transform 0.18s var(--ease), box-shadow 0.18s, opacity 0.18s';
     ghost.style.left = r.left + 'px';
     ghost.style.top = r.top + 'px';
     ghost.style.transform = 'scale(1)';
+    ghost.style.boxShadow = 'none';
     ph.replaceWith(d.moving);
     d.moving.style.visibility = 'hidden';
     d.moving.style.display = '';
@@ -1057,7 +843,7 @@ function endDrag(cancel) {
     ghost.style.animation = 'none';
     ghost.style.transition = 'opacity 0.15s, transform 0.15s';
     ghost.style.opacity = '0';
-    ghost.style.transform = 'scale(0.9)';
+    ghost.style.transform = 'scale(0.94)';
     setTimeout(() => ghost.remove(), 160);
     ph.remove();
     if (cancel || !sent || d.kind === 'folder') d.moving.style.display = '';
@@ -1066,7 +852,7 @@ function endDrag(cancel) {
   if (d.overlay) releaseOverlay();
   if (document.body.classList.contains('peek') && !$('sidebar').matches(':hover')) UI.peekOut = setTimeout(hidePeek, 280);
   const els = flipEls();
-  setTimeout(() => { for (const el of els) { el.style.transition = ''; el.style.transform = ''; } }, 260);
+  setTimeout(() => { for (const el of els) { el.style.transition = ''; el.style.transform = ''; } }, 220);
   if (UI.deferred || cancel) render();
 }
 
@@ -1076,13 +862,9 @@ document.addEventListener('contextmenu', (e) => {
   if (!e.target.closest('#sidebar')) return;
   const row = e.target.closest('.tab[data-id], .fav[data-id]');
   const folder = e.target.closest('.folder-head');
-  const dot = e.target.closest('.space-dot[data-switch]');
-  const head = e.target.closest('.space-head');
   const target = row ? { kind: 'tab', id: Number(row.dataset.id) }
-    : folder ? { kind: 'folder', id: Number(folder.dataset.folder), space: Number(folder.dataset.space) }
-    : dot ? { kind: 'space', id: Number(dot.dataset.switch) }
-    : head ? { kind: 'space', id: Number(head.dataset.spaceHead) }
-    : { kind: 'sidebar', space: S.win?.space };
+    : folder ? { kind: 'folder', id: Number(folder.dataset.folder) }
+    : { kind: 'sidebar' };
   post({ t: 'contextMenu', target, x: e.clientX, y: e.clientY });
 });
 
@@ -1096,5 +878,5 @@ document.addEventListener('keydown', (e) => {
 addEventListener('resize', () => {
   layoutFrame();
   sendDragRects();
-  if (UI.pop) placePop($('pop').firstElementChild, UI.pop.kind === 'delete' ? 'center' : 'side');
+  if (UI.pop) placePop($('pop').firstElementChild);
 });

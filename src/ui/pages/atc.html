@@ -36,44 +36,39 @@ h2 .spacer { flex: 1; }
   </div>
 </header>
 <main class="wrap">
-  <p class="lead">Route links to the right Space. When a link opens from another app, Atlas checks these rules from top to bottom and sends it to the first match. A rule matches when the link contains its text, like <code>figma.com</code> or <code>github.com/my-org</code>.</p>
+  <p class="lead">Decide where links from other apps open. Atlas checks these rules from top to bottom and uses the first match. A rule matches when the link contains its text, like <code>zoom.us</code> or <code>github.com/my-org</code>.</p>
   <h2>Rules<span class="spacer"></span><button class="btn" id="add">Add Rule</button></h2>
   <div class="group" id="rules"></div>
   <h2>Options</h2>
   <div class="group">
-    <div class="item">
-      <div class="text"><div class="label">Apply to addresses I type</div><div class="desc">New tabs opened from the command bar follow the rules too.</div></div>
-      <input type="checkbox" class="switch" id="typed">
-    </div>
     <div class="item">
       <div class="text"><div class="label">Open other links in Little Atlas</div><div class="desc">Links that match no rule open in a small window instead of your main window.</div></div>
       <input type="checkbox" class="switch" id="little">
     </div>
   </div>
   <h2>Try a link</h2>
-  <div class="test"><input id="try" placeholder="https://www.figma.com/file/…" spellcheck="false" autocomplete="off"></div>
+  <div class="test"><input id="try" placeholder="https://zoom.us/j/…" spellcheck="false" autocomplete="off"></div>
   <div class="result" id="result"></div>
 </main>
 <script src="atlas://pages/pages.js"></script>
 <script>
-const st = { rules: [], spaces: [] };
+const st = { rules: [] };
 
 function targetOptions(r) {
-  const opts = st.spaces.map((s) => `<option value="${s.id}"${!r.little && r.space === s.id ? ' selected' : ''}>${esc(s.name || 'Space')}</option>`).join('');
-  return opts + `<option value="little"${r.little ? ' selected' : ''}>Little Atlas</option>`;
+  return `<option value="main"${r.little ? '' : ' selected'}>Main window</option><option value="little"${r.little ? ' selected' : ''}>Little Atlas</option>`;
 }
 
 function render() {
   const box = $('#rules');
   if (!st.rules.length) {
-    box.innerHTML = '<div class="none">No rules yet. Add one to send sites to a Space automatically.</div>';
+    box.innerHTML = '<div class="none">No rules yet. Add one to choose where a site opens.</div>';
     return;
   }
   const focus = document.activeElement?.dataset?.pattern;
   box.innerHTML = st.rules.map((r) => `
     <div class="rule" data-id="${r.id}">
       <input type="checkbox" class="switch" data-on ${r.enabled ? 'checked' : ''} title="Enabled">
-      <input type="text" data-pattern="${r.id}" value="${esc(r.pattern)}" placeholder="figma.com" spellcheck="false">
+      <input type="text" data-pattern="${r.id}" value="${esc(r.pattern)}" placeholder="zoom.us" spellcheck="false">
       <span class="arrow">${'<svg viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></svg>'}</span>
       <select class="select" data-target>${targetOptions(r)}</select>
       <button class="icon-btn danger" data-del title="Delete rule">${icon('trash')}</button>
@@ -94,8 +89,6 @@ const saveLater = debounce(save, 350);
 
 on('atc', (m) => {
   st.rules = m.rules || [];
-  st.spaces = m.spaces || [];
-  $('#typed').checked = !!m.typed;
   $('#little').checked = !!m.little;
   const a = document.activeElement;
   if (a && a.dataset && a.dataset.pattern) return;
@@ -116,10 +109,7 @@ $('#rules').addEventListener('change', (e) => {
   const r = ruleOf(e.target);
   if (!r) return;
   if (e.target.matches('[data-on]')) r.enabled = e.target.checked;
-  if (e.target.matches('[data-target]')) {
-    if (e.target.value === 'little') { r.little = true; }
-    else { r.little = false; r.space = Number(e.target.value); }
-  }
+  if (e.target.matches('[data-target]')) r.little = e.target.value === 'little';
   save(r);
 });
 
@@ -129,7 +119,6 @@ $('#rules').addEventListener('click', (e) => {
   if (r) send('delete', { id: r.id });
 });
 
-$('#typed').addEventListener('change', (e) => send('typed', { value: e.target.checked }));
 $('#little').addEventListener('change', (e) => send('little', { value: e.target.checked }));
 $('#try').addEventListener('input', debounce(() => {
   const url = $('#try').value.trim();

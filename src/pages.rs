@@ -146,21 +146,13 @@ pub fn handle_internal(app: &mut App, tab: Id, payload: Value) {
     }
 }
 
-fn settings_state(app: &App) -> Value {
-    let profiles: Vec<Value> = app
-        .session
-        .profiles
-        .iter()
-        .map(|p| {
-            let spaces: Vec<&str> = app.session.spaces.iter().filter(|s| s.profile == p.id).map(|s| s.name.as_str()).collect();
-            json!({ "id": p.id, "name": p.name, "spaces": spaces })
-        })
-        .collect();
+pub fn settings_state(app: &App) -> Value {
+    let theme = app.session.space(app.session.main_space()).map(|s| s.theme.clone()).unwrap_or_default();
     json!({
         "type": "settings",
         "settings": app.session.settings,
         "engines": crate::search::ENGINES,
-        "profiles": profiles,
+        "theme": theme,
         "shortcuts": shortcuts(app.mtm),
         "version": env!("CARGO_PKG_VERSION"),
         "isDefault": is_default_browser(),
@@ -185,16 +177,6 @@ fn settings_op(app: &mut App, tab: Id, op: &str, p: &Value) {
                 app.session.settings = s;
                 app.mark_full();
                 broadcast(app, "atlas://settings", settings_state(app));
-            }
-        }
-        "renameProfile" => {
-            let name = p["name"].as_str().unwrap_or("").trim().to_string();
-            if name.is_empty() {
-                return;
-            }
-            if let Some(pr) = app.session.profiles.iter_mut().find(|x| Some(x.id) == p["id"].as_u64()) {
-                pr.name = name;
-                app.mark_full();
             }
         }
         "command" => {
@@ -391,7 +373,7 @@ fn library_op(app: &mut App, tab: Id, op: &str, p: &Value) {
             data.id = new_id;
             data.last_active = now;
             data.pinned_url = None;
-            let space = app.window(win).map(|w| w.space).unwrap_or(app.session.active_space);
+            let space = app.window(win).map(|w| w.space).unwrap_or(app.session.main_space());
             app.session.tabs.insert(new_id, data);
             app.session.attach(new_id, &Location::Unpinned { space, index: 0 });
             app.mark_full();

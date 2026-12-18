@@ -167,7 +167,7 @@ impl App {
                 let w = match crate::views::restore_windows(self) {
                     Some(w) => w,
                     None => {
-                        let space = crate::views::normal_space(self);
+                        let space = self.session.main_space();
                         let w = self.open_window(WindowKind::Normal, space);
                         if let Some(t) = self.session.space(space).and_then(|s| s.last_tab) {
                             self.select_tab(w, t);
@@ -213,7 +213,7 @@ impl App {
             Event::Tick => self.tick(),
             Event::Reopen => {
                 if !self.windows.iter().any(|w| w.kind == WindowKind::Normal) {
-                    let space = crate::views::normal_space(self);
+                    let space = self.session.main_space();
                     let w = self.open_window(WindowKind::Normal, space);
                     if let Some(t) = self.session.space(space).and_then(|s| s.last_tab) {
                         self.select_tab(w, t);
@@ -553,19 +553,7 @@ impl App {
         }
         let win = crate::views::route_select(self, win, tab);
         crate::views::before_select(self, win, tab);
-        if let Some(space) = self.session.space_of_tab(tab) {
-            if let Some(w) = self.window_mut(win) {
-                if w.kind == WindowKind::Normal {
-                    w.space = space;
-                }
-            }
-            if let Some(s) = self.session.space_mut(space) {
-                s.last_tab = Some(tab);
-            }
-            if self.session.space(space).is_some_and(|s| !s.ephemeral) {
-                self.session.active_space = space;
-            }
-        } else if let Some(space) = self.window(win).map(|w| w.space) {
+        if let Some(space) = self.session.space_of_tab(tab).or(self.window(win).map(|w| w.space)) {
             if let Some(s) = self.session.space_mut(space) {
                 s.last_tab = Some(tab);
             }
@@ -590,7 +578,7 @@ impl App {
 
     pub fn create_tab(&mut self, win: Id, url: &str, loc: Option<Location>) -> Id {
         let id = self.session.new_tab(url);
-        let space = self.window(win).map(|w| w.space).unwrap_or(self.session.active_space);
+        let space = self.window(win).map(|w| w.space).unwrap_or_else(|| self.session.main_space());
         let loc = loc.unwrap_or(Location::Unpinned { space, index: 0 });
         self.session.attach(id, &loc);
         self.mark_full();
@@ -640,7 +628,7 @@ impl App {
         let wv = tab::make_webview(id, config, self.mtm);
         self.runtime.entry(id).or_default().webview = Some(wv.clone());
         if mode == crate::ctxmenu::OpenIn::Window && !private {
-            let space = self.window(win).map(|w| w.space).unwrap_or(self.session.active_space);
+            let space = self.window(win).map(|w| w.space).unwrap_or_else(|| self.session.main_space());
             let w = self.open_window(WindowKind::Normal, space);
             self.select_tab(w, id);
         } else {
@@ -760,7 +748,7 @@ impl App {
         let loc = if matches!(&loc, Location::Unpinned { space, .. } if self.session.space(*space).is_some()) {
             loc
         } else {
-            Location::Unpinned { space: self.window(win).map(|w| w.space).unwrap_or(self.session.active_space), index: 0 }
+            Location::Unpinned { space: self.window(win).map(|w| w.space).unwrap_or_else(|| self.session.main_space()), index: 0 }
         };
         self.session.attach(id, &loc);
         self.select_tab(win, id);
@@ -783,7 +771,7 @@ impl App {
                     .session
                     .space_of_tab(tab)
                     .or(self.windows.iter().find(|w| w.active == Some(tab)).map(|w| w.space))
-                    .unwrap_or(self.session.active_space);
+                    .unwrap_or_else(|| self.session.main_space());
                 self.session.detach(tab);
                 self.session.attach(tab, &Location::Unpinned { space, index: 0 });
                 if let Some(t) = self.session.tabs.get_mut(&tab) {
@@ -817,41 +805,7 @@ impl App {
                 t.pinned_url = None;
             }
         }
-        if let Some(space) = self.session.space_of_tab(tab) {
-            for w in self.windows.iter_mut().filter(|w| w.active == Some(tab) && w.kind == WindowKind::Normal) {
-                w.space = space;
-            }
-        }
         self.mark_full();
-    }
-
-    pub fn switch_space(&mut self, win: Id, space: Id) {
-        if !crate::views::can_switch_space(self, win, space) {
-            return;
-        }
-        self.session.active_space = space;
-        let last = self.session.space(space).and_then(|s| s.last_tab);
-        if let Some(w) = self.window_mut(win) {
-            w.space = space;
-            w.split.clear();
-            w.active = None;
-        }
-        match last {
-            Some(t) if self.session.tabs.contains_key(&t) => self.select_tab(win, t),
-            _ => {
-                self.layout(win);
-                self.mark_full();
-            }
-        }
-    }
-
-    pub fn cycle_space(&mut self, win: Id, delta: i64) {
-        let Some(cur) = self.window(win).map(|w| w.space) else { return };
-        let spaces: Vec<Id> = self.session.spaces.iter().filter(|s| !s.ephemeral).map(|s| s.id).collect();
-        let n = spaces.len() as i64;
-        let Some(i) = spaces.iter().position(|s| *s == cur) else { return };
-        let next = spaces[((i as i64 + delta).rem_euclid(n)) as usize];
-        self.switch_space(win, next);
     }
 
     pub fn cycle_tab(&mut self, win: Id, delta: i64) {
@@ -1014,7 +968,7 @@ impl App {
                 if let Some(win) = win {
                     let loc = match self.session.locate(tab) {
                         Some(Location::Unpinned { space, index }) => Location::Unpinned { space, index: index + 1 },
-                        _ => Location::Unpinned { space: self.window(win).map(|w| w.space).unwrap_or(self.session.active_space), index: 0 },
+                        _ => Location::Unpinned { space: self.window(win).map(|w| w.space).unwrap_or_else(|| self.session.main_space()), index: 0 },
                     };
                     let id = self.create_tab(win, &url, Some(loc));
                     if foreground {
@@ -1082,9 +1036,6 @@ impl App {
             }
             WindowEvent::Focused => {
                 self.key_window = Some(win);
-                if let Some(space) = self.window(win).filter(|w| w.kind == WindowKind::Normal).map(|w| w.space) {
-                    self.session.active_space = space;
-                }
             }
             WindowEvent::Fullscreen(on) => {
                 if let Some(w) = self.window_mut(win) {
@@ -1133,10 +1084,6 @@ impl App {
                 let url = self.resolve(&input);
                 crate::history::note_typed(&url);
                 let new_tab = msg["newTab"].as_bool().unwrap_or(false);
-                if crate::atc::route_typed(self, win, &url, new_tab || self.active_tab(Some(win)).is_none()) {
-                    self.set_overlay(win, false);
-                    return;
-                }
                 match self.active_tab(Some(win)).filter(|_| !new_tab) {
                     Some(tab) => {
                         self.navigate(tab, &url);
@@ -1181,11 +1128,6 @@ impl App {
                     self.move_tab(id, to);
                 }
             }
-            "switchSpace" => {
-                if let Some(id) = id {
-                    self.switch_space(win, id);
-                }
-            }
             "command" => {
                 let name = msg["name"].as_str().unwrap_or("").to_string();
                 self.command(Some(win), &name, &msg["arg"]);
@@ -1213,7 +1155,7 @@ impl App {
         let active = self.active_tab(win);
         let Some(win) = win else {
             if matches!(name, "newTab" | "newWindow" | "openLocation") {
-                let w = self.open_window(WindowKind::Normal, self.session.active_space);
+                let w = self.open_window(WindowKind::Normal, self.session.main_space());
                 self.send_to(w, json!({ "type": "palette", "mode": "new" }));
                 self.set_overlay(w, true);
             } else if name == "newIncognito" || name == "littleArc" {
@@ -1236,7 +1178,7 @@ impl App {
                     .window(win)
                     .map(|w| w.space)
                     .filter(|s| self.session.space(*s).is_some_and(|x| !x.ephemeral))
-                    .unwrap_or_else(|| crate::views::normal_space(self));
+                    .unwrap_or_else(|| self.session.main_space());
                 let shown: HashSet<Id> = self.windows.iter().flat_map(|w| w.shown_tabs()).collect();
                 let w = self.open_window(WindowKind::Normal, space);
                 if let Some(t) = self.session.space(space).and_then(|s| s.last_tab).filter(|t| !shown.contains(t)) {
@@ -1309,14 +1251,6 @@ impl App {
                     if let Some(t) = pick.copied() {
                         self.select_tab(win, t);
                     }
-                }
-            }
-            "nextSpace" => self.cycle_space(win, 1),
-            "prevSpace" => self.cycle_space(win, -1),
-            "spaceIndex" => {
-                let n = arg.as_u64().unwrap_or(1) as usize;
-                if let Some(s) = self.session.spaces.get(n.saturating_sub(1)).map(|s| s.id) {
-                    self.switch_space(win, s);
                 }
             }
             "archiveTab" => {

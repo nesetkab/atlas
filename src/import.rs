@@ -1,5 +1,5 @@
 use crate::app::App;
-use crate::state::{Folder, Id, Node, Profile, Session, Space, Theme};
+use crate::state::{Folder, Id, Node, Session, Theme};
 use crate::util::now_ms;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -10,7 +10,6 @@ pub fn arc_sidebar_path() -> std::path::PathBuf {
 }
 
 pub struct Summary {
-    pub spaces: usize,
     pub tabs: usize,
     pub favorites: usize,
 }
@@ -67,14 +66,6 @@ fn theme_of(space: &Value) -> Theme {
         mode: mode.into(),
         intensity: intensity.clamp(0.1, 1.0),
     }
-}
-
-fn icon_of(space: &Value, name: &str) -> String {
-    let icon = &space["customInfo"]["iconType"];
-    if let Some(e) = icon["emoji_v2"].as_str().or(icon["emoji"].as_str()) {
-        return e.to_string();
-    }
-    name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "S".into())
 }
 
 fn parse_items(main: &Value) -> HashMap<String, Item> {
@@ -175,13 +166,10 @@ pub fn import_arc_json(session: &mut Session, root: &Value) -> Result<Summary, S
         .and_then(|c| c.iter().find(|x| x.get("spaces").is_some()))
         .ok_or("no Arc sidebar data found")?;
     let items = parse_items(main);
-    let only_empty_default = session.spaces.len() == 1
-        && session.spaces[0].pinned.is_empty()
-        && session.spaces[0].unpinned.is_empty()
-        && session.favorites.is_empty();
+    let target = session.main_space();
+    let fresh = session.space(target).is_some_and(|s| s.pinned.is_empty() && s.unpinned.is_empty()) && session.favorites.is_empty();
     let mut b = Builder { session, items: &items, tabs: 0 };
-    let mut profile_ids: HashMap<String, Id> = HashMap::new();
-    let mut new_spaces = Vec::new();
+    let mut imported = Vec::new();
     for sp in pairs(&main["spaces"]) {
         let name = sp["title"].as_str().filter(|s| !s.is_empty()).unwrap_or("Space").to_string();
         let ids = sp["containerIDs"].as_array().cloned().unwrap_or_default();
@@ -194,39 +182,12 @@ pub fn import_arc_json(session: &mut Session, root: &Value) -> Result<Summary, S
                 _ => {}
             }
         }
-        let profile = match sp["profile"].get("custom") {
-            Some(c) => {
-                let key = find_key(c, "directoryBasename").and_then(|v| v.as_str()).unwrap_or("custom").to_string();
-                match profile_ids.get(&key) {
-                    Some(id) => *id,
-                    None => {
-                        let id = b.session.alloc_id();
-                        let store = uuid_v4();
-                        b.session.profiles.push(Profile { id, name: key.clone(), store: Some(store) });
-                        profile_ids.insert(key, id);
-                        id
-                    }
-                }
-            }
-            None => b.session.profiles[0].id,
-        };
         let pinned_ids = container_children(&items, pinned_c.as_deref()).to_vec();
         let unpinned_ids = container_children(&items, unpinned_c.as_deref()).to_vec();
         let pinned = b.nodes(&pinned_ids, true);
         let mut unpinned = Vec::new();
         b.flat_tabs(&unpinned_ids, &mut unpinned);
-        let id = b.session.alloc_id();
-        new_spaces.push(Space {
-            id,
-            icon: icon_of(sp, &name),
-            name,
-            theme: theme_of(sp),
-            profile,
-            pinned,
-            unpinned,
-            last_tab: None,
-            ..Default::default()
-        });
+        imported.push((name, theme_of(sp), pinned, unpinned));
     }
     let top = main["topAppsContainerIDs"].as_array().cloned().unwrap_or_default();
     let mut fav_container = None;
@@ -245,37 +206,32 @@ pub fn import_arc_json(session: &mut Session, root: &Value) -> Result<Summary, S
         }
     }
     let tabs = b.tabs;
-    if new_spaces.is_empty() {
-        return Err("Arc has no spaces to import".into());
+    if imported.is_empty() {
+        return Err("Arc has no tabs to import".into());
     }
-    let summary = Summary { spaces: new_spaces.len(), tabs, favorites: favorites.len() };
-    if only_empty_default {
-        session.spaces.clear();
+    let summary = Summary { tabs, favorites: favorites.len() };
+    let several = imported.len() > 1;
+    let mut pinned_all = Vec::new();
+    let mut unpinned_all = Vec::new();
+    let theme = imported[0].1.clone();
+    for (name, _, pinned, unpinned) in imported {
+        if several && !pinned.is_empty() {
+            let id = session.alloc_id();
+            pinned_all.push(Node::Folder(Folder { id, name, open: false, children: pinned }));
+        } else {
+            pinned_all.extend(pinned);
+        }
+        unpinned_all.extend(unpinned);
     }
-    session.active_space = new_spaces[0].id;
-    session.spaces.extend(new_spaces);
+    if let Some(space) = session.space_mut(target) {
+        space.pinned.extend(pinned_all);
+        space.unpinned.extend(unpinned_all);
+        if fresh {
+            space.theme = theme;
+        }
+    }
     session.favorites.extend(favorites);
     Ok(summary)
-}
-
-fn uuid_v4() -> String {
-    let mut bytes = [0u8; 16];
-    let seed = now_ms() as u128 ^ ((std::process::id() as u128) << 64);
-    let mut x = seed.wrapping_mul(0x9E3779B97F4A7C15F39CC0605CEDC835);
-    for b in bytes.iter_mut() {
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        *b = (x >> 32) as u8;
-    }
-    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-        use std::io::Read;
-        let _ = f.read_exact(&mut bytes);
-    }
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let h: String = bytes.iter().map(|b| format!("{b:02X}")).collect();
-    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
 
 pub fn import_arc(app: &mut App) -> Result<Summary, String> {
@@ -291,12 +247,10 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, _arg: &Value) -> bool
         return false;
     }
     let text = match import_arc(app) {
-        Ok(s) => format!("Imported {} spaces, {} tabs and {} favorites from Arc", s.spaces, s.tabs, s.favorites),
+        Ok(s) => format!("Imported {} tabs and {} favorites from Arc", s.tabs, s.favorites),
         Err(e) => e,
     };
     if let Some(w) = win {
-        let space = app.session.active_space;
-        app.switch_space(w, space);
         app.send_to(w, serde_json::json!({ "type": "toast", "text": text }));
     }
     true
@@ -336,10 +290,9 @@ mod tests {
         });
         let mut s = Session::load_from_bytes(b"{}");
         let sum = import_arc_json(&mut s, &root).unwrap();
-        assert_eq!((sum.spaces, sum.tabs, sum.favorites), (1, 4, 1));
+        assert_eq!((sum.tabs, sum.favorites), (4, 1));
         assert_eq!(s.spaces.len(), 1);
         let sp = &s.spaces[0];
-        assert_eq!(sp.name, "Work");
         assert_eq!(sp.theme.color, "#ff8000");
         assert_eq!(sp.theme.mode, "dark");
         assert_eq!(sp.pinned.len(), 2);
@@ -353,5 +306,34 @@ mod tests {
         }
         assert_eq!(sp.unpinned.len(), 1);
         assert_eq!(s.favorites.len(), 1);
+    }
+
+    #[test]
+    fn merges_several_arc_spaces() {
+        let root = json!({
+            "sidebar": { "containers": [{
+                "spaces": [
+                    "s1", { "id": "s1", "title": "Work", "containerIDs": ["pinned", "p1", "unpinned", "u1"] },
+                    "s2", { "id": "s2", "title": "Home", "containerIDs": ["pinned", "p2", "unpinned", "u2"] }
+                ],
+                "items": [
+                    "p1", { "id": "p1", "data": { "itemContainer": {} }, "childrenIds": ["a"] },
+                    "u1", { "id": "u1", "data": { "itemContainer": {} }, "childrenIds": ["b"] },
+                    "p2", { "id": "p2", "data": { "itemContainer": {} }, "childrenIds": ["c"] },
+                    "u2", { "id": "u2", "data": { "itemContainer": {} }, "childrenIds": ["d"] },
+                    "a", { "id": "a", "data": { "tab": { "savedURL": "https://a.com" } } },
+                    "b", { "id": "b", "data": { "tab": { "savedURL": "https://b.com" } } },
+                    "c", { "id": "c", "data": { "tab": { "savedURL": "https://c.com" } } },
+                    "d", { "id": "d", "data": { "tab": { "savedURL": "https://d.com" } } }
+                ]
+            }] }
+        });
+        let mut s = Session::load_from_bytes(b"{}");
+        import_arc_json(&mut s, &root).unwrap();
+        assert_eq!(s.spaces.len(), 1);
+        let sp = &s.spaces[0];
+        let names: Vec<&str> = sp.pinned.iter().filter_map(|n| if let Node::Folder(f) = n { Some(f.name.as_str()) } else { None }).collect();
+        assert_eq!(names, vec!["Work", "Home"]);
+        assert_eq!(sp.unpinned.len(), 2);
     }
 }

@@ -1,12 +1,12 @@
 use crate::app::{dispatch, App, Event};
-use crate::state::{collect_nodes, find_folder, find_folder_mut, take_folder, Folder, Id, Location, Node, Profile, Space, Theme};
+use crate::state::{find_folder, find_folder_mut, take_folder, Folder, Id, Location, Node, Theme};
 use crate::util::ns;
 use crate::window::WindowKind;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{define_class, msg_send, sel, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSMenu, NSMenuItem, NSView};
-use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSString, NSTimer, NSUUID};
+use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSString, NSTimer};
 use serde_json::{json, Value};
 use std::cell::OnceCell;
 use std::ptr::NonNull;
@@ -37,8 +37,6 @@ thread_local! {
 
 enum M {
     Item(String, &'static str, Value),
-    Off(String),
-    Sub(String, Vec<M>),
     Sep,
 }
 
@@ -64,25 +62,13 @@ fn build_menu(mtm: MainThreadMarker, items: &[M]) -> Retained<NSMenu> {
                 }
                 mi
             }
-            M::Off(label) => {
-                let mi = unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(mtm), &ns(label), None, &ns("")) };
-                mi.setEnabled(false);
-                mi
-            }
-            M::Sub(label, children) => {
-                let mi = unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(mtm), &ns(label), None, &ns("")) };
-                let sub = build_menu(mtm, children);
-                sub.setTitle(&ns(label));
-                mi.setSubmenu(Some(&sub));
-                mi
-            }
         };
         menu.addItem(&mi);
     }
     menu
 }
 
-fn tab_menu(app: &App, win: Id, tab: Id) -> Vec<M> {
+fn tab_menu(app: &App, tab: Id) -> Vec<M> {
     let Some(t) = app.session.tabs.get(&tab) else { return Vec::new() };
     let loc = app.session.locate(tab);
     let fav = matches!(loc, Some(Location::Favorites { .. }));
@@ -97,17 +83,6 @@ fn tab_menu(app: &App, win: Id, tab: Id) -> Vec<M> {
     out.push(item(if fav { "Remove from Favorites" } else { "Add to Favorites" }, "favorite", json!(tab)));
     if drifted {
         out.push(item("Go Back to Pinned URL", "resetPinned", json!(tab)));
-    }
-    if !fav {
-        let current = app.session.space_of_tab(tab).or(app.window(win).map(|w| w.space));
-        let others: Vec<M> = app
-            .session
-            .spaces
-            .iter()
-            .filter(|s| Some(s.id) != current && !s.name.is_empty())
-            .map(|s| item(&s.name, "moveToSpace", json!({ "tab": tab, "space": s.id })))
-            .collect();
-        out.push(M::Sub("Move to Space".into(), if others.is_empty() { vec![M::Off("No Other Spaces".into())] } else { others }));
     }
     out.push(M::Sep);
     out.push(item("Duplicate", "duplicateTab", json!(tab)));
@@ -124,51 +99,29 @@ fn tab_menu(app: &App, win: Id, tab: Id) -> Vec<M> {
     out
 }
 
-fn space_menu(app: &App, space: Id) -> Vec<M> {
-    let n = app.session.spaces.len();
-    let pos = app.session.spaces.iter().position(|s| s.id == space).unwrap_or(0);
-    let mut out = vec![
-        item("Rename Space", "renameSpace", json!(space)),
-        item("Edit Theme…", "editSpace", json!(space)),
-        item("New Folder", "newFolder", json!({ "space": space })),
-        M::Sep,
-    ];
-    if pos > 0 {
-        out.push(item("Move Left", "moveSpace", json!({ "id": space, "index": pos - 1 })));
-    }
-    if pos + 1 < n {
-        out.push(item("Move Right", "moveSpace", json!({ "id": space, "index": pos + 1 })));
-    }
-    if n > 1 {
-        out.push(M::Sep);
-        out.push(item("Delete Space…", "deleteSpace", json!(space)));
-    }
-    out
-}
-
 fn context_menu(app: &App, win: Id, target: &Value, x: f64, y: f64) {
     let id = target["id"].as_u64().unwrap_or(0);
-    let space = target["space"].as_u64().or(app.window(win).map(|w| w.space)).unwrap_or(app.session.active_space);
+    let normal = app.window(win).is_some_and(|w| w.kind == WindowKind::Normal);
     let items = match target["kind"].as_str().unwrap_or("") {
-        "tab" => tab_menu(app, win, id),
+        "tab" => tab_menu(app, id),
         "folder" => {
             let open = app.session.spaces.iter().find_map(|s| find_folder(&s.pinned, id)).is_some_and(|f| f.open);
             vec![
                 item(if open { "Collapse" } else { "Expand" }, "toggleFolder", json!(id)),
                 item("Rename Folder", "renameFolder", json!(id)),
-                item("New Subfolder", "newFolder", json!({ "space": space, "parent": id })),
+                item("New Subfolder", "newFolder", json!({ "parent": id })),
                 M::Sep,
                 item("Delete Folder", "deleteFolder", json!(id)),
             ]
         }
-        "space" => space_menu(app, if id == 0 { space } else { id }),
-        _ => vec![
-            item("New Tab", "newTab", Value::Null),
-            item("New Folder", "newFolder", json!({ "space": space })),
-            M::Sep,
-            item("Edit Theme…", "editSpace", json!(space)),
-            item("New Space…", "newSpace", Value::Null),
-        ],
+        _ => {
+            let mut out = vec![item("New Tab", "newTab", Value::Null), item("New Folder", "newFolder", Value::Null)];
+            if normal {
+                out.push(M::Sep);
+                out.push(item("Theme…", "editTheme", Value::Null));
+            }
+            out
+        }
     };
     if items.is_empty() {
         return;
@@ -194,18 +147,11 @@ fn tell(app: &App, win: Option<Id>, action: &str, id: Value) {
 }
 
 fn window_space(app: &App, win: Option<Id>) -> Id {
-    win.and_then(|w| app.window(w)).map(|w| w.space).unwrap_or(app.session.active_space)
+    win.and_then(|w| app.window(w)).map(|w| w.space).unwrap_or_else(|| app.session.main_space())
 }
 
 fn arg_tab(app: &App, win: Option<Id>, arg: &Value) -> Option<Id> {
     arg.as_u64().or(arg["tab"].as_u64()).or(app.active_tab(win)).filter(|t| app.session.tabs.contains_key(t))
-}
-
-fn space_tabs(space: &Space) -> Vec<Id> {
-    let mut ids = Vec::new();
-    collect_nodes(&space.pinned, &mut ids);
-    ids.extend(space.unpinned.iter().copied());
-    ids
 }
 
 fn archive_ids(app: &mut App, ids: &[Id]) {
@@ -234,79 +180,17 @@ fn archive_ids(app: &mut App, ids: &[Id]) {
     app.mark_full();
 }
 
-fn resolve_profile(app: &mut App, msg: &Value) -> Option<Id> {
-    if let Some(name) = msg["newProfile"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
-        let id = app.session.alloc_id();
-        let store = NSUUID::new().UUIDString().to_string();
-        app.session.profiles.push(Profile { id, name: name.to_string(), store: Some(store) });
-        return Some(id);
-    }
-    msg["profile"].as_u64().filter(|p| app.session.profiles.iter().any(|x| x.id == *p))
-}
-
-fn create_space(app: &mut App, win: Id, msg: &Value) {
-    let profile = resolve_profile(app, msg).unwrap_or(app.session.profiles[0].id);
-    let id = app.session.alloc_id();
-    let theme = serde_json::from_value::<Theme>(msg["theme"].clone()).unwrap_or_default();
-    let name = msg["name"].as_str().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("Untitled").to_string();
-    let icon = msg["icon"].as_str().unwrap_or("").trim().to_string();
-    let cur = window_space(app, Some(win));
-    let index = app.session.spaces.iter().position(|s| s.id == cur).map(|i| i + 1).unwrap_or(app.session.spaces.len());
-    app.session.spaces.insert(index, Space { id, name, icon, theme, profile, ..Default::default() });
-    app.switch_space(win, id);
-    app.mark_full();
-}
-
-fn update_space(app: &mut App, id: Id, msg: &Value) {
-    let profile = if msg.get("profile").is_some() || msg.get("newProfile").is_some() { resolve_profile(app, msg) } else { None };
-    let Some(space) = app.session.space_mut(id) else { return };
-    if let Some(name) = msg["name"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
-        space.name = name.to_string();
-    }
-    if let Some(icon) = msg["icon"].as_str() {
-        space.icon = icon.trim().to_string();
-    }
-    if let Ok(theme) = serde_json::from_value::<Theme>(msg["theme"].clone()) {
-        if msg["theme"].is_object() {
-            space.theme = theme;
-        }
-    }
-    let mut unload = Vec::new();
-    if let Some(p) = profile.filter(|p| *p != space.profile) {
-        space.profile = p;
-        unload = space_tabs(space);
-    }
-    for t in unload {
-        app.unload_tab(t);
-    }
-    app.mark_full();
-}
-
-fn delete_space(app: &mut App, id: Id) {
-    if app.session.spaces.len() <= 1 {
+fn set_theme(app: &mut App, msg: &Value) {
+    if !msg["theme"].is_object() {
         return;
     }
-    let Some(pos) = app.session.spaces.iter().position(|s| s.id == id) else { return };
-    let ids = space_tabs(&app.session.spaces[pos]);
-    archive_ids(app, &ids);
-    app.session.spaces.remove(pos);
-    let fallback = app.session.spaces[pos.min(app.session.spaces.len() - 1)].id;
-    if app.session.active_space == id {
-        app.session.active_space = fallback;
-    }
-    let wins: Vec<Id> = app.windows.iter().filter(|w| w.space == id).map(|w| w.id).collect();
-    for w in wins {
-        app.switch_space(w, fallback);
+    let Ok(theme) = serde_json::from_value::<Theme>(msg["theme"].clone()) else { return };
+    let main = app.session.main_space();
+    if let Some(space) = app.session.space_mut(main) {
+        space.theme = theme;
     }
     app.mark_full();
-}
-
-fn move_space(app: &mut App, id: Id, index: usize) {
-    let Some(pos) = app.session.spaces.iter().position(|s| s.id == id) else { return };
-    let s = app.session.spaces.remove(pos);
-    let i = index.min(app.session.spaces.len());
-    app.session.spaces.insert(i, s);
-    app.mark_full();
+    crate::pages::broadcast(app, "atlas://settings", crate::pages::settings_state(app));
 }
 
 fn locate_folder(nodes: &[Node], folder: Id, parent: Option<Id>) -> Option<(Option<Id>, usize)> {
@@ -332,7 +216,7 @@ fn with_folder(app: &mut App, id: Id, f: impl FnOnce(&mut Folder)) {
 }
 
 fn new_folder(app: &mut App, win: Option<Id>, arg: &Value) {
-    let space = arg["space"].as_u64().filter(|s| app.session.space(*s).is_some()).unwrap_or(window_space(app, win));
+    let space = window_space(app, win);
     let parent = arg["parent"].as_u64().filter(|p| app.session.space_of_folder(*p) == Some(space));
     let id = app.session.alloc_id();
     let folder = Folder { id, name: "New Folder".into(), open: true, children: Vec::new() };
@@ -340,30 +224,24 @@ fn new_folder(app: &mut App, win: Option<Id>, arg: &Value) {
         with_folder(app, p, |f| f.open = true);
     }
     app.session.insert_folder(space, parent, 0, folder);
-    if let Some(w) = win {
-        if app.window(w).is_some_and(|bw| bw.space != space && bw.kind == WindowKind::Normal) {
-            app.switch_space(w, space);
-        }
-    }
     app.mark_full();
     tell(app, win, "renameFolder", json!(id));
 }
 
 fn move_folder(app: &mut App, msg: &Value) {
     let Some(id) = msg["id"].as_u64() else { return };
-    let Some(from_space) = app.session.space_of_folder(id) else { return };
-    let space = msg["space"].as_u64().filter(|s| app.session.space(*s).is_some()).unwrap_or(from_space);
+    let Some(space) = app.session.space_of_folder(id) else { return };
     let parent = msg["parent"].as_u64();
     let mut index = msg["index"].as_u64().unwrap_or(0) as usize;
     if let Some(p) = parent {
-        let inside = app.session.space(from_space).and_then(|s| find_folder(&s.pinned, id)).is_some_and(|f| p == id || find_folder(&f.children, p).is_some());
+        let inside = app.session.space(space).and_then(|s| find_folder(&s.pinned, id)).is_some_and(|f| p == id || find_folder(&f.children, p).is_some());
         if inside || app.session.space_of_folder(p) != Some(space) {
             return;
         }
     }
-    let Some(s) = app.session.space_mut(from_space) else { return };
+    let Some(s) = app.session.space_mut(space) else { return };
     if let Some((old_parent, old_index)) = locate_folder(&s.pinned, id, None) {
-        if from_space == space && old_parent == parent && old_index < index {
+        if old_parent == parent && old_index < index {
             index -= 1;
         }
     }
@@ -387,28 +265,6 @@ fn favorite(app: &mut App, win: Option<Id>, tab: Id) {
     }
 }
 
-fn move_to_space(app: &mut App, tab: Id, space: Id) {
-    if app.session.space(space).is_none() {
-        return;
-    }
-    let to = match app.session.locate(tab) {
-        Some(Location::Pinned { space: s, .. }) if s != space => {
-            Location::Pinned { space, folder: None, index: app.session.space(space).map(|s| s.pinned.len()).unwrap_or(0) }
-        }
-        Some(Location::Unpinned { space: s, .. }) if s != space => Location::Unpinned { space, index: 0 },
-        _ => return,
-    };
-    let from_profile = app.session.space_of_tab(tab).map(|s| app.session.profile_of_space(s));
-    app.move_tab(tab, to);
-    if from_profile != Some(app.session.profile_of_space(space)) {
-        app.unload_tab(tab);
-    }
-    if let Some(s) = app.session.space_mut(space) {
-        s.last_tab = Some(tab);
-    }
-    app.mark_full();
-}
-
 fn duplicate(app: &mut App, win: Id, tab: Id) {
     let Some(src) = app.session.tabs.get(&tab).cloned() else { return };
     let loc = match app.session.locate(tab) {
@@ -429,22 +285,7 @@ pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) -> bool {
         "contextMenu" => {
             context_menu(app, win, &msg["target"], msg["x"].as_f64().unwrap_or(0.0), msg["y"].as_f64().unwrap_or(0.0));
         }
-        "createSpace" => create_space(app, win, msg),
-        "updateSpace" => {
-            if let Some(id) = id {
-                update_space(app, id, msg);
-            }
-        }
-        "deleteSpace" => {
-            if let Some(id) = id {
-                delete_space(app, id);
-            }
-        }
-        "moveSpace" => {
-            if let Some(id) = id {
-                move_space(app, id, msg["index"].as_u64().unwrap_or(0) as usize);
-            }
-        }
+        "setTheme" => set_theme(app, msg),
         "setFolderName" => {
             let name = msg["name"].as_str().unwrap_or("").trim().to_string();
             if let (Some(id), false) = (id, name.is_empty()) {
@@ -470,17 +311,13 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
                 favorite(app, win, t);
             }
         }
-        "newSpace" => tell(app, win, "newSpace", Value::Null),
-        "editSpace" | "renameSpace" | "deleteSpace" => {
-            let id = arg.as_u64().unwrap_or(window_space(app, win));
-            if name == "deleteSpace" && app.session.spaces.len() <= 1 {
-                return true;
-            }
-            tell(app, win, name, json!(id));
-        }
-        "moveSpace" => {
-            if let Some(id) = arg["id"].as_u64() {
-                move_space(app, id, arg["index"].as_u64().unwrap_or(0) as usize);
+        "editTheme" => {
+            let target = win.filter(|w| app.window(*w).is_some_and(|bw| bw.kind == WindowKind::Normal)).or_else(|| app.windows.iter().find(|w| w.kind == WindowKind::Normal).map(|w| w.id));
+            if let Some(w) = target {
+                if let Some(bw) = app.window(w) {
+                    bw.window.makeKeyAndOrderFront(None);
+                }
+                tell(app, Some(w), "editTheme", Value::Null);
             }
         }
         "newFolder" => new_folder(app, win, arg),
@@ -500,13 +337,6 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
                     let ids = app.session.remove_folder(space, id);
                     archive_ids(app, &ids);
                 }
-            }
-        }
-        "moveToSpace" => {
-            let space = arg["space"].as_u64();
-            let tab = arg["tab"].as_u64().or(app.active_tab(win));
-            if let (Some(t), Some(s)) = (tab, space) {
-                move_to_space(app, t, s);
             }
         }
         "duplicateTab" => {

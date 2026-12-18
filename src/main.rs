@@ -28,7 +28,7 @@ mod prompt;
 mod scheme;
 mod search;
 mod source;
-mod spaces;
+mod sidebar;
 mod state;
 mod tab;
 mod tabstate;
