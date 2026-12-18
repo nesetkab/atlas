@@ -191,7 +191,7 @@ body.fullscreen .lights { width: 4px; }
 .fav.active { background: var(--active); box-shadow: var(--active-shadow); }
 .fav .favicon, .fav .spinner { width: 20px; height: 20px; }
 .fav .favicon.letter { font-size: 11px; border-radius: 5px; }
-.fav.unloaded .favicon { opacity: 0.5; filter: saturate(0.5); }
+.fav.unloaded .favicon { opacity: 0.72; filter: saturate(0.75); }
 .fav .dot { position: absolute; bottom: 5px; width: 4px; height: 4px; border-radius: 2px; background: var(--fg-3); }
 .fav.placeholder { background: var(--gap-fill); box-shadow: none; }
 
@@ -326,6 +326,10 @@ body.dragging .folder.open > .kids-wrap > .children { min-height: 8px; }
 }
 :root[data-dark] .ghost { background: color-mix(in oklab, var(--panel) 92%, white); }
 .ghost .close, .ghost .audio { opacity: 0 !important; }
+.ghost.tab { transition: width 0.18s var(--ease), height 0.18s var(--ease), border-radius 0.18s, padding 0.18s; }
+.ghost.as-tile { width: 56px !important; height: 48px !important; border-radius: 12px; padding: 0; justify-content: center; gap: 0; }
+.ghost.as-tile .title, .ghost.as-tile .close, .ghost.as-tile .audio { display: none; }
+.ghost.as-tile .ico, .ghost.as-tile .favicon { width: 20px; height: 20px; }
 .ghost.over-dot { animation: none; transform: scale(0.55); opacity: 0.75; transition: transform 0.18s var(--ease), opacity 0.18s; }
 @keyframes lift { to { transform: scale(1.025); } }
 body.dragging, body.dragging * { cursor: default !important; }

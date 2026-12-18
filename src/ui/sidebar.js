@@ -784,14 +784,16 @@ function startDrag(e) {
   clearTimeout(UI.peekOut);
   if (d.kind === 'space') { src.style.opacity = '1'; return; }
   const r = src.getBoundingClientRect();
-  d.ox = e.clientX - r.left;
-  d.oy = e.clientY - r.top;
+  d.ox = d.ox0 = e.clientX - r.left;
+  d.oy = d.oy0 = e.clientY - r.top;
   const ghost = src.cloneNode(true);
   ghost.classList.add('ghost');
   ghost.classList.remove('active', 'drop-into');
   Object.assign(ghost.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px', display: '' });
   document.body.appendChild(ghost);
   d.ghost = ghost;
+  d.overlay = !S.overlayLocal;
+  if (d.overlay) setOverlay(true);
   d.moving = d.kind === 'folder' ? src.parentElement : src;
   d.ph = makePlaceholder(d.kind === 'fav');
   d.moving.before(d.ph);
@@ -923,6 +925,13 @@ function applyTarget(t) {
     return;
   }
   const grid = t.type === 'grid';
+  if (d.kind === 'tab') {
+    d.ghost.classList.toggle('as-tile', grid);
+    d.ox = grid ? 28 : d.ox0;
+    d.oy = grid ? 24 : d.oy0;
+    d.ghost.style.left = d.x - d.ox + 'px';
+    d.ghost.style.top = d.y - d.oy + 'px';
+  }
   flip(() => {
     if (d.ph.classList.contains('fav') !== grid) { d.ph.remove(); d.ph = makePlaceholder(grid); }
     const kids = logicalChildren(t.container);
@@ -1051,6 +1060,7 @@ function endDrag(cancel) {
     if (cancel || !sent || d.kind === 'folder') d.moving.style.display = '';
   }
   UI.drag = null;
+  if (d.overlay) releaseOverlay();
   const els = flipEls();
   setTimeout(() => { for (const el of els) { el.style.transition = ''; el.style.transform = ''; } }, 260);
   if (UI.deferred || cancel) render();

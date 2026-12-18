@@ -127,7 +127,7 @@ function themeColors(th) {
   const dark = themeIsDark(th);
   const i = Math.max(0, Math.min(1, th.intensity ?? 0.6));
   const base = hexToRgb(dark ? '#1c1d20' : '#f3f3f4');
-  const amt = dark ? 0.08 + i * 0.42 : 0.14 + i * 0.66;
+  const amt = dark ? 0.1 + i * 0.46 : 0.2 + i * 0.72;
   const tone = (hex) => {
     let c = mixRgb(base, hexToRgb(hex), amt);
     for (let n = 0; n < 12 && (dark ? luminance(c) > 0.055 : luminance(c) < 0.42); n++) c = mixRgb(c, dark ? [0, 0, 0] : [255, 255, 255], 0.14);
