@@ -101,7 +101,12 @@ define_class!(
         #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
         fn decide_response(&self, _webview: &WKWebView, response: &WKNavigationResponse, handler: &block2::DynBlock<dyn Fn(WKNavigationResponsePolicy)>) {
             unsafe {
-                let policy = if response.isForMainFrame() && !response.canShowMIMEType() {
+                let attachment = response
+                    .response()
+                    .downcast_ref::<objc2_foundation::NSHTTPURLResponse>()
+                    .and_then(|r| r.valueForHTTPHeaderField(&ns("Content-Disposition")))
+                    .is_some_and(|v| v.to_string().trim_start().to_ascii_lowercase().starts_with("attachment"));
+                let policy = if attachment || (response.isForMainFrame() && !response.canShowMIMEType()) {
                     WKNavigationResponsePolicy::Download
                 } else {
                     WKNavigationResponsePolicy::Allow

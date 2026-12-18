@@ -247,6 +247,7 @@ window.atlas = {
         break;
       case 'downloads':
         S.downloads = msg.items;
+        if (window.dlBadge) dlBadge(msg.items);
         break;
       case 'sidebar':
         sidebarMessage(msg);

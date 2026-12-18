@@ -90,7 +90,7 @@ function dlMeta(d) {
     case 'cancelled':
       return `<span>Cancelled · ${esc(host)}</span>`;
     default:
-      return `<span>${esc(host)} · ${esc(ago(d.started))}</span>`;
+      return d.missing ? `<span>Deleted · ${esc(host)}</span>` : `<span>${esc(host)} · ${esc(ago(d.started))}</span>`;
   }
 }
 
@@ -100,11 +100,11 @@ function renderDownloads() {
   if (!items.length) {
     return st.q
       ? `<div class="empty">${icon('search')}<b>No results</b>No downloads match "${esc(st.q)}".</div>`
-      : `<div class="empty">${icon('download')}<b>No downloads</b>Files you download in this session show up here.</div>`;
+      : `<div class="empty">${icon('download')}<b>No downloads</b>Files you download show up here.</div>`;
   }
   return `<div class="day">${items.map((d) => {
     const active = d.state === 'downloading' || d.state === 'starting';
-    const done = d.state === 'done';
+    const done = d.state === 'done' && !d.missing;
     const name = d.filename || hostOf(d.source) || 'Download';
     const actions = active
       ? `<button class="icon-btn danger" data-act="cancelDownload" title="Cancel">${icon('close')}</button>`

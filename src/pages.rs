@@ -365,6 +365,7 @@ fn library_op(app: &mut App, tab: Id, op: &str, p: &Value) {
         "get" => {
             app.session.archived.retain(|t| !is_empty_note(&t.url));
             send(app, tab, json!({ "type": "downloads", "items": crate::downloads::list() }));
+            app.broadcast(json!({ "type": "downloads", "items": crate::downloads::list() }));
             send(app, tab, archive_state(app));
         }
         "openDownload" => id.into_iter().for_each(crate::downloads::open),

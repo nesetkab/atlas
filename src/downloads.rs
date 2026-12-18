@@ -7,11 +7,11 @@ use objc2_foundation::NSProgressReporting;
 
 use objc2_foundation::{NSError, NSString, NSURL};
 use objc2_web_kit::WKDownload;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::path::PathBuf;
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadItem {
     pub id: u64,
@@ -21,13 +21,36 @@ pub struct DownloadItem {
     pub progress: f64,
     pub state: String,
     pub started: u64,
+    #[serde(default, skip_deserializing)]
+    pub missing: bool,
     #[serde(skip)]
     handle: Option<Retained<WKDownload>>,
 }
 
 thread_local! {
-    static ITEMS: RefCell<Vec<DownloadItem>> = const { RefCell::new(Vec::new()) };
-    static NEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(1) };
+    static ITEMS: RefCell<Vec<DownloadItem>> = RefCell::new(load());
+    static NEXT: std::cell::Cell<u64> = std::cell::Cell::new(ITEMS.with(|i| i.borrow().iter().map(|d| d.id).max().unwrap_or(0)) + 1);
+}
+
+fn store_path() -> PathBuf {
+    crate::util::data_dir().join("downloads.json")
+}
+
+fn load() -> Vec<DownloadItem> {
+    std::fs::read(store_path())
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Vec<DownloadItem>>(&b).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|d| d.state == "done" || d.state == "failed" || d.state == "cancelled")
+        .collect()
+}
+
+fn persist() {
+    let items: Vec<DownloadItem> = ITEMS.with(|i| i.borrow().iter().filter(|d| d.handle.is_none()).take(200).cloned().collect());
+    if let Ok(json) = serde_json::to_vec(&items) {
+        let _ = std::fs::write(store_path(), json);
+    }
 }
 
 fn ptr(d: &WKDownload) -> *const WKDownload {
@@ -53,6 +76,7 @@ pub fn begin(download: &WKDownload) {
                 progress: 0.0,
                 state: "starting".into(),
                 started: now_ms(),
+                missing: false,
                 handle: Some(download.retain()),
             },
         )
@@ -94,27 +118,53 @@ pub fn decide_destination(download: &WKDownload, filename: &NSString, handler: &
     });
     handler.call((Retained::as_ptr(&url) as *mut NSURL,));
     dispatch(Event::DownloadsChanged);
+    if let Some(name) = path.file_name() {
+        notify(format!("Downloading {}", name.to_string_lossy()));
+    }
 }
 
-fn set_state(download: &WKDownload, state: &str) {
-    ITEMS.with(|items| {
-        if let Some(item) = items.borrow_mut().iter_mut().find(|i| i.handle.as_ref().is_some_and(|h| ptr(h) == ptr(download))) {
-            item.state = state.into();
-            if state == "done" {
-                item.progress = 1.0;
-            }
-            item.handle = None;
+fn notify(text: String) {
+    dispatch(Event::Async(Box::new(move |app| {
+        let win = app.windows.iter().find(|w| w.is_key()).or(app.windows.first()).map(|w| w.id);
+        if let Some(win) = win {
+            crate::hud::toast(app, win, &text);
         }
+    })));
+}
+
+fn set_state(download: &WKDownload, state: &str) -> Option<String> {
+    let name = ITEMS.with(|items| {
+        let mut items = items.borrow_mut();
+        let item = items.iter_mut().find(|i| i.handle.as_ref().is_some_and(|h| ptr(h) == ptr(download)))?;
+        item.state = state.into();
+        if state == "done" {
+            item.progress = 1.0;
+        }
+        item.handle = None;
+        if state != "done" && !item.path.is_empty() {
+            let _ = std::fs::remove_file(&item.path);
+        }
+        Some(item.filename.clone())
     });
+    persist();
     dispatch(Event::DownloadsChanged);
+    name
 }
 
 pub fn finished(download: &WKDownload) {
-    set_state(download, "done");
+    if let Some(name) = set_state(download, "done") {
+        notify(format!("Downloaded {name}"));
+    }
 }
 
-pub fn failed(download: &WKDownload, _error: &NSError) {
-    set_state(download, "failed");
+pub fn failed(download: &WKDownload, error: &NSError) {
+    if error.code() == -999 {
+        set_state(download, "cancelled");
+        return;
+    }
+    if let Some(name) = set_state(download, "failed") {
+        notify(format!("Download failed: {name}"));
+    }
 }
 
 pub fn poll_progress() -> bool {
@@ -147,10 +197,15 @@ pub fn cancel(id: u64) {
 
 pub fn clear_finished() {
     ITEMS.with(|items| items.borrow_mut().retain(|i| i.handle.is_some()));
+    persist();
 }
 
 pub fn list() -> Vec<DownloadItem> {
-    ITEMS.with(|items| items.borrow().clone())
+    let mut items = ITEMS.with(|items| items.borrow().clone());
+    for d in items.iter_mut().filter(|d| d.state == "done") {
+        d.missing = !std::path::Path::new(&d.path).exists();
+    }
+    items
 }
 
 pub fn reveal(id: u64) {

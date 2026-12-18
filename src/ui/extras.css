@@ -196,3 +196,15 @@
 .x-ob-done svg { width: 14px; height: 14px; }
 .x-ob-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
 .x-ob-actions .btn { height: 34px; padding: 0 18px; }
+
+#btn-library { position: relative; }
+#btn-library .dl-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: 0; transform: scale(0.4); transition: opacity 0.2s, transform 0.2s; }
+#btn-library.dl-unseen .dl-dot { opacity: 1; transform: scale(1); }
+#btn-library.dl-active { color: var(--fg); }
+#btn-library .dl-ring { width: 18px; height: 18px; transform: rotate(-90deg); }
+#btn-library .dl-track { opacity: 0.22; }
+#btn-library .dl-bar { stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; transition: stroke-dashoffset 0.35s ease; }
+#btn-library .dl-arrow { transform: rotate(90deg); transform-origin: 8px 8px; animation: dl-nudge 1.2s ease-in-out infinite; }
+#btn-library.dl-bump { animation: dl-bump 0.5s cubic-bezier(.3,1.6,.5,1); }
+@keyframes dl-nudge { 0%, 100% { translate: -0.6px 0; } 50% { translate: 0.8px 0; } }
+@keyframes dl-bump { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
