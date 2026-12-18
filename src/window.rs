@@ -8,7 +8,7 @@ use objc2::runtime::ProtocolObject;
 use objc2::{define_class, msg_send, AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath, NSColor, NSCursor, NSEvent,
-    NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowDelegate, NSWindowOrderingMode, NSWindowStyleMask,
+    NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowDelegate, NSWindowButton, NSWindowOrderingMode, NSWindowStyleMask,
     NSWindowTitleVisibility,
 };
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize};
@@ -483,6 +483,31 @@ impl BrowserWindow {
         if self.chrome.frame() != frame {
             self.chrome.setFrame(frame);
         }
+        self.place_traffic_lights(sidebar_width, sidebar_right);
+    }
+
+    pub fn place_traffic_lights(&self, sidebar_width: f64, sidebar_right: bool) {
+        let buttons = [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton];
+        let shift = if sidebar_right && self.sidebar_visible && self.kind == WindowKind::Normal {
+            self.root.bounds().size.width - sidebar_width - 2.0
+        } else {
+            0.0
+        };
+        TRAFFIC_X.with(|cell| {
+            for (i, kind) in buttons.into_iter().enumerate() {
+                let Some(button) = self.window.standardWindowButton(kind) else { continue };
+                let mut origin = button.frame().origin;
+                let base = {
+                    let mut known = cell.borrow_mut();
+                    *known[i].get_or_insert(origin.x)
+                };
+                let x = base + shift;
+                if (origin.x - x).abs() > 0.5 {
+                    origin.x = x;
+                    button.setFrameOrigin(origin);
+                }
+            }
+        });
     }
 
     pub fn layout_backdrop(&self, frames: &[(Id, NSRect)], content: NSRect) {
@@ -530,6 +555,10 @@ impl BrowserWindow {
     pub fn is_key(&self) -> bool {
         self.window.isKeyWindow()
     }
+}
+
+thread_local! {
+    static TRAFFIC_X: std::cell::RefCell<[Option<f64>; 3]> = const { std::cell::RefCell::new([None; 3]) };
 }
 
 pub fn content_rect_in(kind: WindowKind, b: NSRect, sidebar_visible: bool, sidebar_width: f64, sidebar_right: bool) -> NSRect {

@@ -939,6 +939,10 @@ impl App {
                 if url.is_empty() {
                     return;
                 }
+                let showing: Vec<Id> = self.windows.iter().filter(|w| w.visible_tabs().contains(&tab)).map(|w| w.id).collect();
+                for w in showing {
+                    crate::hud::hide_hover(self, w);
+                }
                 if let Some(t) = self.session.tabs.get_mut(&tab) {
                     if host_of(&t.url) != host_of(&url) {
                         t.favicon = None;
@@ -1372,6 +1376,9 @@ impl App {
 
     fn tick(&mut self) {
         crate::dev::poll(self);
+        for w in &self.windows {
+            w.place_traffic_lights(self.session.settings.sidebar_width, self.session.settings.sidebar_right);
+        }
         crate::content::tick(self);
         crate::features::tick(self);
         if crate::downloads::active() && crate::downloads::poll_progress() {
