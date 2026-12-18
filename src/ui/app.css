@@ -286,7 +286,9 @@ body.fullscreen .lights { width: 4px; }
   border-radius: 6px;
   padding: 4px 6px;
   margin-left: -6px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  width: auto;
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 60%, transparent);
   -webkit-user-select: text;
   user-select: text;

@@ -789,7 +789,7 @@ function startDrag(e) {
   const ghost = src.cloneNode(true);
   ghost.classList.add('ghost');
   ghost.classList.remove('active', 'drop-into');
-  Object.assign(ghost.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px', display: '' });
+  Object.assign(ghost.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px', display: '', transformOrigin: `${d.ox}px ${d.oy}px` });
   document.body.appendChild(ghost);
   d.ghost = ghost;
   d.overlay = !S.overlayLocal;
