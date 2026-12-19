@@ -327,6 +327,11 @@ impl BrowserWindow {
         root.addSubview(&backdrop.view);
         show(&window, &backdrop, root.bounds());
         let chrome = ChromeView::new(id, mtm, hash);
+        if let Some(light) = objc2_app_kit::NSAppearance::appearanceNamed(unsafe { objc2_app_kit::NSAppearanceNameAqua }) {
+            use objc2_app_kit::NSAppearanceCustomization;
+            chrome.setAppearance(Some(&light));
+            backdrop.view.setAppearance(Some(&light));
+        }
         chrome.setFrame(root.bounds());
         chrome.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
         root.addSubview(&chrome);
