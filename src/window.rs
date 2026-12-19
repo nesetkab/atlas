@@ -527,6 +527,7 @@ impl BrowserWindow {
             return;
         }
         self.overlay = on;
+        self.chrome.set_drag_suspended(on);
         self.lingering = false;
         self.linger_ticket += 1;
         if on {

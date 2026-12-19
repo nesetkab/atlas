@@ -997,6 +997,12 @@ impl App {
                 return;
             }
             TabEvent::Finished => {
+                let empty = self.webview(tab).is_some_and(|wv| unsafe { wv.title() }.map_or(true, |t| t.to_string().is_empty()));
+                if empty {
+                    if let Some(t) = self.session.tabs.get_mut(&tab) {
+                        t.title.clear();
+                    }
+                }
                 crate::bench::mark("tab-finished");
                 if self.keeps_history(tab) && !self.is_incognito_tab(tab) {
                     if let Some(t) = self.session.tabs.get(&tab) {

@@ -127,7 +127,7 @@
   function render(force) {
     if (!L.open) return;
     panel.dataset.sec = L.sec;
-    for (const b of panel.querySelectorAll('[data-sec]')) b.classList.toggle('on', b.dataset.sec === L.sec);
+    for (const b of panel.querySelectorAll('button[data-sec]')) b.classList.toggle('on', b.dataset.sec === L.sec);
     let sig, html;
     if (L.sec === 'downloads') {
       const items = downloads();
@@ -231,7 +231,7 @@
 
   panel.addEventListener('click', (e) => {
     if (L.dragging) return;
-    const sec = e.target.closest('[data-sec]');
+    const sec = e.target.closest('button[data-sec]');
     if (sec) {
       if (sec.dataset.sec !== L.sec) { L.sec = sec.dataset.sec; render(true); }
       return;
@@ -262,7 +262,7 @@
   });
 
   panel.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.target.closest('[data-lib], [data-sec]')) return;
+    if (e.button !== 0 || e.target.closest('[data-lib], button[data-sec]')) return;
     const item = e.target.closest('.lib-row[data-path], .lib-tile');
     if (item) L.press = { item, x: e.clientX, y: e.clientY };
   });

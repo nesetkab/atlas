@@ -91,7 +91,9 @@
       setTimeout(() => cmd('openLocation'), 60);
     } else if ((k === 'incognito' || k === 'normal') && S.win.active == null) {
       prompted = true;
-      setTimeout(() => cmd('newTab'), 60);
+      setTimeout(() => {
+        if (S.win && S.win.active == null && !S.palette) cmd('newTab');
+      }, 400);
     } else if (S.win.active != null) {
       prompted = true;
     }

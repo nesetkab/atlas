@@ -13,6 +13,7 @@ pub struct ChromeIvars {
     pub window: Cell<Id>,
     pub drag_rects: RefCell<Vec<[f64; 4]>>,
     pub drag_holes: RefCell<Vec<[f64; 4]>>,
+    pub drag_off: Cell<bool>,
 }
 
 define_class!(
@@ -70,8 +71,15 @@ impl ChromeView {
         let p = self.convertPoint_fromView(event.locationInWindow(), None);
         let h = self.bounds().size.height;
         let y = if self.isFlipped() { p.y } else { h - p.y };
+        if self.ivars().drag_off.get() {
+            return false;
+        }
         let hit = |r: &[f64; 4]| p.x >= r[0] && p.x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
         self.ivars().drag_rects.borrow().iter().any(hit) && !self.ivars().drag_holes.borrow().iter().any(hit)
+    }
+
+    pub fn set_drag_suspended(&self, off: bool) {
+        self.ivars().drag_off.set(off);
     }
 
     pub fn set_drag_rects(&self, rects: Vec<[f64; 4]>, holes: Vec<[f64; 4]>) {
@@ -104,7 +112,7 @@ impl ChromeView {
             config.setProcessPool(&crate::memory::process_pool(mtm));
             let _: () = msg_send![&*config.preferences(), setValue: &*NSNumber::new_bool(true), forKey: &*ns("developerExtrasEnabled")];
         }
-        let this = Self::alloc(mtm).set_ivars(ChromeIvars { window: Cell::new(window), drag_rects: RefCell::new(Vec::new()), drag_holes: RefCell::new(Vec::new()) });
+        let this = Self::alloc(mtm).set_ivars(ChromeIvars { window: Cell::new(window), drag_rects: RefCell::new(Vec::new()), drag_holes: RefCell::new(Vec::new()), drag_off: Cell::new(false) });
         let frame = NSRect::new(NSPoint::new(0.0, 0.0), objc2_foundation::NSSize::new(1200.0, 800.0));
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame, configuration: &*config] };
         unsafe {
