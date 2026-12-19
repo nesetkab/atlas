@@ -167,7 +167,7 @@ fn window_for_tab(app: &App, tab: Id) -> Option<Id> {
 }
 
 fn offer(app: &mut App, tab: Id, host: String, username: String, password: String) {
-    if app.is_incognito_tab(tab) {
+    if app.is_private(tab) {
         return;
     }
     let kind = classify(&host, &username, &password);

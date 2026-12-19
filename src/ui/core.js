@@ -36,6 +36,7 @@ const ICONS = {
   sun: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M3.6 12.4l1.05-1.05M11.35 4.65l1.05-1.05"/></svg>',
   moon: '<svg viewBox="0 0 16 16"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></svg>',
   auto: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>',
+  private: '<svg viewBox="0 0 16 16"><path d="M1.75 7.75h12.5M3.75 7.75l1.1-3.9a.9.9 0 0 1 1.1-.62L8 3.75l2.05-.52a.9.9 0 0 1 1.1.62l1.1 3.9"/><circle cx="5" cy="11.25" r="1.75"/><circle cx="11" cy="11.25" r="1.75"/><path d="M6.75 11.1c.8-.45 1.7-.45 2.5 0"/></svg>',
 };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -60,6 +61,7 @@ function tabTitle(t) {
 
 function faviconHTML(t, cls = 'favicon') {
   if (!t) return `<span class="${cls} letter">?</span>`;
+  if (t.private) return `<span class="${cls} private-ico" title="Private tab">${ICONS.private}</span>`;
   const letter = esc((hostOf(t.url)[0] || '•').toUpperCase());
   if (t.favicon) return `<img class="${cls}" src="${esc(t.favicon)}" data-letter="${letter}" onerror="this.outerHTML='<span class=&quot;${cls} letter&quot;>${letter}</span>'">`;
   if (t.url && t.url.startsWith('http')) return `<img class="${cls}" src="${esc(new URL(t.url).origin)}/favicon.ico" onerror="this.outerHTML='<span class=&quot;${cls} letter&quot;>${letter}</span>'">`;
@@ -92,7 +94,7 @@ function currentSpace() {
 }
 
 function themeIsDark(th) {
-  return th.mode === 'dark' || (th.mode !== 'light' && (S.win?.kind === 'incognito' || systemDark.matches));
+  return th.mode === 'dark' || (th.mode !== 'light' && systemDark.matches);
 }
 
 function themeColors(th) {

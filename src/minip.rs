@@ -137,7 +137,6 @@ pub fn tick(app: &mut App) {
 }
 
 fn push(app: &App) {
-    let private = crate::views::private_tabs(app);
     let order = candidates(app);
     for w in app.windows.iter().filter(|w| w.ready && w.kind == WindowKind::Normal) {
         let shown = w.shown_tabs();
@@ -147,7 +146,7 @@ fn push(app: &App) {
                 .iter()
                 .rev()
                 .copied()
-                .find(|t| !shown.contains(t) && !s.dismissed.contains(t) && s.meta.get(t).is_some_and(|m| m.has) && crate::views::window_sees(app, w, *t, &private))
+                .find(|t| !shown.contains(t) && !s.dismissed.contains(t) && s.meta.get(t).is_some_and(|m| m.has))
                 .map(|t| (t, s.meta.get(&t).cloned().unwrap_or_default()))
         });
         let payload = match pick {

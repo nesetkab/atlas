@@ -63,7 +63,6 @@ pub fn on_select(app: &mut App, win: Id, tab: Id) {
 
 fn list_for(app: &App, win: Id) -> Vec<Id> {
     let Some(w) = app.window(win) else { return Vec::new() };
-    let private = crate::views::private_tabs(app);
     let mut list: Vec<Id> = ORDER.with(|o| o.borrow().get(&win).cloned().unwrap_or_default());
     if let Some(a) = w.active {
         list.retain(|t| *t != a);
@@ -75,7 +74,7 @@ fn list_for(app: &App, win: Id) -> Vec<Id> {
             list.push(t);
         }
     }
-    list.retain(|t| app.session.tabs.contains_key(t) && crate::views::window_sees(app, w, *t, &private));
+    list.retain(|t| app.session.tabs.contains_key(t));
     list.truncate(12);
     list
 }
@@ -88,6 +87,7 @@ fn tab_info(app: &App, id: Id) -> Value {
         "url": t.map(|t| t.url.clone()).unwrap_or_default(),
         "favicon": t.and_then(|t| t.favicon.clone()),
         "audio": app.runtime.get(&id).is_some_and(|r| r.audio),
+        "private": t.is_some_and(|t| t.private),
     })
 }
 

@@ -1,8 +1,7 @@
 use crate::app::App;
-use crate::state::{Id, Location, Session};
+use crate::state::Id;
 use crate::window::BrowserWindow;
 use serde_json::Value;
-use std::collections::HashSet;
 
 pub fn init() {
     crate::sidebar::init();
@@ -60,23 +59,6 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) {
         || crate::atc::command(app, win, name, arg)
         || crate::passwords::command(app, win, name, arg)
         || crate::pages::command(app, win, name, arg);
-}
-
-pub fn strip_ephemeral(s: &mut Session) {
-    let gone: HashSet<Id> = s.spaces.iter().filter(|x| x.ephemeral).map(|x| x.id).collect();
-    s.spaces.retain(|x| !x.ephemeral);
-    let placed: HashSet<Id> = s.all_placed_tabs().into_iter().collect();
-    s.tabs.retain(|id, _| placed.contains(id));
-    s.closed.retain(|(_, loc)| match loc {
-        Location::Pinned { space, .. } | Location::Unpinned { space, .. } => !gone.contains(space),
-        Location::Favorites { .. } => true,
-    });
-    s.windows.retain(|w| !gone.contains(&w.space));
-    for w in &mut s.windows {
-        w.active = w.active.filter(|t| placed.contains(t));
-        w.split.retain(|t| placed.contains(t));
-    }
-    s.active_space = s.main_space();
 }
 
 pub fn on_special_window_closed(app: &mut App, w: &BrowserWindow) {

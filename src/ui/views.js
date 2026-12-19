@@ -50,7 +50,7 @@
 
   function renderBar() {
     const k = kind();
-    for (const c of ['normal', 'little', 'incognito', 'popup']) document.body.classList.toggle('vk-' + c, c === k);
+    for (const c of ['normal', 'little', 'popup']) document.body.classList.toggle('vk-' + c, c === k);
     if (k !== 'little' && k !== 'popup') {
       if (barSig) { bar.textContent = ''; barSig = ''; }
       return;
@@ -76,7 +76,7 @@
       `<div class="vbar-grow" data-drag></div>` +
       `<button class="vbar-host" data-vcmd="openLocation" title="${esc(t.url || '')}">${secure ? VI.lock : ''}<span>${esc(h || 'Search or enter URL')}</span></button>` +
       `<div class="vbar-grow" data-drag></div>` +
-      `<button class="vbar-open" data-vui="littleToMain" title="Move to the main window"${t.url ? '' : ' disabled'}>${VI.expand}<span>Open in Atlas</span></button>` +
+      `<button class="vbar-open" data-vui="littleToMain" title="Move to the main window (⌘O)"${t.url ? '' : ' disabled'}>${VI.expand}<span>Open in Atlas</span></button>` +
       `<button class="vbtn" data-vcmd="closeWindow" title="Close (⌘W)">${VI.close}</button>` +
       `<div class="vbar-progress${loading ? ' on' : ''}" style="width:${progress}%"></div>`;
     sendDragRects();
@@ -89,7 +89,7 @@
     if (k === 'little' && t && !t.url) {
       prompted = true;
       setTimeout(() => cmd('openLocation'), 60);
-    } else if ((k === 'incognito' || k === 'normal') && S.win.active == null) {
+    } else if (k === 'normal' && S.win.active == null) {
       prompted = true;
       setTimeout(() => {
         if (S.win && S.win.active == null && !S.palette) cmd('newTab');

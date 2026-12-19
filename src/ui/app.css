@@ -240,6 +240,11 @@ body.fullscreen .lights { width: 4px; }
 .favicon { width: 16px; height: 16px; border-radius: 3px; flex: none; object-fit: contain; }
 .favicon.letter { display: inline-flex; align-items: center; justify-content: center; font-size: 9.5px; font-weight: 700; color: white; background: color-mix(in oklab, var(--fg) 40%, transparent); border-radius: 4px; }
 :root[data-dark] .favicon.letter { color: #1b1c20; background: color-mix(in oklab, var(--fg) 60%, transparent); }
+.favicon.private-ico { display: inline-flex; align-items: center; justify-content: center; color: var(--fg-2); border-radius: 0; }
+.favicon.private-ico svg { width: 100%; height: 100%; }
+.tab.private.active { background: color-mix(in oklab, var(--active) 84%, #4a4f5c); }
+.tab.private.active .private-ico { color: var(--active-fg); }
+:root[data-dark] .tab.private.active { background: color-mix(in oklab, var(--active) 70%, #8b93a7 30%); }
 .spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 1.6px solid color-mix(in oklab, var(--fg) 18%, transparent); border-top-color: var(--fg-2); animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

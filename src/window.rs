@@ -7,7 +7,7 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{define_class, msg_send, AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath, NSColor, NSCursor, NSEvent,
+    NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath, NSColor, NSCursor, NSEvent,
     NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowDelegate, NSWindowButton, NSWindowOrderingMode, NSWindowStyleMask,
     NSWindowTitleVisibility,
 };
@@ -204,7 +204,6 @@ define_class!(
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum WindowKind {
     Normal,
-    Incognito,
     Little,
     Popup,
 }
@@ -213,7 +212,6 @@ impl WindowKind {
     pub fn name(self) -> &'static str {
         match self {
             WindowKind::Normal => "normal",
-            WindowKind::Incognito => "incognito",
             WindowKind::Little => "little",
             WindowKind::Popup => "popup",
         }
@@ -233,7 +231,6 @@ pub struct BrowserWindow {
     pub split: Vec<Id>,
     pub split_ratios: Vec<f64>,
     pub split_vertical: bool,
-    pub private: bool,
     pub peek: Option<crate::views::Peek>,
     dividers: Vec<Retained<SplitDivider>>,
     pub sidebar_visible: bool,
@@ -265,7 +262,6 @@ impl BrowserWindow {
         window.setTitlebarAppearsTransparent(true);
         window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
         window.setTitle(&ns(match kind {
-            WindowKind::Incognito => "Atlas Incognito",
             WindowKind::Little => "Little Atlas",
             WindowKind::Popup | WindowKind::Normal => "Atlas",
         }));
@@ -274,9 +270,6 @@ impl BrowserWindow {
             _ => NSSize::new(480.0, 360.0),
         });
         window.setBackgroundColor(Some(&NSColor::windowBackgroundColor()));
-        if kind == WindowKind::Incognito {
-            window.setAppearance(NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua }).as_deref());
-        }
         match frame {
             Some(f) => window.setFrame_display(f, false),
             None => window.center(),
@@ -286,7 +279,6 @@ impl BrowserWindow {
         window.setContentView(Some(&root));
         let hash = match kind {
             WindowKind::Little => "#little",
-            WindowKind::Incognito => "#incognito",
             WindowKind::Popup => "#popup",
             WindowKind::Normal => "",
         };
@@ -313,10 +305,9 @@ impl BrowserWindow {
             split: Vec::new(),
             split_ratios: Vec::new(),
             split_vertical: false,
-            private: kind == WindowKind::Incognito,
             peek: None,
             dividers: Vec::new(),
-            sidebar_visible: matches!(kind, WindowKind::Normal | WindowKind::Incognito),
+            sidebar_visible: kind == WindowKind::Normal,
             overlay: false,
             lingering: false,
             linger_ticket: 0,

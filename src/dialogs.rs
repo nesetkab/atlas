@@ -107,6 +107,23 @@ pub fn open_panel(webview: &WKWebView, params: &WKOpenPanelParameters, handler: 
     }
 }
 
+pub fn open_file(window: Option<&objc2_app_kit::NSWindow>, mtm: MainThreadMarker, done: impl Fn(Vec<String>) + 'static) {
+    let panel = NSOpenPanel::openPanel(mtm);
+    panel.setCanChooseFiles(true);
+    panel.setCanChooseDirectories(false);
+    panel.setAllowsMultipleSelection(true);
+    let p = panel.clone();
+    let block = RcBlock::new(move |r: NSModalResponse| {
+        if r == NSModalResponseOK {
+            done(p.URLs().iter().filter_map(|u| u.absoluteString().map(|s| s.to_string())).collect());
+        }
+    });
+    match window {
+        Some(w) => panel.beginSheetModalForWindow_completionHandler(w, &block),
+        None => panel.beginWithCompletionHandler(&block),
+    }
+}
+
 pub fn media_permission(webview: &WKWebView, origin: &WKSecurityOrigin, kind: WKMediaCaptureType, handler: &DynBlock<dyn Fn(WKPermissionDecision)>) {
     let mtm = MainThreadMarker::new().unwrap();
     let what = match kind {

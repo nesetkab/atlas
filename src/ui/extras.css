@@ -141,6 +141,7 @@
 .x-mru-host { font-size: 11px; opacity: 0.55; margin-top: 1px; }
 .x-mru-row.sel .x-mru-host { opacity: 0.8; }
 .x-mru-audio svg { width: 14px; height: 14px; opacity: 0.7; }
+.x-mru-row.sel .private-ico { color: inherit; }
 
 .x-cap { position: fixed; inset: 0; z-index: 27; display: none; cursor: crosshair; }
 .x-cap.on { display: block; }

@@ -152,8 +152,8 @@ fn theme_gradient(theme: &Theme, dark: bool) -> Gradient {
     }
 }
 
-pub fn theme_dark(theme: &Theme, incognito: bool, system_dark: bool) -> bool {
-    theme.mode == "dark" || (theme.mode != "light" && (incognito || system_dark))
+pub fn theme_dark(theme: &Theme, system_dark: bool) -> bool {
+    theme.mode == "dark" || (theme.mode != "light" && system_dark)
 }
 
 fn cg(c: Rgb, alpha: f64) -> Retained<CGColor> {

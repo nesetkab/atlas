@@ -10,7 +10,7 @@ fn dir() -> PathBuf {
 }
 
 fn kept(app: &App, id: Id) -> bool {
-    app.session.locate(id).is_some() && !app.is_incognito_tab(id)
+    app.session.locate(id).is_some() && !app.is_private(id)
 }
 
 pub fn load(tab: Id, url: &str) -> Option<Retained<AnyObject>> {

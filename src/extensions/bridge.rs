@@ -398,11 +398,6 @@ define_class!(
             done(handler);
         }
 
-        #[unsafe(method(isPrivateForWebExtensionContext:))]
-        fn is_private(&self, _c: &WKWebExtensionContext) -> bool {
-            win_info(self.ivars().id).is_some_and(|w| w.kind == WindowKind::Incognito)
-        }
-
         #[unsafe(method(frameForWebExtensionContext:))]
         fn frame(&self, _c: &WKWebExtensionContext) -> NSRect {
             win_info(self.ivars().id).map(|w| w.window.frame()).unwrap_or(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0)))
@@ -604,7 +599,7 @@ fn snapshot(app: &App) -> Mirror {
     let mut lists: Vec<Vec<Id>> = vec![Vec::new(); app.windows.len()];
     let mut owner: HashMap<Id, usize> = HashMap::new();
     let place = |t: Id, wi: Option<usize>, lists: &mut Vec<Vec<Id>>, owner: &mut HashMap<Id, usize>, loose: &mut Vec<Id>| {
-        if !app.session.tabs.contains_key(&t) || owner.contains_key(&t) || loose.contains(&t) {
+        if !app.session.tabs.get(&t).is_some_and(|d| !d.private) || owner.contains_key(&t) || loose.contains(&t) {
             return;
         }
         match wi {
@@ -671,7 +666,7 @@ fn snapshot(app: &App) -> Mirror {
         .map(|(w, list)| WinInfo {
             id: w.id,
             tabs: list,
-            active: w.active.filter(|a| app.session.tabs.contains_key(a)),
+            active: w.active.filter(|a| app.session.tabs.get(a).is_some_and(|d| !d.private)),
             kind: w.kind,
             ready: w.ready,
             fullscreen: w.fullscreen,

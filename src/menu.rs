@@ -29,6 +29,16 @@ define_class!(
             };
             dispatch(Event::Command { name, arg });
         }
+
+        #[unsafe(method(validateMenuItem:))]
+        fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
+            let open_file = item.representedObject().and_then(|o| o.downcast_ref::<NSString>().map(|s| s.to_string())).is_some_and(|s| s == "openFile");
+            if open_file {
+                let little = crate::app::key_window_kind() == Some(crate::window::WindowKind::Little);
+                item.setTitle(&ns(if little { "Open in Atlas" } else { "Open File…" }));
+            }
+            true
+        }
     }
 );
 
@@ -46,7 +56,7 @@ fn reserved(event: &NSEvent) -> bool {
     let Some(key) = event.charactersIgnoringModifiers().map(|s| s.to_string().to_lowercase()) else { return false };
     let Some(c) = key.chars().next() else { return false };
     if cmd && !ctrl {
-        return matches!(c, 't' | 'w' | 'n' | 'l')
+        return matches!(c, 't' | 'w' | 'n' | 'l' | 'o')
             || (!opt && !shift && c.is_ascii_digit() && c != '0')
             || (opt && matches!(c, '\u{F700}'..='\u{F703}'));
     }
@@ -159,10 +169,11 @@ pub fn install(mtm: MainThreadMarker) {
         &[
             Cmd("New Tab", "newTab", "t", CMD),
             Cmd("New Window", "newWindow", "n", CMD),
-            Cmd("New Incognito Window", "newIncognito", "n", CMD | SHIFT),
+            Cmd("New Private Tab", "newPrivateTab", "n", CMD | SHIFT),
             Cmd("New Little Atlas", "littleArc", "n", CMD | OPT),
             Cmd("New Note", "newNote", "", 0),
             Sep,
+            Cmd("Open File…", "openFile", "o", CMD),
             Cmd("Open Location…", "openLocation", "l", CMD),
             Cmd("Close Tab", "closeTab", "w", CMD),
             Cmd("Close Window", "closeWindow", "w", CMD | SHIFT),
