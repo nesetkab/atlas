@@ -32,6 +32,7 @@ body.overlay .palette-wrap.on, .palette-wrap.on.closing { display: block; }
 .picon { display: flex; color: var(--p-faint); }
 .picon svg { width: 18px; height: 18px; }
 .picon.off { display: none; }
+.palette.private .picon { color: var(--panel-fg); }
 .pchip {
   display: none;
   align-items: center;

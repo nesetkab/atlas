@@ -25,6 +25,8 @@ pub struct DownloadItem {
     pub missing: bool,
     #[serde(skip)]
     handle: Option<Retained<WKDownload>>,
+    #[serde(skip)]
+    private: bool,
 }
 
 thread_local! {
@@ -47,7 +49,7 @@ fn load() -> Vec<DownloadItem> {
 }
 
 fn persist() {
-    let items: Vec<DownloadItem> = ITEMS.with(|i| i.borrow().iter().filter(|d| d.handle.is_none()).take(200).cloned().collect());
+    let items: Vec<DownloadItem> = ITEMS.with(|i| i.borrow().iter().filter(|d| d.handle.is_none() && !d.private).take(200).cloned().collect());
     if let Ok(json) = serde_json::to_vec(&items) {
         let _ = std::fs::write(store_path(), json);
     }
@@ -60,6 +62,7 @@ fn ptr(d: &WKDownload) -> *const WKDownload {
 pub fn begin(download: &WKDownload) {
     unsafe { download.setDelegate(Some(&*crate::tab::download_delegate())) };
     let source = unsafe { download.originalRequest().and_then(|r| r.URL()) };
+    let private = unsafe { download.webView() }.is_some_and(|wv| unsafe { !wv.configuration().websiteDataStore().isPersistent() });
     let id = NEXT.with(|n| {
         let v = n.get();
         n.set(v + 1);
@@ -78,6 +81,7 @@ pub fn begin(download: &WKDownload) {
                 started: now_ms(),
                 missing: false,
                 handle: Some(download.retain()),
+                private,
             },
         )
     });

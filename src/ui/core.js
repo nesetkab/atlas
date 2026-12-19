@@ -33,6 +33,7 @@ const ICONS = {
   dots: '<svg viewBox="0 0 16 16"><circle cx="4" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12" cy="8" r=".6"/></svg>',
   folderOpen: '<svg viewBox="0 0 16 16"><path d="M2 11.5v-7A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4A1.5 1.5 0 0 1 13.5 6v.5"/><path d="M2 11.5 3.6 7.6A1.5 1.5 0 0 1 5 6.5h8.6a.9.9 0 0 1 .84 1.23L13 11.6a2 2 0 0 1-1.86 1.4H3.5A1.5 1.5 0 0 1 2 11.5z"/></svg>',
   minus: '<svg viewBox="0 0 16 16"><path d="M4.5 8h7"/></svg>',
+  private: '<svg viewBox="0 0 16 16"><path d="M1.75 7.75h12.5M3.75 7.75l1.1-3.9a.9.9 0 0 1 1.1-.62L8 3.75l2.05-.52a.9.9 0 0 1 1.1.62l1.1 3.9"/><circle cx="5" cy="11.25" r="1.75"/><circle cx="11" cy="11.25" r="1.75"/><path d="M6.75 11.1c.8-.45 1.7-.45 2.5 0"/></svg>',
 };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -57,6 +58,7 @@ function tabTitle(t) {
 
 function faviconHTML(t, cls = 'favicon') {
   if (!t) return `<span class="${cls} letter">?</span>`;
+  if (t.private) return `<span class="${cls} private-ico" title="Private tab">${ICONS.private}</span>`;
   const letter = esc((hostOf(t.url)[0] || '•').toUpperCase());
   if (t.favicon) return `<img class="${cls}" src="${esc(t.favicon)}" data-letter="${letter}" onerror="this.outerHTML='<span class=&quot;${cls} letter&quot;>${letter}</span>'">`;
   if (t.url && t.url.startsWith('http')) return `<img class="${cls}" src="${esc(new URL(t.url).origin)}/favicon.ico" onerror="this.outerHTML='<span class=&quot;${cls} letter&quot;>${letter}</span>'">`;
@@ -72,9 +74,7 @@ function currentSpace() {
 
 function applyAppearance() {
   const root = document.documentElement;
-  const incognito = S.win?.kind === 'incognito';
-  root.toggleAttribute('data-incognito', incognito);
-  root.toggleAttribute('data-dark', incognito || systemDark.matches);
+  root.toggleAttribute('data-dark', systemDark.matches);
 }
 
 function layoutFrame() {

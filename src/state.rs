@@ -17,6 +17,8 @@ pub struct TabData {
     pub pinned_url: Option<String>,
     pub last_active: u64,
     pub created: u64,
+    #[serde(skip)]
+    pub private: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -45,7 +47,6 @@ pub struct Space {
     pub pinned: Vec<Node>,
     pub unpinned: Vec<Id>,
     pub last_tab: Option<Id>,
-    pub ephemeral: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -157,6 +158,29 @@ impl Session {
         }
     }
 
+    pub fn without_private(&self) -> Session {
+        let mut s = self.clone();
+        let gone: std::collections::HashSet<Id> = s.tabs.values().filter(|t| t.private).map(|t| t.id).collect();
+        if gone.is_empty() {
+            return s;
+        }
+        s.tabs.retain(|id, _| !gone.contains(id));
+        s.favorites.retain(|id| !gone.contains(id));
+        let tabs = &s.tabs;
+        for space in &mut s.spaces {
+            space.unpinned.retain(|id| !gone.contains(id));
+            retain_nodes(&mut space.pinned, tabs);
+            space.last_tab = space.last_tab.filter(|t| !gone.contains(t));
+        }
+        s.closed.retain(|(d, _)| !gone.contains(&d.id));
+        s.archived.retain(|d| !gone.contains(&d.id));
+        for w in &mut s.windows {
+            w.active = w.active.filter(|t| !gone.contains(t));
+            w.split.retain(|t| !gone.contains(t));
+        }
+        s
+    }
+
     pub fn alloc_id(&mut self) -> Id {
         self.next_id += 1;
         self.next_id
@@ -169,7 +193,6 @@ impl Session {
             let id = self.alloc_id();
             self.profiles.push(Profile { id, name: "Default".into(), store: None });
         }
-        self.spaces.retain(|s| !s.ephemeral);
         if self.spaces.is_empty() {
             let profile = self.profiles[0].id;
             let id = self.alloc_id();
@@ -223,7 +246,7 @@ impl Session {
     }
 
     pub fn main_space(&self) -> Id {
-        self.spaces.iter().find(|s| !s.ephemeral).map(|s| s.id).unwrap_or(self.active_space)
+        self.spaces.first().map(|s| s.id).unwrap_or(self.active_space)
     }
 
     pub fn all_placed_tabs(&self) -> Vec<Id> {
@@ -490,6 +513,30 @@ mod tests {
         assert_eq!(s.locate(b), Some(Location::Pinned { space, folder: Some(fid), index: 0 }));
         assert_eq!(s.space_tab_order(space), vec![a, b]);
         assert_eq!(s.remove_folder(space, fid), vec![b]);
+    }
+
+    #[test]
+    fn private_tabs_never_saved() {
+        let mut s = Session::default();
+        s.repair();
+        let space = s.spaces[0].id;
+        let a = s.new_tab("https://a.com");
+        let b = s.new_tab("https://secret.com");
+        s.attach(a, &Location::Unpinned { space, index: 0 });
+        s.attach(b, &Location::Unpinned { space, index: 0 });
+        s.tabs.get_mut(&b).unwrap().private = true;
+        s.space_mut(space).unwrap().last_tab = Some(b);
+        s.windows.push(SavedWindow { space, active: Some(b), split: vec![a, b], ..Default::default() });
+        let out = s.without_private();
+        assert!(!out.tabs.contains_key(&b));
+        assert_eq!(out.space(space).unwrap().unpinned, vec![a]);
+        assert_eq!(out.space(space).unwrap().last_tab, None);
+        assert_eq!(out.windows[0].active, None);
+        assert_eq!(out.windows[0].split, vec![a]);
+        let json = serde_json::to_string(&out).unwrap();
+        assert!(!json.contains("secret.com"));
+        let full = serde_json::to_string(&s).unwrap();
+        assert!(!full.contains("\"private\""));
     }
 
     #[test]

@@ -69,7 +69,6 @@ pub struct Card {
 pub enum Tone {
     Light,
     Dark,
-    Incognito,
 }
 
 struct Palette {
@@ -93,12 +92,6 @@ fn palette(tone: Tone) -> Palette {
             ring: [226.0, 150.0, 177.0],
             grain: 0.09,
         },
-        Tone::Incognito => Palette {
-            stops: [[46.0, 45.0, 49.0], [36.0, 35.0, 39.0], [28.0, 27.0, 30.0]],
-            panel: [38.0, 37.0, 41.0],
-            ring: [170.0, 170.0, 178.0],
-            grain: 0.09,
-        },
     }
 }
 
@@ -110,7 +103,6 @@ pub struct Backdrop {
     cards: RefCell<Vec<(Retained<CALayer>, Retained<CALayer>)>>,
     shown: RefCell<Vec<Card>>,
     tone: Cell<Option<Tone>>,
-    incognito: bool,
     flat: bool,
 }
 
@@ -197,7 +189,7 @@ fn shared_noise() -> Option<Retained<CGColor>> {
 }
 
 impl Backdrop {
-    pub fn new(frame: NSRect, flat: bool, incognito: bool, mtm: MainThreadMarker) -> Self {
+    pub fn new(frame: NSRect, flat: bool, mtm: MainThreadMarker) -> Self {
         let view: Retained<BackdropView> = unsafe { msg_send![BackdropView::alloc(mtm), initWithFrame: frame] };
         let host = CALayer::new();
         host.setGeometryFlipped(true);
@@ -220,15 +212,12 @@ impl Backdrop {
             cards: RefCell::new(Vec::new()),
             shown: RefCell::new(Vec::new()),
             tone: Cell::new(None),
-            incognito,
             flat,
         }
     }
 
     pub fn sync_appearance(&self) {
-        let tone = if self.incognito {
-            Tone::Incognito
-        } else if crate::hud::is_dark(&self.view) {
+        let tone = if crate::hud::is_dark(&self.view) {
             Tone::Dark
         } else {
             Tone::Light

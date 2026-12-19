@@ -12,6 +12,8 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
 
+pub const PRIVATE_STORE: &str = "private";
+
 const OBSERVED: &[&str] = &["title", "URL", "estimatedProgress", "loading", "canGoBack", "canGoForward"];
 
 const TAB_SCRIPT: &str = include_str!("ui/tab.js");
@@ -410,7 +412,7 @@ pub fn data_store(store: Option<&str>, mtm: MainThreadMarker) -> Retained<WKWebs
         let ds = unsafe {
             match store {
                 None => WKWebsiteDataStore::defaultDataStore(mtm),
-                Some(s) if s.starts_with("ephemeral") => WKWebsiteDataStore::nonPersistentDataStore(mtm),
+                Some(PRIVATE_STORE) => WKWebsiteDataStore::nonPersistentDataStore(mtm),
                 Some(uuid) => match NSUUID::from_string(&ns(uuid)) {
                     Some(id) => WKWebsiteDataStore::dataStoreForIdentifier(&id, mtm),
                     None => WKWebsiteDataStore::defaultDataStore(mtm),
@@ -422,8 +424,13 @@ pub fn data_store(store: Option<&str>, mtm: MainThreadMarker) -> Retained<WKWebs
     })
 }
 
-pub fn drop_store(key: &str) {
-    with_shared(|s| s.stores.borrow_mut().remove(key));
+pub fn wipe_store(key: &str, mtm: MainThreadMarker) {
+    let Some(ds) = with_shared(|s| s.stores.borrow_mut().remove(key)) else { return };
+    unsafe {
+        let types = WKWebsiteDataStore::allWebsiteDataTypes(mtm);
+        let block = block2::RcBlock::new(|| {});
+        ds.removeDataOfTypes_modifiedSince_completionHandler(&types, &objc2_foundation::NSDate::distantPast(), &block);
+    }
 }
 
 pub fn new_configuration(store: &WKWebsiteDataStore, mtm: MainThreadMarker) -> Retained<WKWebViewConfiguration> {
@@ -435,7 +442,9 @@ pub fn new_configuration(store: &WKWebsiteDataStore, mtm: MainThreadMarker) -> R
         config.setProcessPool(&crate::memory::process_pool(mtm));
         config.setApplicationNameForUserAgent(Some(&ns("Version/26.0 Safari/605.1.15")));
         config.setURLSchemeHandler_forURLScheme(Some(ProtocolObject::from_ref(&*scheme_handler())), &ns("atlas"));
-        crate::extensions::configure(&config);
+        if store.isPersistent() {
+            crate::extensions::configure(&config);
+        }
         let prefs = config.preferences();
         prefs.setElementFullscreenEnabled(true);
         prefs.setTabFocusesLinks(false);
@@ -496,8 +505,12 @@ pub fn destroy(webview: &WKWebView) {
 }
 
 pub fn load(webview: &WKWebView, url: &str) {
-    if let Some(u) = nsurl(url) {
-        unsafe {
+    let Some(u) = nsurl(url) else { return };
+    unsafe {
+        if u.isFileURL() {
+            let dir = u.URLByDeletingLastPathComponent().unwrap_or_else(|| u.clone());
+            webview.loadFileURL_allowingReadAccessToURL(&u, &dir);
+        } else {
             webview.loadRequest(&NSURLRequest::requestWithURL(&u));
         }
     }

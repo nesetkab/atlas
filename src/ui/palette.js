@@ -2,7 +2,7 @@
 
 const COMMANDS = [
   { name: 'New Window', cmd: 'newWindow', k: '⌘N' },
-  { name: 'New Incognito Window', cmd: 'newIncognito', k: '⇧⌘N' },
+  { name: 'New Private Tab', cmd: 'newPrivateTab', k: '⇧⌘N' },
   { name: 'New Little Atlas', cmd: 'littleArc', k: '⌥⌘N' },
   { name: 'Copy URL', cmd: 'copyUrl', k: '⇧⌘C' },
   { name: 'Toggle Sidebar', cmd: 'toggleSidebar', k: '⌘S' },
@@ -154,6 +154,8 @@ function openPalette(mode, url) {
   wrap.classList.remove('closing');
   $('presults').textContent = '';
   P.rows.clear();
+  $('palette').classList.toggle('private', mode === 'private');
+  $('picon').innerHTML = mode === 'private' ? ICONS.private : ICONS.search;
   wrap.classList.add('on');
   const input = $('pinput');
   input.value = P.untouched ? url : '';
@@ -185,7 +187,7 @@ function setSite(site) {
   chip.textContent = site ? site.name : '';
   chip.classList.toggle('on', !!site);
   $('picon').classList.toggle('off', !!site);
-  $('pinput').placeholder = site ? `Search ${site.name}…` : 'Search or Enter URL…';
+  $('pinput').placeholder = site ? `Search ${site.name}…` : S.palette?.mode === 'private' ? 'Private Tab — Search or Enter URL…' : 'Search or Enter URL…';
 }
 
 function onInput(e) {
@@ -463,6 +465,7 @@ function select(i) {
 function runResult(r, alt) {
   if (!r) return;
   const newTab = S.palette?.mode !== 'current' || alt;
+  const priv = S.palette?.mode === 'private';
   if (r.kind === 'site') {
     setSite(r.site);
     $('pinput').value = '';
@@ -479,8 +482,8 @@ function runResult(r, alt) {
   closePalette();
   if (r.kind === 'tab') post({ t: 'selectTab', id: r.id });
   else if (r.kind === 'cmd') cmd(r.cmd);
-  else if (r.kind === 'url' || r.kind === 'go') post({ t: 'navigate', input: r.url, newTab });
-  else post({ t: 'navigate', input: r.input, newTab });
+  else if (r.kind === 'url' || r.kind === 'go') post({ t: 'navigate', input: r.url, newTab, private: priv });
+  else post({ t: 'navigate', input: r.input, newTab, private: priv });
 }
 
 const pinput = $('pinput');

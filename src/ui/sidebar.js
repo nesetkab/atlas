@@ -42,7 +42,7 @@ function tabRow(id, opts = {}) {
   const split = (S.win?.split || []).length > 1 && S.win.split.includes(id);
   const drifted = pinned && t.pinnedUrl && t.url && hostOf(t.pinnedUrl) !== hostOf(t.url);
   const keep = ['enter'].filter((c) => el.classList.contains(c)).map((c) => ' ' + c).join('');
-  el.className = 'tab' + (active ? ' active' : '') + (t.loaded ? '' : ' unloaded') + (t.audio ? ' playing' : '') + (t.muted ? ' muted' : '') + (split ? ' split-member' : '') + (drifted ? ' drifted' : '') + keep;
+  el.className = 'tab' + (active ? ' active' : '') + (t.loaded ? '' : ' unloaded') + (t.audio ? ' playing' : '') + (t.muted ? ' muted' : '') + (split ? ' split-member' : '') + (drifted ? ' drifted' : '') + (t.private ? ' private' : '') + keep;
   const icon = tabIcon(t);
   const title = tabTitle(t);
   const sig = [icon, title, t.muted, pinned, drifted].join('|');
@@ -490,6 +490,7 @@ function startDrag(e) {
   const src = d.src;
   d.kind = src.matches('.folder-head') ? 'folder' : src.matches('.fav') ? 'fav' : 'tab';
   d.id = Number(d.kind === 'folder' ? src.dataset.folder : src.dataset.id);
+  d.private = d.kind === 'tab' && !!S.data.tabs[d.id]?.private;
   document.body.classList.add('dragging');
   clearTimeout(UI.peekOut);
   const r = src.getBoundingClientRect();
@@ -524,7 +525,7 @@ function hitTest(x, y) {
   const hasFav = favs.children.length > 0;
   const zoneTop = hasFav ? fr.top - 4 : $('urlbar').getBoundingClientRect().bottom - 8;
   const zoneBottom = hasFav ? fr.bottom + 4 : SB.track.getBoundingClientRect().top + 2;
-  if ((d.kind === 'tab' || d.kind === 'fav') && y >= zoneTop && y <= zoneBottom) {
+  if ((d.kind === 'tab' || d.kind === 'fav') && !d.private && y >= zoneTop && y <= zoneBottom) {
     const tiles = logicalChildren(favs);
     let index = tiles.length;
     for (let i = 0; i < tiles.length; i++) {
@@ -538,7 +539,7 @@ function hitTest(x, y) {
   const pr = SB.track.getBoundingClientRect();
   const py = y - pr.top + SB.track.scrollTop;
   const divMid = SB.divider.offsetTop + SB.divider.offsetHeight / 2;
-  if (py >= divMid && d.kind !== 'folder') {
+  if ((py >= divMid || d.private) && d.kind !== 'folder') {
     const rows = logicalChildren(SB.unpinned);
     let index = rows.length;
     for (let i = 0; i < rows.length; i++) if (py < rows[i].offsetTop + rows[i].offsetHeight / 2) { index = i; break; }

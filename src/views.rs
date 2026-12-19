@@ -1,5 +1,5 @@
 use crate::app::{dispatch, App, Event};
-use crate::state::{Id, Location, SavedWindow, Space};
+use crate::state::{Id, Location, SavedWindow};
 use crate::util::{host_of, ns};
 use crate::window::{BrowserWindow, RootView, WindowKind, GAP, MIN_PANE, POPUP_BAR};
 use block2::RcBlock;
@@ -7,7 +7,7 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAnimationContext, NSAnimatablePropertyContainer, NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSApplication, NSBezelStyle,
+    NSAnimationContext, NSAnimatablePropertyContainer, NSApplication, NSBezelStyle,
     NSBezierPath, NSButton, NSCellImagePosition, NSColor, NSEvent, NSEventMask, NSEventModifierFlags, NSFont, NSFontWeightMedium,
     NSImage, NSImageSymbolConfiguration, NSLineBreakMode, NSScreen, NSTextField, NSView, NSWorkspace,
 };
@@ -303,13 +303,16 @@ pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) -> bool {
 
 pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool {
     match name {
-        "newIncognito" => {
-            new_incognito(app);
-            return true;
-        }
         "littleArc" => {
             let url = arg.as_str().map(|s| app.resolve(s)).unwrap_or_default();
             open_little(app, &url);
+            return true;
+        }
+        "openFile" => {
+            match win.filter(|w| app.window(*w).is_some_and(|w| w.kind == WindowKind::Little)) {
+                Some(w) => little_to_main(app, w),
+                None => open_file(app, win),
+            }
             return true;
         }
         "setDefaultBrowser" => {
@@ -443,7 +446,7 @@ fn split_members(w: &BrowserWindow) -> Vec<Id> {
 
 fn split_view(app: &mut App, win: Id, with: Option<Id>) {
     let Some(w) = app.window(win) else { return };
-    if !matches!(w.kind, WindowKind::Normal | WindowKind::Incognito) {
+    if w.kind != WindowKind::Normal {
         return;
     }
     let Some(active) = w.active else {
@@ -600,7 +603,7 @@ pub fn link_wants_peek(tab: Id, url: &str, shift: bool) -> bool {
     }
     crate::app::with_app(|app| {
         let Some(w) = app.windows.iter().find(|w| w.shown_tabs().contains(&tab)) else { return false };
-        if !matches!(w.kind, WindowKind::Normal | WindowKind::Incognito) || w.peek.as_ref().is_some_and(|p| p.tab == tab) {
+        if w.kind != WindowKind::Normal || w.peek.as_ref().is_some_and(|p| p.tab == tab) {
             return false;
         }
         if shift {
@@ -621,7 +624,7 @@ pub fn peek_from_tab(app: &mut App, tab: Id, url: &str) {
 
 pub fn open_peek(app: &mut App, win: Id, url: &str) {
     let Some(w) = app.window(win) else { return };
-    if !matches!(w.kind, WindowKind::Normal | WindowKind::Incognito) {
+    if w.kind != WindowKind::Normal {
         return;
     }
     if let Some(tab) = w.peek.as_ref().map(|p| p.tab) {
@@ -632,7 +635,9 @@ pub fn open_peek(app: &mut App, win: Id, url: &str) {
         app.set_overlay(win, false);
     }
     crate::hud::hide_hover(app, win);
+    let private = app.window(win).and_then(|w| w.active).is_some_and(|t| app.is_private(t));
     let tab = app.session.new_tab(url);
+    app.set_private(tab, private);
     let Some(webview) = app.ensure_webview(tab, win) else {
         app.session.tabs.remove(&tab);
         return;
@@ -686,6 +691,7 @@ fn discard_tab(app: &mut App, tab: Id) {
     app.unload_tab(tab);
     app.runtime.remove(&tab);
     app.session.tabs.remove(&tab);
+    app.wipe_private_if_unused();
 }
 
 pub fn close_unplaced(app: &mut App, tab: Id) {
@@ -717,11 +723,7 @@ pub fn normal_window(app: &mut App) -> Id {
 
 pub fn route_select(app: &mut App, win: Id, tab: Id) -> Id {
     let kind = app.window(win).map(|w| w.kind);
-    let space = app.session.space_of_tab(tab);
-    let ephemeral = space.filter(|s| app.session.space(*s).is_some_and(|x| x.ephemeral));
-    let target = if let Some(s) = ephemeral {
-        app.windows.iter().find(|w| w.kind == WindowKind::Incognito && w.space == s).map(|w| w.id)
-    } else if app.session.locate(tab).is_none() {
+    let target = if app.session.locate(tab).is_none() {
         app.windows.iter().find(|w| w.shown_tabs().contains(&tab)).map(|w| w.id)
     } else if kind != Some(WindowKind::Normal) {
         Some(normal_window(app))
@@ -747,16 +749,12 @@ pub fn before_select(app: &mut App, win: Id, tab: Id) {
 }
 
 pub fn cascade_frame(app: &App, kind: WindowKind) -> Option<NSRect> {
-    let same = |k: WindowKind| match kind {
-        WindowKind::Normal | WindowKind::Incognito => matches!(k, WindowKind::Normal | WindowKind::Incognito),
-        _ => k == kind,
-    };
     let base = app
         .windows
         .iter()
-        .filter(|w| same(w.kind))
+        .filter(|w| w.kind == kind)
         .find(|w| w.is_key())
-        .or_else(|| app.windows.iter().rev().find(|w| same(w.kind)))?;
+        .or_else(|| app.windows.iter().rev().find(|w| w.kind == kind))?;
     let f = base.window.frame();
     Some(NSRect::new(NSPoint::new(f.origin.x + 26.0, f.origin.y - 26.0), f.size))
 }
@@ -797,7 +795,7 @@ pub fn restore_windows(app: &mut App) -> Option<Id> {
     let saved = std::mem::take(&mut app.session.windows);
     let mut last = None;
     for sw in saved {
-        if !app.session.space(sw.space).is_some_and(|s| !s.ephemeral) {
+        if app.session.space(sw.space).is_none() {
             continue;
         }
         let frame = NSRect::new(NSPoint::new(sw.frame[0], sw.frame[1]), NSSize::new(sw.frame[2], sw.frame[3]));
@@ -838,6 +836,21 @@ pub fn open_little(app: &mut App, url: &str) -> Id {
     win
 }
 
+fn open_file(app: &App, win: Option<Id>) {
+    let window = win.and_then(|w| app.window(w)).filter(|w| w.kind == WindowKind::Normal).map(|w| w.window.clone());
+    crate::dialogs::open_file(window.as_deref(), app.mtm, |urls| {
+        dispatch(Event::Async(Box::new(move |app| {
+            let win = normal_window(app);
+            for url in &urls {
+                app.open_in_new_tab(win, url, true);
+            }
+            if let Some(w) = app.window(win) {
+                w.window.makeKeyAndOrderFront(None);
+            }
+        })));
+    });
+}
+
 fn little_to_main(app: &mut App, win: Id) {
     let Some(w) = app.window(win).filter(|w| w.kind == WindowKind::Little) else { return };
     let Some(tab) = w.active else { return };
@@ -858,37 +871,11 @@ fn little_to_main(app: &mut App, win: Id) {
     }
 }
 
-pub fn new_incognito(app: &mut App) -> Id {
-    let profile = app.session.profiles.first().map(|p| p.id).unwrap_or(0);
-    let id = app.session.alloc_id();
-    app.session.spaces.push(Space {
-        id,
-        name: "Incognito".into(),
-        icon: String::new(),
-        profile,
-        ephemeral: true,
-        ..Default::default()
-    });
-    let frame = cascade_frame(app, WindowKind::Incognito);
-    let win = app.open_window_with(WindowKind::Incognito, id, frame);
-    app.mark_full();
-    win
-}
-
-pub fn incognito_store(app: &App, tab: Id, win: Id) -> Option<String> {
-    let space = app.session.space_of_tab(tab).filter(|s| app.session.space(*s).is_some_and(|x| x.ephemeral));
-    let w = app.window(win)?;
-    if let Some(s) = space {
-        return Some(format!("ephemeral-{s}"));
-    }
-    w.private.then(|| format!("ephemeral-{}", w.space))
-}
-
 pub fn open_popup_window(app: &mut App, opener: Id, config: &WKWebViewConfiguration, url: &str, size: (Option<f64>, Option<f64>)) -> Option<Retained<WKWebView>> {
     let parent = app.windows.iter().find(|w| w.shown_tabs().contains(&opener)).or(app.windows.first());
-    let (private, space, pf) = match parent {
-        Some(p) => (p.private, p.space, Some(p.window.frame())),
-        None => (false, app.session.main_space(), None),
+    let (space, pf) = match parent {
+        Some(p) => (p.space, Some(p.window.frame())),
+        None => (app.session.main_space(), None),
     };
     let w = size.0.unwrap_or(500.0).clamp(320.0, 1400.0);
     let h = size.1.unwrap_or(620.0).clamp(240.0, 1000.0) + POPUP_BAR;
@@ -900,14 +887,12 @@ pub fn open_popup_window(app: &mut App, opener: Id, config: &WKWebViewConfigurat
     });
     let win = app.open_window_with(WindowKind::Popup, space, frame);
     let tab = app.session.new_tab(url);
+    let private = app.is_private(opener);
+    app.set_private(tab, private);
     let webview = crate::tab::make_webview(tab, config, app.mtm);
     app.runtime.entry(tab).or_default().webview = Some(webview.clone());
     if let Some(bw) = app.window_mut(win) {
-        bw.private = private;
         bw.active = Some(tab);
-        if private {
-            bw.window.setAppearance(NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua }).as_deref());
-        }
     }
     app.layout(win);
     app.mark_full();
@@ -924,27 +909,6 @@ pub fn window_closed(app: &mut App, w: &BrowserWindow) {
 
 pub fn special_window_closed(app: &mut App, w: &BrowserWindow) {
     match w.kind {
-        WindowKind::Incognito => {
-            let space = w.space;
-            let still_open = app.windows.iter().any(|o| o.kind == WindowKind::Incognito && o.space == space);
-            if still_open {
-                return;
-            }
-            let tabs: Vec<Id> = app.session.space(space).map(|s| {
-                let mut out = s.unpinned.clone();
-                crate::state::collect_nodes(&s.pinned, &mut out);
-                out
-            }).unwrap_or_default();
-            for t in tabs {
-                app.unload_tab(t);
-                app.runtime.remove(&t);
-                app.session.tabs.remove(&t);
-            }
-            app.session.spaces.retain(|s| s.id != space);
-            app.session.closed.retain(|(_, loc)| !matches!(loc, Location::Unpinned { space: s, .. } | Location::Pinned { space: s, .. } if *s == space));
-            crate::tab::drop_store(&format!("ephemeral-{space}"));
-            app.mark_full();
-        }
         WindowKind::Little | WindowKind::Popup => {
             for t in w.visible_tabs() {
                 discard_tab(app, t);
@@ -952,28 +916,6 @@ pub fn special_window_closed(app: &mut App, w: &BrowserWindow) {
             app.mark_full();
         }
         WindowKind::Normal => {}
-    }
-}
-
-pub fn private_tabs(app: &App) -> HashSet<Id> {
-    let mut out = HashSet::new();
-    for s in app.session.spaces.iter().filter(|s| s.ephemeral) {
-        out.extend(s.unpinned.iter().copied());
-        let mut pinned = Vec::new();
-        crate::state::collect_nodes(&s.pinned, &mut pinned);
-        out.extend(pinned);
-    }
-    for w in app.windows.iter().filter(|w| w.private) {
-        out.extend(w.shown_tabs());
-    }
-    out
-}
-
-pub fn window_sees(app: &App, w: &BrowserWindow, tab: Id, private: &HashSet<Id>) -> bool {
-    if w.private {
-        app.session.space_of_tab(tab) == Some(w.space) || w.shown_tabs().contains(&tab)
-    } else {
-        !private.contains(&tab)
     }
 }
 
@@ -988,7 +930,6 @@ pub fn window_extra(app: &App, w: &BrowserWindow) -> Value {
         "panes": panes,
         "splitVertical": w.split_vertical,
         "splitRatios": w.split_ratios,
-        "private": w.private,
         "peek": w.peek.as_ref().map(|p| p.tab),
     })
 }

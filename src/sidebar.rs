@@ -76,14 +76,16 @@ fn tab_menu(app: &App, tab: Id) -> Vec<M> {
     let shown = app.windows.iter().any(|w| w.active == Some(tab));
     let drifted = t.pinned_url.as_ref().is_some_and(|p| p != &t.url);
     let mut out = vec![item("Copy Link", "copyLink", json!(tab)), M::Sep];
-    if !fav {
-        out.push(item(if pinned { "Unpin Tab" } else { "Pin Tab" }, "togglePin", json!(tab)));
+    if !t.private {
+        if !fav {
+            out.push(item(if pinned { "Unpin Tab" } else { "Pin Tab" }, "togglePin", json!(tab)));
+        }
+        out.push(item(if fav { "Remove from Favorites" } else { "Add to Favorites" }, "favorite", json!(tab)));
+        if drifted {
+            out.push(item("Go Back to Pinned URL", "resetPinned", json!(tab)));
+        }
+        out.push(M::Sep);
     }
-    out.push(item(if fav { "Remove from Favorites" } else { "Add to Favorites" }, "favorite", json!(tab)));
-    if drifted {
-        out.push(item("Go Back to Pinned URL", "resetPinned", json!(tab)));
-    }
-    out.push(M::Sep);
     out.push(item("Duplicate", "duplicateTab", json!(tab)));
     if (pinned || fav) && loaded && !shown {
         out.push(item("Unload", "unloadTab", json!(tab)));
@@ -91,7 +93,7 @@ fn tab_menu(app: &App, tab: Id) -> Vec<M> {
     out.push(M::Sep);
     if pinned || fav {
         out.push(item("Remove from Sidebar", "removeTab", json!(tab)));
-    } else {
+    } else if !t.private {
         out.push(item("Archive", "archiveTab", json!(tab)));
     }
     out.push(item(if pinned || fav { "Close (Unload)" } else { "Close Tab" }, "closeTabId", json!(tab)));
@@ -156,7 +158,7 @@ fn archive_ids(app: &mut App, ids: &[Id]) {
                     data.url = p;
                 }
             }
-            if !data.url.is_empty() {
+            if !data.url.is_empty() && !data.private {
                 app.session.archived.insert(0, data);
             }
         }
@@ -253,6 +255,7 @@ fn duplicate(app: &mut App, win: Id, tab: Id) {
     if let Some(t) = app.session.tabs.get_mut(&id) {
         t.title = src.title;
         t.favicon = src.favicon;
+        t.private = src.private;
     }
     app.select_tab(win, id);
 }
