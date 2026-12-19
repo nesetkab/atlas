@@ -147,12 +147,10 @@ pub fn handle_internal(app: &mut App, tab: Id, payload: Value) {
 }
 
 pub fn settings_state(app: &App) -> Value {
-    let theme = app.session.space(app.session.main_space()).map(|s| s.theme.clone()).unwrap_or_default();
     json!({
         "type": "settings",
         "settings": app.session.settings,
         "engines": crate::search::ENGINES,
-        "theme": theme,
         "shortcuts": shortcuts(app.mtm),
         "version": env!("CARGO_PKG_VERSION"),
         "isDefault": is_default_browser(),

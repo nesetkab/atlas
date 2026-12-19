@@ -1,5 +1,5 @@
 use crate::app::App;
-use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
+use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
 use objc2_foundation::{NSObjectProtocol, NSPoint};
 use serde_json::Value;
 
@@ -123,6 +123,16 @@ pub fn poll(app: &mut App) {
             post_mouse(app, &v, action);
         } else if let Some(out) = v["pids"].as_str() {
             let _ = std::fs::write(out, process_map(app));
+        } else if let Some(mode) = v["appearance"].as_str() {
+            let name = match mode {
+                "light" => Some(unsafe { NSAppearanceNameAqua }),
+                "dark" => Some(unsafe { NSAppearanceNameDarkAqua }),
+                _ => None,
+            };
+            NSApplication::sharedApplication(app.mtm).setAppearance(name.and_then(NSAppearance::appearanceNamed).as_deref());
+        } else if let Some(out) = v["lights"].as_str() {
+            let rows: Vec<Value> = app.windows.iter().map(|w| w.lights_debug()).collect();
+            let _ = std::fs::write(out, Value::Array(rows).to_string());
         } else if let Some(out) = v["dumpState"].as_str() {
             let _ = std::fs::write(out, serde_json::to_string_pretty(&app.session).unwrap_or_default());
         }

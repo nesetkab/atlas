@@ -674,7 +674,7 @@ fn snapshot(app: &App) -> Mirror {
             active: w.active.filter(|a| app.session.tabs.contains_key(a)),
             kind: w.kind,
             ready: w.ready,
-            fullscreen: w.fullscreen,
+            fullscreen: w.is_fullscreen(),
             window: w.window.clone(),
             chrome: w.chrome.clone(),
             closing: false,

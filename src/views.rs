@@ -1,5 +1,5 @@
 use crate::app::{dispatch, App, Event};
-use crate::state::{Id, Location, SavedWindow, Space, Theme};
+use crate::state::{Id, Location, SavedWindow, Space};
 use crate::util::{host_of, ns};
 use crate::window::{BrowserWindow, RootView, WindowKind, GAP, MIN_PANE, POPUP_BAR};
 use block2::RcBlock;
@@ -865,7 +865,6 @@ pub fn new_incognito(app: &mut App) -> Id {
         id,
         name: "Incognito".into(),
         icon: String::new(),
-        theme: Theme { color: "#3a3c42".into(), secondary: Some("#26272b".into()), mode: "dark".into(), intensity: 0.7 },
         profile,
         ephemeral: true,
         ..Default::default()

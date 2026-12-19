@@ -3,23 +3,29 @@ use crate::backdrop::{Backdrop, Card};
 use crate::chrome::ChromeView;
 use crate::state::Id;
 use crate::util::ns;
+use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
+use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{define_class, msg_send, AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath, NSColor, NSCursor, NSEvent,
-    NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowDelegate, NSWindowButton, NSWindowOrderingMode, NSWindowStyleMask,
+    NSAnimatablePropertyContainer, NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath, NSButton, NSColor, NSCursor, NSEvent,
+    NSTrackingArea, NSTrackingAreaOptions, NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowDelegate, NSWindowButton, NSWindowOrderingMode, NSWindowStyleMask,
     NSWindowTitleVisibility,
 };
-use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use objc2_web_kit::WKWebView;
 use std::cell::Cell;
+use std::ptr::NonNull;
 
 pub const MARGIN: f64 = 8.0;
 pub const GAP: f64 = 8.0;
 pub const LITTLE_BAR: f64 = 40.0;
 pub const POPUP_BAR: f64 = 30.0;
 pub const MIN_PANE: f64 = 160.0;
+pub const TOPBAR: f64 = 40.0;
+const LIGHTS_INSET: f64 = 6.0;
+const LIGHTS_GAP: f64 = 12.0;
+const LIGHTS: [NSWindowButton; 3] = [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton];
 
 define_class!(
     #[unsafe(super(NSView, objc2_app_kit::NSResponder, NSObject))]
@@ -189,17 +195,50 @@ define_class!(
             dispatch(Event::Window { window: self.ivars().window.get(), ev: WindowEvent::Focused });
         }
 
+        #[unsafe(method(windowDidResignKey:))]
+        fn did_resign_key(&self, _n: &NSNotification) {
+            dispatch(Event::Window { window: self.ivars().window.get(), ev: WindowEvent::Lights });
+        }
+
+        #[unsafe(method(windowWillEnterFullScreen:))]
+        fn will_enter_fullscreen(&self, _n: &NSNotification) {
+            dispatch(Event::Window { window: self.ivars().window.get(), ev: WindowEvent::Fullscreen(Fullscreen::Entering) });
+        }
+
         #[unsafe(method(windowDidEnterFullScreen:))]
         fn did_enter_fullscreen(&self, _n: &NSNotification) {
-            dispatch(Event::Window { window: self.ivars().window.get(), ev: WindowEvent::Fullscreen(true) });
+            dispatch(Event::Window { window: self.ivars().window.get(), ev: WindowEvent::Fullscreen(Fullscreen::On) });
+        }
+
+        #[unsafe(method(windowDidFailToEnterFullScreen:))]
+        fn fail_enter_fullscreen(&self, _n: &NSWindow) {
+            dispatch(Event::Window { window: self.ivars().window.get(), ev: WindowEvent::Fullscreen(Fullscreen::Off) });
+        }
+
+        #[unsafe(method(windowWillExitFullScreen:))]
+        fn will_exit_fullscreen(&self, _n: &NSNotification) {
+            dispatch(Event::Window { window: self.ivars().window.get(), ev: WindowEvent::Fullscreen(Fullscreen::Exiting) });
         }
 
         #[unsafe(method(windowDidExitFullScreen:))]
         fn did_exit_fullscreen(&self, _n: &NSNotification) {
-            dispatch(Event::Window { window: self.ivars().window.get(), ev: WindowEvent::Fullscreen(false) });
+            dispatch(Event::Window { window: self.ivars().window.get(), ev: WindowEvent::Fullscreen(Fullscreen::Off) });
+        }
+
+        #[unsafe(method(windowDidFailToExitFullScreen:))]
+        fn fail_exit_fullscreen(&self, _n: &NSWindow) {
+            dispatch(Event::Window { window: self.ivars().window.get(), ev: WindowEvent::Fullscreen(Fullscreen::On) });
         }
     }
 );
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Fullscreen {
+    Off,
+    Entering,
+    On,
+    Exiting,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum WindowKind {
@@ -241,7 +280,9 @@ pub struct BrowserWindow {
     pub lingering: bool,
     pub linger_ticket: u64,
     pub ready: bool,
-    pub fullscreen: bool,
+    pub fullscreen: Fullscreen,
+    pub peek_sidebar: bool,
+    lights_observer: Option<Retained<AnyObject>>,
     pub mounted: Vec<(Id, Retained<WKWebView>)>,
 }
 
@@ -290,7 +331,7 @@ impl BrowserWindow {
             WindowKind::Popup => "#popup",
             WindowKind::Normal => "",
         };
-        let backdrop = Backdrop::new(root.bounds(), kind == WindowKind::Popup, mtm);
+        let backdrop = Backdrop::new(root.bounds(), kind == WindowKind::Popup, kind == WindowKind::Incognito, mtm);
         root.addSubview(&backdrop.view);
         show(&window, &backdrop, root.bounds());
         let chrome = ChromeView::new(id, mtm, hash);
@@ -300,6 +341,7 @@ impl BrowserWindow {
         let delegate: Retained<WindowDelegate> =
             unsafe { msg_send![super(WindowDelegate::alloc(mtm).set_ivars(WindowDelegateIvars { window: Cell::new(id) })), init] };
         window.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+        let lights_observer = observe_lights(&window, id);
         BrowserWindow {
             id,
             kind,
@@ -321,9 +363,15 @@ impl BrowserWindow {
             lingering: false,
             linger_ticket: 0,
             ready: false,
-            fullscreen: false,
+            fullscreen: Fullscreen::Off,
+            peek_sidebar: false,
+            lights_observer,
             mounted: Vec::new(),
         }
+    }
+
+    pub fn is_fullscreen(&self) -> bool {
+        matches!(self.fullscreen, Fullscreen::Entering | Fullscreen::On)
     }
 
     pub fn content_rect(&self, sidebar_width: f64, sidebar_right: bool) -> NSRect {
@@ -488,28 +536,97 @@ impl BrowserWindow {
         self.place_traffic_lights(sidebar_width, sidebar_right);
     }
 
+    fn lights_anchor(&self, sidebar_width: f64, sidebar_right: bool) -> Option<(Option<f64>, f64)> {
+        let w = self.root.bounds().size.width;
+        match self.kind {
+            WindowKind::Little => Some((None, LITTLE_BAR / 2.0)),
+            WindowKind::Popup => Some((None, POPUP_BAR / 2.0)),
+            _ if self.sidebar_visible => {
+                let left = if sidebar_right { w - sidebar_width + 6.0 } else { MARGIN };
+                Some((Some(left + LIGHTS_INSET), TOPBAR / 2.0))
+            }
+            _ if self.peek_sidebar => {
+                let left = if sidebar_right { w - sidebar_width } else { MARGIN * 2.0 };
+                Some((Some(left + LIGHTS_INSET), MARGIN + TOPBAR / 2.0))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn lights_width(&self) -> f64 {
+        let buttons = self.light_buttons();
+        let Some(base) = native_lights(&buttons) else { return 0.0 };
+        let last = buttons.last().map(|b| b.frame().size.width).unwrap_or(0.0);
+        (base[2] - base[0] + last + LIGHTS_GAP).round()
+    }
+
+    pub fn lights_debug(&self) -> serde_json::Value {
+        let rects: Vec<serde_json::Value> = self
+            .light_buttons()
+            .iter()
+            .map(|b| {
+                let r = self.root.convertRect_fromView(b.bounds(), Some(b));
+                serde_json::json!({ "x": r.origin.x, "y": r.origin.y, "w": r.size.width, "h": r.size.height, "hidden": b.isHidden(), "alpha": b.alphaValue() })
+            })
+            .collect();
+        serde_json::json!({ "id": self.id, "kind": self.kind.name(), "fullscreen": format!("{:?}", self.fullscreen), "lights": rects })
+    }
+
+    fn light_buttons(&self) -> Vec<Retained<NSButton>> {
+        LIGHTS.iter().filter_map(|k| self.window.standardWindowButton(*k)).collect()
+    }
+
     pub fn place_traffic_lights(&self, sidebar_width: f64, sidebar_right: bool) {
-        let buttons = [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton];
-        let shift = if sidebar_right && self.sidebar_visible && self.kind == WindowKind::Normal {
-            self.root.bounds().size.width - sidebar_width - 2.0
-        } else {
-            0.0
-        };
-        TRAFFIC_X.with(|cell| {
-            for (i, kind) in buttons.into_iter().enumerate() {
-                let Some(button) = self.window.standardWindowButton(kind) else { continue };
-                let mut origin = button.frame().origin;
-                let base = {
-                    let mut known = cell.borrow_mut();
-                    *known[i].get_or_insert(origin.x)
-                };
-                let x = base + shift;
-                if (origin.x - x).abs() > 0.5 {
-                    origin.x = x;
-                    button.setFrameOrigin(origin);
+        let buttons = self.light_buttons();
+        if buttons.len() != LIGHTS.len() {
+            return;
+        }
+        let moving = matches!(self.fullscreen, Fullscreen::Entering | Fullscreen::Exiting);
+        if self.fullscreen == Fullscreen::On {
+            for b in &buttons {
+                if b.isHidden() {
+                    b.setHidden(false);
+                }
+                b.setAlphaValue(1.0);
+            }
+            return;
+        }
+        let anchor = if moving { None } else { self.lights_anchor(sidebar_width, sidebar_right) };
+        let Some((x, cy)) = anchor else {
+            for b in &buttons {
+                if !b.isHidden() {
+                    b.setHidden(true);
                 }
             }
-        });
+            return;
+        };
+        let Some(base) = native_lights(&buttons) else { return };
+        let Some(bar) = (unsafe { buttons[0].superview() }) else { return };
+        let size = buttons[0].frame().size;
+        if let Some(container) = unsafe { bar.superview() } {
+            let need = (cy + size.height / 2.0 + 4.0).ceil();
+            let f = container.frame();
+            if f.size.height < need {
+                let flipped = unsafe { container.superview() }.is_some_and(|p| p.isFlipped());
+                let y = if flipped { f.origin.y } else { f.origin.y + f.size.height - need };
+                container.setFrame(NSRect::new(NSPoint::new(f.origin.x, y), NSSize::new(f.size.width, need)));
+            }
+        }
+        let center = bar.convertPoint_fromView(NSPoint::new(0.0, cy), Some(&self.root));
+        let x0 = x.map(|x| bar.convertPoint_fromView(NSPoint::new(x, cy), Some(&self.root)).x);
+        for (i, b) in buttons.iter().enumerate() {
+            let frame = b.frame();
+            let ox = x0.map(|x0| x0 + base[i] - base[0]).unwrap_or(base[i]);
+            let origin = NSPoint::new(ox.round(), (center.y - frame.size.height / 2.0).round());
+            if (frame.origin.x - origin.x).abs() > 0.1 || (frame.origin.y - origin.y).abs() > 0.1 {
+                b.setFrameOrigin(origin);
+            }
+            if b.isHidden() {
+                b.setAlphaValue(0.0);
+                b.setHidden(false);
+                b.animator().setAlphaValue(1.0);
+            }
+        }
     }
 
     pub fn layout_backdrop(&self, frames: &[(Id, NSRect)], content: NSRect) {
@@ -576,7 +693,44 @@ impl BrowserWindow {
 }
 
 thread_local! {
-    static TRAFFIC_X: std::cell::RefCell<[Option<f64>; 3]> = const { std::cell::RefCell::new([None; 3]) };
+    static NATIVE_LIGHTS: Cell<Option<[f64; 3]>> = const { Cell::new(None) };
+}
+
+fn native_lights(buttons: &[Retained<NSButton>]) -> Option<[f64; 3]> {
+    if let Some(known) = NATIVE_LIGHTS.get() {
+        return Some(known);
+    }
+    if buttons.len() != LIGHTS.len() {
+        return None;
+    }
+    let base = [buttons[0].frame().origin.x, buttons[1].frame().origin.x, buttons[2].frame().origin.x];
+    NATIVE_LIGHTS.set(Some(base));
+    Some(base)
+}
+
+fn observe_lights(window: &NSWindow, id: Id) -> Option<Retained<AnyObject>> {
+    let button = window.standardWindowButton(NSWindowButton::CloseButton)?;
+    button.setPostsFrameChangedNotifications(true);
+    let block = RcBlock::new(move |_n: NonNull<NSNotification>| {
+        dispatch(Event::Window { window: id, ev: WindowEvent::Lights });
+    });
+    let token = unsafe {
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(NSViewFrameDidChangeNotification),
+            Some(&button),
+            None,
+            &block,
+        )
+    };
+    Some(unsafe { Retained::cast_unchecked(token) })
+}
+
+impl Drop for BrowserWindow {
+    fn drop(&mut self) {
+        if let Some(token) = self.lights_observer.take() {
+            unsafe { NSNotificationCenter::defaultCenter().removeObserver(&token) };
+        }
+    }
 }
 
 pub fn content_rect_in(kind: WindowKind, b: NSRect, sidebar_visible: bool, sidebar_width: f64, sidebar_right: bool) -> NSRect {

@@ -180,14 +180,9 @@
   animation: x-pop 0.22s var(--ease);
 }
 :root[data-dark] .x-ob { box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(255, 255, 255, 0.12); }
-.x-ob-mark { width: 40px; height: 40px; border-radius: 11px; margin-bottom: 18px; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.15); transition: background 0.25s; }
+.x-ob-mark { width: 40px; height: 40px; border-radius: 11px; margin-bottom: 18px; background: var(--side-bg); box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12); }
 .x-ob h2 { margin: 0 0 6px; font-size: 21px; font-weight: 650; letter-spacing: -0.01em; }
 .x-ob-lead { margin: 0 0 22px; font-size: 13px; line-height: 1.5; color: color-mix(in oklab, var(--panel-fg) 60%, transparent); }
-.x-ob-label { font-size: 11.5px; font-weight: 600; color: color-mix(in oklab, var(--panel-fg) 50%, transparent); margin-bottom: 10px; }
-.x-ob-swatches { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
-.x-ob-sw { width: 26px; height: 26px; border-radius: 50%; position: relative; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.15); transition: transform 0.12s var(--ease); }
-.x-ob-sw:hover { transform: scale(1.1); }
-.x-ob-sw.on::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel-fg); }
 .x-ob-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 0.5px solid var(--panel-line); }
 .x-ob-ico { width: 30px; height: 30px; border-radius: 8px; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--panel-2); }
 .x-ob-ico svg { width: 16px; height: 16px; }

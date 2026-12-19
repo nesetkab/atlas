@@ -1,4 +1,4 @@
-use crate::state::Theme;
+use crate::app::{dispatch, Event};
 use crate::util::ns;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -8,11 +8,11 @@ use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGColor, CGPath};
 use objc2_foundation::{NSArray, NSNumber, NSObject, NSRect, NSSize};
 use objc2_quartz_core::{CABasicAnimation, CAGradientLayer, CALayer, CAMediaTiming, CAMediaTimingFunction, CATransaction};
-use serde_json::Value;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
-const ANGLE: f64 = 160.0;
+const ANGLE: f64 = 150.0;
 const NOISE: usize = 180;
+const LOCATIONS: [f64; 3] = [0.0, 0.5, 1.0];
 
 type Rgb = [f64; 3];
 
@@ -47,19 +47,59 @@ define_class!(
                 window.performWindowDragWithEvent(event);
             }
         }
+
+        #[unsafe(method(viewDidChangeEffectiveAppearance))]
+        fn appearance_changed(&self) {
+            dispatch(Event::Async(Box::new(|app| {
+                for w in &app.windows {
+                    w.backdrop.sync_appearance();
+                }
+            })));
+        }
     }
 );
-
-#[derive(Clone, PartialEq)]
-struct Gradient {
-    colors: Vec<Rgb>,
-    locations: Vec<f64>,
-}
 
 #[derive(Clone, PartialEq)]
 pub struct Card {
     pub rect: NSRect,
     pub active: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Tone {
+    Light,
+    Dark,
+    Incognito,
+}
+
+struct Palette {
+    stops: [Rgb; 3],
+    panel: Rgb,
+    ring: Rgb,
+    grain: f32,
+}
+
+fn palette(tone: Tone) -> Palette {
+    match tone {
+        Tone::Light => Palette {
+            stops: [[250.0, 232.0, 237.0], [244.0, 213.0, 222.0], [235.0, 191.0, 205.0]],
+            panel: [255.0, 255.0, 255.0],
+            ring: [196.0, 92.0, 128.0],
+            grain: 0.05,
+        },
+        Tone::Dark => Palette {
+            stops: [[74.0, 46.0, 59.0], [57.0, 35.0, 46.0], [42.0, 26.0, 35.0]],
+            panel: [44.0, 34.0, 39.0],
+            ring: [226.0, 150.0, 177.0],
+            grain: 0.09,
+        },
+        Tone::Incognito => Palette {
+            stops: [[46.0, 45.0, 49.0], [36.0, 35.0, 39.0], [28.0, 27.0, 30.0]],
+            panel: [38.0, 37.0, 41.0],
+            ring: [170.0, 170.0, 178.0],
+            grain: 0.09,
+        },
+    }
 }
 
 pub struct Backdrop {
@@ -69,91 +109,9 @@ pub struct Backdrop {
     noise: Retained<CALayer>,
     cards: RefCell<Vec<(Retained<CALayer>, Retained<CALayer>)>>,
     shown: RefCell<Vec<Card>>,
-    current: RefCell<Option<Gradient>>,
-    dark: RefCell<bool>,
-    accent: RefCell<Rgb>,
+    tone: Cell<Option<Tone>>,
+    incognito: bool,
     flat: bool,
-}
-
-fn hex(s: &str) -> Rgb {
-    let h = s.trim_start_matches('#');
-    let h: String = if h.len() == 3 { h.chars().flat_map(|c| [c, c]).collect() } else { h.to_string() };
-    let n = u32::from_str_radix(&h, 16).unwrap_or(0x888888);
-    [((n >> 16) & 255) as f64, ((n >> 8) & 255) as f64, (n & 255) as f64]
-}
-
-fn mix(a: Rgb, b: Rgb, t: f64) -> Rgb {
-    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-}
-
-fn linear(v: f64) -> f64 {
-    let v = v / 255.0;
-    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-}
-
-fn luminance(c: Rgb) -> f64 {
-    let f = |v: f64| {
-        let v = v / 255.0;
-        if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-    };
-    0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
-}
-
-fn oklab(c: Rgb) -> Rgb {
-    let (r, g, b) = (linear(c[0]), linear(c[1]), linear(c[2]));
-    let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).cbrt();
-    let m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b).cbrt();
-    let s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b).cbrt();
-    [
-        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
-    ]
-}
-
-fn from_oklab(c: Rgb) -> Rgb {
-    let l = (c[0] + 0.3963377774 * c[1] + 0.2158037573 * c[2]).powi(3);
-    let m = (c[0] - 0.1055613458 * c[1] - 0.0638541728 * c[2]).powi(3);
-    let s = (c[0] - 0.0894841775 * c[1] - 1.2914855480 * c[2]).powi(3);
-    let lin = [
-        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-        -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
-    ];
-    lin.map(|v| {
-        let v = v.clamp(0.0, 1.0);
-        255.0 * if v <= 0.0031308 { 12.92 * v } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
-    })
-}
-
-fn theme_gradient(theme: &Theme, dark: bool) -> Gradient {
-    let i = (theme.intensity as f64).clamp(0.0, 1.0);
-    let base = hex(if dark { "#1c1d20" } else { "#f3f3f4" });
-    let amt = if dark { 0.1 + i * 0.46 } else { 0.2 + i * 0.72 };
-    let target = if dark { [0.0; 3] } else { [255.0; 3] };
-    let tone = |h: &str| {
-        let mut c = mix(base, hex(h), amt);
-        for _ in 0..12 {
-            if (dark && luminance(c) <= 0.055) || (!dark && luminance(c) >= 0.42) {
-                break;
-            }
-            c = mix(c, target, 0.14);
-        }
-        c.map(f64::round)
-    };
-    let color = if theme.color.is_empty() { "#8fa4c4" } else { &theme.color };
-    let a = tone(color);
-    match theme.secondary.as_deref().filter(|s| !s.is_empty()) {
-        Some(s) => Gradient { colors: vec![a, tone(s)], locations: vec![0.0, 1.0] },
-        None => {
-            let b = mix(a, target, if dark { 0.22 } else { 0.3 }).map(f64::round);
-            Gradient { colors: vec![b, a, a], locations: vec![0.0, 0.55, 1.0] }
-        }
-    }
-}
-
-pub fn theme_dark(theme: &Theme, incognito: bool, system_dark: bool) -> bool {
-    theme.mode == "dark" || (theme.mode != "light" && (incognito || system_dark))
 }
 
 fn cg(c: Rgb, alpha: f64) -> Retained<CGColor> {
@@ -167,9 +125,9 @@ fn color_array(colors: &[Rgb]) -> Retained<NSArray> {
     unsafe { Retained::cast_unchecked(array) }
 }
 
-fn set_gradient(layer: &CAGradientLayer, g: &Gradient) {
-    let locations: Vec<Retained<NSNumber>> = g.locations.iter().map(|l| NSNumber::new_f64(*l)).collect();
-    unsafe { layer.setColors(Some(&color_array(&g.colors))) };
+fn set_gradient(layer: &CAGradientLayer, tone: Tone) {
+    let locations: Vec<Retained<NSNumber>> = LOCATIONS.iter().map(|l| NSNumber::new_f64(*l)).collect();
+    unsafe { layer.setColors(Some(&color_array(&palette(tone).stops))) };
     layer.setLocations(Some(&NSArray::from_retained_slice(&locations)));
 }
 
@@ -239,7 +197,7 @@ fn shared_noise() -> Option<Retained<CGColor>> {
 }
 
 impl Backdrop {
-    pub fn new(frame: NSRect, flat: bool, mtm: MainThreadMarker) -> Self {
+    pub fn new(frame: NSRect, flat: bool, incognito: bool, mtm: MainThreadMarker) -> Self {
         let view: Retained<BackdropView> = unsafe { msg_send![BackdropView::alloc(mtm), initWithFrame: frame] };
         let host = CALayer::new();
         host.setGeometryFlipped(true);
@@ -261,73 +219,41 @@ impl Backdrop {
             noise,
             cards: RefCell::new(Vec::new()),
             shown: RefCell::new(Vec::new()),
-            current: RefCell::new(None),
-            dark: RefCell::new(false),
-            accent: RefCell::new(hex("#8fa4c4")),
+            tone: Cell::new(None),
+            incognito,
             flat,
         }
     }
 
-    pub fn apply_theme(&self, theme: &Theme, dark: bool, from: f64) {
-        let g = theme_gradient(theme, dark);
-        let changed = *self.dark.borrow() != dark || *self.accent.borrow() != hex(&theme.color);
-        *self.dark.borrow_mut() = dark;
-        *self.accent.borrow_mut() = if theme.color.is_empty() { hex("#8fa4c4") } else { hex(&theme.color) };
-        if changed {
-            self.restyle();
-        }
-        if self.current.borrow().as_ref() == Some(&g) {
-            return;
-        }
-        let old = self.current.replace(Some(g.clone()));
-        quiet(|| {
-            self.noise.setOpacity(if dark { 0.09 } else { 0.05 });
-            set_gradient(&self.a, &g);
-            self.b.removeAllAnimations();
-            match old.filter(|_| from > 0.0) {
-                Some(old) => {
-                    set_gradient(&self.b, &old);
-                    self.b.setOpacity(0.0);
-                    let anim = CABasicAnimation::animationWithKeyPath(Some(&ns("opacity")));
-                    unsafe {
-                        anim.setFromValue(Some(&NSNumber::new_f64(from.min(1.0))));
-                        anim.setToValue(Some(&NSNumber::new_f64(0.0)));
-                    }
-                    anim.setDuration(0.42);
-                    anim.setTimingFunction(Some(&CAMediaTimingFunction::functionWithControlPoints(0.2, 0.8, 0.2, 1.0)));
-                    self.b.addAnimation_forKey(&anim, Some(&ns("fade")));
-                }
-                None => self.b.setOpacity(0.0),
-            }
-        });
-    }
-
-    pub fn preview(&self, theme: &Theme, dark: bool, p: f64) {
-        let g = theme_gradient(theme, dark);
-        quiet(|| {
-            self.b.removeAllAnimations();
-            set_gradient(&self.b, &g);
-            self.b.setOpacity(p.clamp(0.0, 1.0) as f32);
-        });
-    }
-
-    pub fn cancel_preview(&self) {
-        let p = unsafe { self.b.presentationLayer() }.map(|l| l.opacity()).unwrap_or(0.0);
-        if p <= 0.0 {
+    pub fn sync_appearance(&self) {
+        let tone = if self.incognito {
+            Tone::Incognito
+        } else if crate::hud::is_dark(&self.view) {
+            Tone::Dark
+        } else {
+            Tone::Light
+        };
+        let old = self.tone.replace(Some(tone));
+        if old == Some(tone) {
             return;
         }
         quiet(|| {
+            self.noise.setOpacity(palette(tone).grain);
+            set_gradient(&self.a, tone);
             self.b.removeAllAnimations();
             self.b.setOpacity(0.0);
+            let Some(old) = old else { return };
+            set_gradient(&self.b, old);
             let anim = CABasicAnimation::animationWithKeyPath(Some(&ns("opacity")));
             unsafe {
-                anim.setFromValue(Some(&NSNumber::new_f32(p)));
+                anim.setFromValue(Some(&NSNumber::new_f64(1.0)));
                 anim.setToValue(Some(&NSNumber::new_f64(0.0)));
             }
             anim.setDuration(0.42);
             anim.setTimingFunction(Some(&CAMediaTimingFunction::functionWithControlPoints(0.2, 0.8, 0.2, 1.0)));
             self.b.addAnimation_forKey(&anim, Some(&ns("fade")));
         });
+        self.restyle();
     }
 
     pub fn layout(&self, cards: Vec<Card>) {
@@ -359,12 +285,7 @@ impl Backdrop {
         let shown = self.shown.borrow();
         let mut pool = self.cards.borrow_mut();
         let host = self.view.layer();
-        let dark = *self.dark.borrow();
-        let fg = hex(if dark { "#f2f2f4" } else { "#1b1c20" });
-        let a = oklab(*self.accent.borrow());
-        let f = oklab(fg);
-        let ring = from_oklab([0.55 * a[0] + 0.45 * f[0], 0.55 * a[1] + 0.45 * f[1], 0.55 * a[2] + 0.45 * f[2]]);
-        let panel = hex(if dark { "#26272b" } else { "#ffffff" });
+        let pal = palette(self.tone.get().unwrap_or(Tone::Light));
         quiet(|| {
             while pool.len() > shown.len() {
                 if let Some((outer, _)) = pool.pop() {
@@ -390,7 +311,7 @@ impl Backdrop {
                 );
                 outer.setFrame(frame);
                 outer.setCornerRadius(8.0 + spread);
-                outer.setBackgroundColor(Some(&*if card.active { cg(ring, 1.0) } else { cg([0.0; 3], 0.1) }));
+                outer.setBackgroundColor(Some(&*if card.active { cg(pal.ring, 1.0) } else { cg([0.0; 3], 0.08) }));
                 let path = unsafe { CGPath::with_rounded_rect(CGRect::new(CGPoint::new(0.0, 0.0), frame.size), 8.0 + spread, 8.0 + spread, std::ptr::null()) };
                 outer.setShadowPath(Some(&path));
                 outer.setShadowOpacity(if card.active { 0.14 } else { 0.1 });
@@ -398,21 +319,8 @@ impl Backdrop {
                 outer.setShadowOffset(CGSize::new(0.0, 2.0));
                 inner.setFrame(CGRect::new(CGPoint::new(spread, spread), r.size));
                 inner.setCornerRadius(8.0);
-                inner.setBackgroundColor(Some(&cg(panel, 1.0)));
+                inner.setBackgroundColor(Some(&cg(pal.panel, 1.0)));
             }
         });
-    }
-}
-
-pub fn on_message(backdrop: &Backdrop, msg: &Value) {
-    if msg["cancel"].as_bool().unwrap_or(false) {
-        backdrop.cancel_preview();
-        return;
-    }
-    let Ok(theme) = serde_json::from_value::<Theme>(msg["theme"].clone()) else { return };
-    let dark = msg["dark"].as_bool().unwrap_or(false);
-    match msg["preview"].as_f64() {
-        Some(p) => backdrop.preview(&theme, dark, p),
-        None => backdrop.apply_theme(&theme, dark, msg["from"].as_f64().unwrap_or(1.0)),
     }
 }

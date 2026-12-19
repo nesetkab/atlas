@@ -1,5 +1,5 @@
 use crate::app::App;
-use crate::state::{Folder, Id, Node, Session, Theme};
+use crate::state::{Folder, Id, Node, Session};
 use crate::util::now_ms;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -29,43 +29,6 @@ enum Kind {
 
 fn pairs(list: &Value) -> impl Iterator<Item = &Value> {
     list.as_array().into_iter().flatten().filter(|v| v.is_object())
-}
-
-fn channel(c: &Value, k: &str) -> f64 {
-    c[k].as_f64().unwrap_or(0.0).clamp(0.0, 1.0)
-}
-
-fn hex(c: &Value) -> Option<String> {
-    if !c.is_object() {
-        return None;
-    }
-    let to = |v: f64| (v * 255.0).round() as u8;
-    Some(format!("#{:02x}{:02x}{:02x}", to(channel(c, "red")), to(channel(c, "green")), to(channel(c, "blue"))))
-}
-
-fn find_key<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
-    match v {
-        Value::Object(m) => m.get(key).or_else(|| m.values().find_map(|x| find_key(x, key))),
-        Value::Array(a) => a.iter().find_map(|x| find_key(x, key)),
-        _ => None,
-    }
-}
-
-fn theme_of(space: &Value) -> Theme {
-    let info = &space["customInfo"]["windowTheme"];
-    let base = find_key(info, "baseColors").and_then(|b| b.as_array()).cloned().unwrap_or_default();
-    let mode = match find_key(info, "translucencyStyle").and_then(|s| s.as_str()) {
-        Some("dark") => "dark",
-        Some("light") => "light",
-        _ => "auto",
-    };
-    let intensity = find_key(info, "intensityFactor").and_then(|v| v.as_f64()).unwrap_or(0.6) as f32;
-    Theme {
-        color: base.first().and_then(hex).unwrap_or_else(|| Theme::default().color),
-        secondary: base.get(1).and_then(hex),
-        mode: mode.into(),
-        intensity: intensity.clamp(0.1, 1.0),
-    }
 }
 
 fn parse_items(main: &Value) -> HashMap<String, Item> {
@@ -167,7 +130,6 @@ pub fn import_arc_json(session: &mut Session, root: &Value) -> Result<Summary, S
         .ok_or("no Arc sidebar data found")?;
     let items = parse_items(main);
     let target = session.main_space();
-    let fresh = session.space(target).is_some_and(|s| s.pinned.is_empty() && s.unpinned.is_empty()) && session.favorites.is_empty();
     let mut b = Builder { session, items: &items, tabs: 0 };
     let mut imported = Vec::new();
     for sp in pairs(&main["spaces"]) {
@@ -187,7 +149,7 @@ pub fn import_arc_json(session: &mut Session, root: &Value) -> Result<Summary, S
         let pinned = b.nodes(&pinned_ids, true);
         let mut unpinned = Vec::new();
         b.flat_tabs(&unpinned_ids, &mut unpinned);
-        imported.push((name, theme_of(sp), pinned, unpinned));
+        imported.push((name, pinned, unpinned));
     }
     let top = main["topAppsContainerIDs"].as_array().cloned().unwrap_or_default();
     let mut fav_container = None;
@@ -213,8 +175,7 @@ pub fn import_arc_json(session: &mut Session, root: &Value) -> Result<Summary, S
     let several = imported.len() > 1;
     let mut pinned_all = Vec::new();
     let mut unpinned_all = Vec::new();
-    let theme = imported[0].1.clone();
-    for (name, _, pinned, unpinned) in imported {
+    for (name, pinned, unpinned) in imported {
         if several && !pinned.is_empty() {
             let id = session.alloc_id();
             pinned_all.push(Node::Folder(Folder { id, name, open: false, children: pinned }));
@@ -226,9 +187,6 @@ pub fn import_arc_json(session: &mut Session, root: &Value) -> Result<Summary, S
     if let Some(space) = session.space_mut(target) {
         space.pinned.extend(pinned_all);
         space.unpinned.extend(unpinned_all);
-        if fresh {
-            space.theme = theme;
-        }
     }
     session.favorites.extend(favorites);
     Ok(summary)
@@ -293,8 +251,6 @@ mod tests {
         assert_eq!((sum.tabs, sum.favorites), (4, 1));
         assert_eq!(s.spaces.len(), 1);
         let sp = &s.spaces[0];
-        assert_eq!(sp.theme.color, "#ff8000");
-        assert_eq!(sp.theme.mode, "dark");
         assert_eq!(sp.pinned.len(), 2);
         match &sp.pinned[0] {
             Node::Folder(f) => {

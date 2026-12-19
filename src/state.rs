@@ -4,6 +4,9 @@ use std::collections::BTreeMap;
 
 pub type Id = u64;
 
+pub const SIDEBAR_MIN: f64 = 220.0;
+pub const SIDEBAR_MAX: f64 = 480.0;
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default, rename_all = "camelCase")]
 pub struct TabData {
@@ -32,28 +35,12 @@ pub struct Folder {
     pub children: Vec<Node>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Theme {
-    pub color: String,
-    pub secondary: Option<String>,
-    pub mode: String,
-    pub intensity: f32,
-}
-
-impl Default for Theme {
-    fn default() -> Self {
-        Self { color: "#8fa4c4".into(), secondary: None, mode: "auto".into(), intensity: 0.6 }
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Space {
     pub id: Id,
     pub name: String,
     pub icon: String,
-    pub theme: Theme,
     pub profile: Id,
     pub pinned: Vec<Node>,
     pub unpinned: Vec<Id>,
@@ -177,6 +164,7 @@ impl Session {
 
     fn repair(&mut self) {
         self.version = 1;
+        self.settings.sidebar_width = self.settings.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
         if self.profiles.is_empty() {
             let id = self.alloc_id();
             self.profiles.push(Profile { id, name: "Default".into(), store: None });
@@ -185,7 +173,7 @@ impl Session {
         if self.spaces.is_empty() {
             let profile = self.profiles[0].id;
             let id = self.alloc_id();
-            self.spaces.push(Space { id, name: "Atlas".into(), theme: Theme::default(), profile, ..Default::default() });
+            self.spaces.push(Space { id, name: "Atlas".into(), profile, ..Default::default() });
         }
         let max = self
             .tabs
@@ -522,7 +510,6 @@ mod tests {
         assert_eq!(s.spaces.len(), 1);
         let sp = &s.spaces[0];
         assert_eq!(sp.id, 10);
-        assert_eq!(sp.theme.color, "#e8776f");
         assert_eq!(sp.pinned.len(), 2);
         assert_eq!(sp.unpinned, vec![2, 4]);
         assert_eq!(sp.last_tab, Some(4));

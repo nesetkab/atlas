@@ -205,7 +205,6 @@ pub fn install(mtm: MainThreadMarker) {
         "View",
         &[
             Cmd("Toggle Sidebar", "toggleSidebar", "s", CMD),
-            Cmd("Sidebar Theme…", "editTheme", "", 0),
             Cmd("Command Bar", "openLocation", "l", CMD),
             Sep,
             Cmd("Reload Page", "reload", "r", CMD),

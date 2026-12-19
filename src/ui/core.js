@@ -33,9 +33,6 @@ const ICONS = {
   dots: '<svg viewBox="0 0 16 16"><circle cx="4" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12" cy="8" r=".6"/></svg>',
   folderOpen: '<svg viewBox="0 0 16 16"><path d="M2 11.5v-7A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4A1.5 1.5 0 0 1 13.5 6v.5"/><path d="M2 11.5 3.6 7.6A1.5 1.5 0 0 1 5 6.5h8.6a.9.9 0 0 1 .84 1.23L13 11.6a2 2 0 0 1-1.86 1.4H3.5A1.5 1.5 0 0 1 2 11.5z"/></svg>',
   minus: '<svg viewBox="0 0 16 16"><path d="M4.5 8h7"/></svg>',
-  sun: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M3.6 12.4l1.05-1.05M11.35 4.65l1.05-1.05"/></svg>',
-  moon: '<svg viewBox="0 0 16 16"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></svg>',
-  auto: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>',
 };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -66,72 +63,18 @@ function faviconHTML(t, cls = 'favicon') {
   return `<span class="${cls} letter">${letter}</span>`;
 }
 
-function hexToRgb(hex) {
-  const h = String(hex || '#888888').replace('#', '');
-  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16) || 0;
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-const rgbHex = (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
-const mixRgb = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-
-function luminance(c) {
-  const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-  return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
-}
-
-function isDarkColor(hex) {
-  return luminance(hexToRgb(hex)) < 0.22;
-}
-
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
-systemDark.addEventListener('change', () => applyTheme());
+systemDark.addEventListener('change', () => applyAppearance());
 
 function currentSpace() {
   return S.data.spaces.find((s) => s.id === S.win?.space) || S.data.spaces[0];
 }
 
-function themeIsDark(th) {
-  return th.mode === 'dark' || (th.mode !== 'light' && (S.win?.kind === 'incognito' || systemDark.matches));
-}
-
-function themeColors(th) {
-  th = th || {};
-  const dark = themeIsDark(th);
-  const i = Math.max(0, Math.min(1, th.intensity ?? 0.6));
-  const base = hexToRgb(dark ? '#1c1d20' : '#f3f3f4');
-  const amt = dark ? 0.1 + i * 0.46 : 0.2 + i * 0.72;
-  const tone = (hex) => {
-    let c = mixRgb(base, hexToRgb(hex), amt);
-    for (let n = 0; n < 12 && (dark ? luminance(c) > 0.055 : luminance(c) < 0.42); n++) c = mixRgb(c, dark ? [0, 0, 0] : [255, 255, 255], 0.14);
-    return c;
-  };
-  const a = tone(th.color || '#8fa4c4');
-  const b = th.secondary ? tone(th.secondary) : mixRgb(a, dark ? [0, 0, 0] : [255, 255, 255], dark ? 0.22 : 0.3);
-  const bg = th.secondary
-    ? `linear-gradient(160deg, ${rgbHex(a)} 0%, ${rgbHex(b)} 100%)`
-    : `linear-gradient(160deg, ${rgbHex(b)} 0%, ${rgbHex(a)} 55%, ${rgbHex(a)} 100%)`;
-  return { dark, bg, accent: th.color || '#8fa4c4' };
-}
-
-const BG = { cur: '' };
-
-function paintBg(theme, dark) {
-  const key = JSON.stringify([theme, dark]);
-  if (key === BG.cur) return;
-  BG.cur = key;
-  post({ t: 'backdrop', theme, dark });
-}
-
-function applyTheme(override) {
-  const space = currentSpace();
-  if (!space) return;
-  const t = themeColors(override || space.theme);
+function applyAppearance() {
   const root = document.documentElement;
-  root.toggleAttribute('data-dark', t.dark);
-  root.style.setProperty('--accent', t.accent);
-  root.style.setProperty('--side-bg', t.bg);
-  paintBg(override || space.theme, t.dark);
+  const incognito = S.win?.kind === 'incognito';
+  root.toggleAttribute('data-incognito', incognito);
+  root.toggleAttribute('data-dark', incognito || systemDark.matches);
 }
 
 function layoutFrame() {
@@ -141,6 +84,7 @@ function layoutFrame() {
   Object.assign(f.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
   const sw = S.data.settings.sidebarWidth || 250;
   document.documentElement.style.setProperty('--sidebar', sw + 'px');
+  document.documentElement.style.setProperty('--lights', (S.win.lights || 72) + 'px');
   positionFloating();
 }
 

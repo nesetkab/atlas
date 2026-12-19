@@ -4,7 +4,7 @@ const tabEls = new Map();
 const favEls = new Map();
 const folderEls = new Map();
 const SB = { track: $('track'), pinned: $('pinned'), divider: $('divider'), unpinned: $('unpinned') };
-const UI = { drag: null, deferred: false, renaming: null, pendingRename: null, pop: null, suppressClick: false, painted: false };
+const UI = { drag: null, deferred: false, renaming: null, pendingRename: null, suppressClick: false, painted: false };
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const mk = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
@@ -19,7 +19,7 @@ function sync(parent, els) {
 }
 
 function releaseOverlay(linger) {
-  if (S.palette || UI.pop || UI.renaming || document.body.classList.contains('peek') || (window.extrasBusy && extrasBusy()) || (window.libraryOpen && libraryOpen())) return;
+  if (S.palette || UI.renaming || document.body.classList.contains('peek') || (window.extrasBusy && extrasBusy()) || (window.libraryOpen && libraryOpen())) return;
   setOverlay(false, linger);
 }
 
@@ -242,7 +242,7 @@ function render() {
   body.classList.toggle('fullscreen', !!S.win.fullscreen);
   body.classList.toggle('right', !!S.data.settings.sidebarRight);
   body.classList.toggle('has-tab', S.win.active != null);
-  applyTheme(UI.pop?.theme);
+  applyAppearance();
   layoutFrame();
   renderTop();
 
@@ -331,161 +331,12 @@ function finishRename(commit) {
 function sidebarMessage(msg) {
   const id = msg.id;
   switch (msg.action) {
-    case 'editTheme': openThemePop(); break;
     case 'renameFolder':
       if (folderEls.has(id)) startRename(id);
       else UI.pendingRename = id;
       break;
   }
 }
-
-const PRESETS = ['#8fa4c4', '#e8776f', '#eda36a', '#d9bf6e', '#8cbf8a', '#5fb0a6', '#6aa5e0', '#a395e3', '#d98fb8', '#86888e'];
-const MODES = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
-
-function shiftHue(hex, deg) {
-  const [r, g, b] = hexToRgb(hex).map((v) => v / 255);
-  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
-  let h = 0, s = 0;
-  if (d) {
-    s = d / (1 - Math.abs(2 * l - 1));
-    h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    h *= 60;
-  }
-  h = (h + deg + 360) % 360;
-  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
-  const [rr, gg, bb] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
-  return rgbHex([(rr + m) * 255, (gg + m) * 255, (bb + m) * 255]);
-}
-
-function openThemePop() {
-  finishRename(true);
-  if (S.win?.kind !== 'normal') return;
-  const sp = currentSpace();
-  UI.pop = { theme: { color: PRESETS[0], secondary: null, mode: 'auto', intensity: 0.6, ...(sp?.theme || {}) } };
-  setOverlay(true);
-  drawThemePop(true);
-  applyTheme(UI.pop.theme);
-}
-
-function drawThemePop(first) {
-  const th = UI.pop.theme;
-  const layer = $('pop');
-  const swatches = PRESETS.map((c) => `<button class="swatch${th.color === c ? ' on' : ''}" data-color="${c}" style="background:${c}" title="${c}"></button>`).join('') +
-    `<label class="swatch custom${PRESETS.includes(th.color) ? '' : ' on'}" title="Custom Color"><input type="color" id="th-custom" value="${th.color}"></label>`;
-  const secondary = th.secondary || shiftHue(th.color, 40);
-  layer.innerHTML = `<div class="pop${first ? '' : ' still'}" id="themepop">
-    <h3>Sidebar Theme</h3>
-    <div class="label">Color</div>
-    <div class="swatches" style="grid-template-columns:repeat(${PRESETS.length + 1},1fr)">${swatches}</div>
-    <div class="second">
-      <button class="toggle" data-pop="second" title="${th.secondary ? 'Remove' : 'Add'} Gradient">
-        <span class="chip" style="background:${th.secondary ? secondary : 'transparent'};${th.secondary ? '' : 'box-shadow:inset 0 0 0 1.5px currentColor;opacity:.5'}">${th.secondary ? `<input type="color" id="th-second" value="${secondary}">` : ''}</span>
-        ${th.secondary ? 'Gradient' : 'Add gradient'}
-      </button>
-      <div class="preview" id="th-preview"></div>
-    </div>
-    <div class="label">Intensity <span id="th-int-label">${Math.round((th.intensity ?? 0.6) * 100)}%</span></div>
-    <input type="range" id="th-intensity" min="0" max="100" value="${Math.round((th.intensity ?? 0.6) * 100)}">
-    <div class="seg">${MODES.map(([m, label]) => `<button data-mode="${m}" class="${(th.mode || 'auto') === m ? 'on' : ''}">${ICONS[m === 'auto' ? 'auto' : m === 'light' ? 'sun' : 'moon']}${label}</button>`).join('')}</div>
-    <div class="actions"><button class="btn" data-pop="cancel">Cancel</button><button class="btn primary" data-pop="save">Done</button></div>
-  </div>`;
-  layer.classList.add('on');
-  placePop($('themepop'));
-  updatePreview();
-}
-
-function updatePreview() {
-  const th = UI.pop?.theme;
-  if (!th) return;
-  const pv = $('th-preview');
-  if (pv) pv.style.background = themeColors({ ...th, mode: themeIsDark(th) ? 'dark' : 'light' }).bg;
-  const range = $('th-intensity');
-  if (range) range.style.setProperty('--track', `linear-gradient(90deg, ${themeIsDark(th) ? '#2a2b2f' : '#ececee'}, ${th.color})`);
-  const label = $('th-int-label');
-  if (label) label.textContent = Math.round((th.intensity ?? 0.6) * 100) + '%';
-  applyTheme(th);
-}
-
-function placePop(pop) {
-  if (!pop || !S.win) return;
-  const sw = S.data.settings.sidebarWidth || 250;
-  const docked = S.win.sidebarVisible || document.body.classList.contains('peek');
-  const edge = docked ? sw + 2 : 14;
-  pop.style.bottom = '12px';
-  pop.style.maxHeight = innerHeight - 24 + 'px';
-  pop.style.overflowY = 'auto';
-  if (S.data.settings.sidebarRight) { pop.style.right = edge + 'px'; pop.style.transformOrigin = '100% 100%'; }
-  else pop.style.left = edge + 'px';
-}
-
-function dismissPop() {
-  const layer = $('pop');
-  const pop = layer.firstElementChild;
-  layer.classList.remove('on');
-  if (pop && !reduceMotion.matches) {
-    const ghost = pop.cloneNode(true);
-    ghost.classList.add('closing');
-    ghost.removeAttribute('id');
-    layer.after(ghost);
-    ghost.style.position = 'fixed';
-    ghost.style.zIndex = '25';
-    setTimeout(() => ghost.remove(), 150);
-  }
-  layer.textContent = '';
-  releaseOverlay(150);
-}
-
-function closePop() {
-  if (!UI.pop) return;
-  UI.pop = null;
-  applyTheme();
-  dismissPop();
-}
-
-function savePop() {
-  const st = UI.pop;
-  if (!st) return;
-  post({ t: 'setTheme', theme: st.theme });
-  const sp = currentSpace();
-  if (sp) sp.theme = st.theme;
-  UI.pop = null;
-  dismissPop();
-}
-
-$('pop').addEventListener('click', (e) => {
-  const st = UI.pop;
-  if (!st) return;
-  if (e.target === $('pop')) { closePop(); return; }
-  const act = e.target.closest('[data-pop]')?.dataset.pop;
-  if (act === 'cancel') return closePop();
-  if (act === 'save') return savePop();
-  if (act === 'second') {
-    if (e.target.closest('input')) return;
-    st.theme.secondary = st.theme.secondary ? null : shiftHue(st.theme.color, 40);
-    drawThemePop();
-    return;
-  }
-  const sw = e.target.closest('[data-color]');
-  if (sw) { st.theme.color = sw.dataset.color; drawThemePop(); return; }
-  const m = e.target.closest('[data-mode]');
-  if (m) { st.theme.mode = m.dataset.mode; drawThemePop(); }
-});
-
-$('pop').addEventListener('input', (e) => {
-  const st = UI.pop;
-  if (!st) return;
-  const id = e.target.id;
-  if (id === 'th-intensity') { st.theme.intensity = Number(e.target.value) / 100; updatePreview(); }
-  else if (id === 'th-custom') {
-    st.theme.color = e.target.value;
-    document.querySelectorAll('#themepop .swatch').forEach((s) => s.classList.toggle('on', s.classList.contains('custom')));
-    updatePreview();
-  } else if (id === 'th-second') {
-    st.theme.secondary = e.target.value;
-    e.target.parentElement.style.background = e.target.value;
-    updatePreview();
-  }
-});
 
 function toggleFolder(id, open) {
   const f = folderEls.get(id);
@@ -496,7 +347,7 @@ function toggleFolder(id, open) {
 
 document.addEventListener('click', (e) => {
   if (UI.suppressClick) { UI.suppressClick = false; e.stopPropagation(); return; }
-  if (e.target.closest('#pop, #palette-wrap')) return;
+  if (e.target.closest('#palette-wrap')) return;
   const btn = e.target.closest('[data-cmd]');
   if (btn) { cmd(btn.dataset.cmd); return; }
   const act = e.target.closest('[data-act]');
@@ -516,7 +367,7 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('dblclick', (e) => {
-  if (UI.renaming || e.target.closest('#pop, #palette-wrap')) return;
+  if (UI.renaming || e.target.closest('#palette-wrap')) return;
   const fhead = e.target.closest('.folder-head');
   if (!fhead) return;
   const id = Number(fhead.dataset.folder);
@@ -535,9 +386,18 @@ $('urlbar').addEventListener('click', (e) => {
   cmd('openLocation');
 });
 
+function peekLights(on) {
+  clearTimeout(UI.peekLights);
+  if (!on) { post({ t: 'peekSidebar', on: false }); return; }
+  UI.peekLights = setTimeout(() => {
+    if (document.body.classList.contains('peek')) post({ t: 'peekSidebar', on: true });
+  }, reduceMotion.matches ? 0 : 140);
+}
+
 function hidePeek() {
   if (!document.body.classList.contains('peek')) return;
   document.body.classList.remove('peek');
+  peekLights(false);
   clearTimeout(UI.peekCard);
   UI.peekCard = setTimeout(() => { if (!document.body.classList.contains('peek')) document.body.classList.remove('peek-card'); }, 240);
   releaseOverlay(240);
@@ -551,17 +411,20 @@ $('peekzone').addEventListener('mouseenter', () => {
   document.body.classList.add('peek-card');
   document.body.offsetWidth;
   document.body.classList.add('peek');
+  peekLights(true);
 });
 $('sidebar').addEventListener('mouseenter', () => clearTimeout(UI.peekOut));
 document.addEventListener('pointerdown', (e) => {
   if (document.body.classList.contains('peek') && !e.target.closest('#sidebar, #peekzone, #lib')) hidePeek();
 }, true);
 $('sidebar').addEventListener('mouseleave', () => {
-  if (!document.body.classList.contains('peek') || UI.drag || UI.pop || UI.renaming || (window.libraryOpen && libraryOpen())) return;
+  if (!document.body.classList.contains('peek') || UI.drag || UI.renaming || (window.libraryOpen && libraryOpen())) return;
   clearTimeout(UI.peekOut);
   UI.peekOut = setTimeout(hidePeek, 280);
 });
 
+const SIDEBAR_MIN = 220;
+const SIDEBAR_MAX = 480;
 let resizing = null;
 $('resizer').addEventListener('mousedown', (e) => {
   resizing = { x: e.clientX, w: S.data.settings.sidebarWidth || 250, raf: 0 };
@@ -570,7 +433,7 @@ $('resizer').addEventListener('mousedown', (e) => {
 addEventListener('mousemove', (e) => {
   if (!resizing) return;
   const dx = (S.data.settings.sidebarRight ? -1 : 1) * (e.clientX - resizing.x);
-  const w = Math.max(180, Math.min(480, resizing.w + dx));
+  const w = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, resizing.w + dx));
   document.documentElement.style.setProperty('--sidebar', w + 'px');
   S.data.settings.sidebarWidth = w;
   if (!resizing.raf) resizing.raf = requestAnimationFrame(() => { if (resizing) resizing.raf = 0; post({ t: 'sidebarWidth', width: S.data.settings.sidebarWidth }); });
@@ -582,7 +445,7 @@ addEventListener('mouseup', () => {
 
 document.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || UI.drag || UI.renaming) return;
-  if (e.target.closest('[data-act], input, #pop, #palette-wrap')) return;
+  if (e.target.closest('[data-act], input, #palette-wrap')) return;
   const src = e.target.closest('.tab[data-id], .fav[data-id], .folder-head');
   if (!src) return;
   if (src.matches('[data-id]')) {
@@ -871,12 +734,10 @@ document.addEventListener('contextmenu', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (UI.drag?.active) { endDrag(true); return; }
-  if (UI.pop) { closePop(); return; }
   hidePeek();
 });
 
 addEventListener('resize', () => {
   layoutFrame();
   sendDragRects();
-  if (UI.pop) placePop($('pop').firstElementChild);
 });

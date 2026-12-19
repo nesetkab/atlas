@@ -361,13 +361,10 @@
     else if (a === 'cancel') closeCapture(true);
   });
 
-  const SWATCHES = typeof PRESETS !== 'undefined' ? PRESETS : ['#8fa4c4', '#e8776f', '#eda36a', '#d9bf6e', '#8cbf8a', '#5fb0a6', '#6aa5e0', '#a395e3', '#d98fb8', '#86888e'];
-
   function openOnboard(msg) {
     closeAll();
     if (S.palette && typeof closePalette === 'function') closePalette();
-    const space = currentSpace();
-    X.onboard = { arc: !!msg.arc, isDefault: !!msg.isDefault, color: space?.theme?.color || SWATCHES[0], imported: false, madeDefault: false };
+    X.onboard = { arc: !!msg.arc, isDefault: !!msg.isDefault, imported: false, madeDefault: false };
     setOverlay(true);
     drawOnboard();
     layer.classList.add('on', 'x-scrim');
@@ -381,11 +378,9 @@
       ${done ? `<span class="x-ob-done">${XI.check}Done</span>` : btn}
     </div>`;
     layer.innerHTML = `<div class="x-ob" id="x-ob">
-      <div class="x-ob-mark" style="background:${esc(o.color)}"></div>
+      <div class="x-ob-mark"></div>
       <h2>Welcome to Atlas</h2>
       <p class="x-ob-lead">A calm browser that keeps your tabs tidy. A few quick choices and you're set.</p>
-      <div class="x-ob-label">Pick a color for your sidebar</div>
-      <div class="x-ob-swatches">${SWATCHES.map((c) => `<button class="x-ob-sw${c === o.color ? ' on' : ''}" data-color="${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>
       ${o.arc ? step(XI.arc, 'Import from Arc', 'Bring over your pinned tabs, folders and favorites.', '<button class="btn" data-o="import">Import</button>', o.imported) : ''}
       ${step(XI.globe, 'Make Atlas your default browser', 'Links from other apps will open here.', '<button class="btn" data-o="default">Set Default</button>', o.isDefault || o.madeDefault)}
       <div class="x-ob-actions"><button class="btn primary" data-o="done">Get Started</button></div>
@@ -404,19 +399,6 @@
 
   function onboardClick(e) {
     const o = X.onboard;
-    const sw = e.target.closest('[data-color]');
-    if (sw) {
-      o.color = sw.dataset.color;
-      const space = currentSpace();
-      if (space) {
-        const theme = { ...(space.theme || {}), color: o.color };
-        space.theme = theme;
-        post({ t: 'setTheme', theme });
-        applyTheme(theme);
-      }
-      drawOnboard();
-      return;
-    }
     const a = e.target.closest('[data-o]')?.dataset.o;
     if (a === 'import') { cmd('importArc'); o.imported = true; drawOnboard(); }
     else if (a === 'default') { cmd('setDefaultBrowser'); o.madeDefault = true; drawOnboard(); }

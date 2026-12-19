@@ -1,7 +1,6 @@
 use crate::app::{dispatch, App, Event};
-use crate::state::{find_folder, find_folder_mut, take_folder, Folder, Id, Location, Node, Theme};
+use crate::state::{find_folder, find_folder_mut, take_folder, Folder, Id, Location, Node};
 use crate::util::ns;
-use crate::window::WindowKind;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{define_class, msg_send, sel, MainThreadMarker, MainThreadOnly};
@@ -101,7 +100,6 @@ fn tab_menu(app: &App, tab: Id) -> Vec<M> {
 
 fn context_menu(app: &App, win: Id, target: &Value, x: f64, y: f64) {
     let id = target["id"].as_u64().unwrap_or(0);
-    let normal = app.window(win).is_some_and(|w| w.kind == WindowKind::Normal);
     let items = match target["kind"].as_str().unwrap_or("") {
         "tab" => tab_menu(app, id),
         "folder" => {
@@ -114,14 +112,7 @@ fn context_menu(app: &App, win: Id, target: &Value, x: f64, y: f64) {
                 item("Delete Folder", "deleteFolder", json!(id)),
             ]
         }
-        _ => {
-            let mut out = vec![item("New Tab", "newTab", Value::Null), item("New Folder", "newFolder", Value::Null)];
-            if normal {
-                out.push(M::Sep);
-                out.push(item("Theme…", "editTheme", Value::Null));
-            }
-            out
-        }
+        _ => vec![item("New Tab", "newTab", Value::Null), item("New Folder", "newFolder", Value::Null)],
     };
     if items.is_empty() {
         return;
@@ -178,19 +169,6 @@ fn archive_ids(app: &mut App, ids: &[Id]) {
     }
     app.session.archived.truncate(500);
     app.mark_full();
-}
-
-fn set_theme(app: &mut App, msg: &Value) {
-    if !msg["theme"].is_object() {
-        return;
-    }
-    let Ok(theme) = serde_json::from_value::<Theme>(msg["theme"].clone()) else { return };
-    let main = app.session.main_space();
-    if let Some(space) = app.session.space_mut(main) {
-        space.theme = theme;
-    }
-    app.mark_full();
-    crate::pages::broadcast(app, "atlas://settings", crate::pages::settings_state(app));
 }
 
 fn locate_folder(nodes: &[Node], folder: Id, parent: Option<Id>) -> Option<(Option<Id>, usize)> {
@@ -285,7 +263,6 @@ pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) -> bool {
         "contextMenu" => {
             context_menu(app, win, &msg["target"], msg["x"].as_f64().unwrap_or(0.0), msg["y"].as_f64().unwrap_or(0.0));
         }
-        "setTheme" => set_theme(app, msg),
         "setFolderName" => {
             let name = msg["name"].as_str().unwrap_or("").trim().to_string();
             if let (Some(id), false) = (id, name.is_empty()) {
@@ -309,15 +286,6 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
         "favorite" => {
             if let Some(t) = arg_tab(app, win, arg) {
                 favorite(app, win, t);
-            }
-        }
-        "editTheme" => {
-            let target = win.filter(|w| app.window(*w).is_some_and(|bw| bw.kind == WindowKind::Normal)).or_else(|| app.windows.iter().find(|w| w.kind == WindowKind::Normal).map(|w| w.id));
-            if let Some(w) = target {
-                if let Some(bw) = app.window(w) {
-                    bw.window.makeKeyAndOrderFront(None);
-                }
-                tell(app, Some(w), "editTheme", Value::Null);
             }
         }
         "newFolder" => new_folder(app, win, arg),

@@ -49,7 +49,8 @@ pub enum WindowEvent {
     Resized,
     Closed,
     Focused,
-    Fullscreen(bool),
+    Lights,
+    Fullscreen(crate::window::Fullscreen),
 }
 
 #[derive(Default)]
@@ -352,7 +353,8 @@ impl App {
             "split": w.split,
             "sidebarVisible": w.sidebar_visible,
             "overlay": w.overlay,
-            "fullscreen": w.fullscreen,
+            "fullscreen": w.is_fullscreen(),
+            "lights": w.lights_width(),
             "content": [r.origin.x, r.origin.y, r.size.width, r.size.height],
         });
         if let (Some(obj), Value::Object(extra)) = (v.as_object_mut(), crate::views::window_extra(self, w)) {
@@ -386,11 +388,9 @@ impl App {
     pub fn open_window_with(&mut self, kind: WindowKind, space: Id, frame: Option<NSRect>) -> Id {
         let id = self.session.alloc_id();
         crate::bench::mark("window-create");
-        let theme = self.session.space(space).map(|s| s.theme.clone()).unwrap_or_default();
         let (sw, right) = (self.session.settings.sidebar_width, self.session.settings.sidebar_right);
         let w = BrowserWindow::new(id, kind, space, frame, self.mtm, |window, backdrop, bounds| {
-            let appearance = window.contentView().map(|v| crate::hud::is_dark(&v)).unwrap_or(false);
-            backdrop.apply_theme(&theme, crate::backdrop::theme_dark(&theme, kind == WindowKind::Incognito, appearance), 0.0);
+            backdrop.sync_appearance();
             let sidebar = matches!(kind, WindowKind::Normal | WindowKind::Incognito);
             backdrop.layout(vec![crate::backdrop::Card { rect: crate::window::content_rect_in(kind, bounds, sidebar, sw, right), active: false }]);
             window.makeKeyAndOrderFront(None);
@@ -466,6 +466,12 @@ impl App {
         self.sync_title(win);
     }
 
+    pub fn place_lights(&self, win: Id) {
+        if let Some(w) = self.window(win) {
+            w.place_traffic_lights(self.session.settings.sidebar_width, self.session.settings.sidebar_right);
+        }
+    }
+
     fn sync_title(&self, win: Id) {
         let Some(w) = self.window(win) else { return };
         let title = w
@@ -476,6 +482,7 @@ impl App {
             .unwrap_or_else(|| "Atlas".into());
         if w.window.title().to_string() != title {
             w.window.setTitle(&crate::util::ns(&title));
+            self.place_lights(win);
         }
     }
 
@@ -1059,11 +1066,14 @@ impl App {
             }
             WindowEvent::Focused => {
                 self.key_window = Some(win);
+                self.place_lights(win);
             }
-            WindowEvent::Fullscreen(on) => {
+            WindowEvent::Lights => self.place_lights(win),
+            WindowEvent::Fullscreen(state) => {
                 if let Some(w) = self.window_mut(win) {
-                    w.fullscreen = on;
+                    w.fullscreen = state;
                 }
+                self.place_lights(win);
                 self.mark_full();
             }
         }
@@ -1126,10 +1136,11 @@ impl App {
                 self.set_overlay_linger(win, msg["on"].as_bool().unwrap_or(false), linger);
             }
             "painted" => crate::bench::mark("chrome-paint"),
-            "backdrop" => {
-                if let Some(w) = self.window(win) {
-                    crate::backdrop::on_message(&w.backdrop, &msg);
+            "peekSidebar" => {
+                if let Some(w) = self.window_mut(win) {
+                    w.peek_sidebar = msg["on"].as_bool().unwrap_or(false);
                 }
+                self.place_lights(win);
             }
             "log" => eprintln!("[chrome {win}] {}", msg["msg"].as_str().unwrap_or("")),
             "dragRects" => {
@@ -1141,7 +1152,7 @@ impl App {
             }
             "sidebarWidth" => {
                 if let Some(v) = msg["width"].as_f64() {
-                    self.session.settings.sidebar_width = v.clamp(180.0, 480.0);
+                    self.session.settings.sidebar_width = v.clamp(crate::state::SIDEBAR_MIN, crate::state::SIDEBAR_MAX);
                     self.mark_full();
                 }
             }
@@ -1254,6 +1265,7 @@ impl App {
             "toggleSidebar" => {
                 if let Some(w) = self.window_mut(win) {
                     w.sidebar_visible = !w.sidebar_visible;
+                    w.peek_sidebar = false;
                 }
                 self.mark_full();
             }
