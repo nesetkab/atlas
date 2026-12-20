@@ -86,7 +86,8 @@ struct Bar {
 struct Editor {
     root: Retained<EditorRoot>,
     canvas: Retained<Canvas>,
-    thumbs: Retained<PDFThumbnailView>,
+    thumbs: Option<Retained<PDFThumbnailView>>,
+    bg: Retained<NSColor>,
     bar: Bar,
     _target: Retained<Target>,
     doc: Retained<PDFDocument>,
@@ -307,9 +308,9 @@ fn make_pill(win: Id, mtm: MainThreadMarker) -> Pill {
     b.setToolTip(Some(&ns("Annotate, sign and fill this PDF")));
     b.setRefusesFirstResponder(true);
     let fit = b.fittingSize();
-    let (w, h) = ((fit.width + 22.0).ceil(), 30.0);
+    let (w, h) = ((fit.width + 26.0).ceil(), 30.0);
     view.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(w, h)));
-    b.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(w, h)));
+    b.setFrame(NSRect::new(NSPoint::new(10.0, 0.0), NSSize::new(w - 20.0, h)));
     view.addSubview(&b);
     view.setHidden(true);
     Pill { view, _target: target }
@@ -477,17 +478,9 @@ fn start(app: &mut App, tab: Id, doc: Retained<PDFDocument>, path: Option<PathBu
         canvas.setAutoScales(false);
         canvas.setBackgroundColor(&bg);
     }
-    let thumbs = unsafe { PDFThumbnailView::new(mtm) };
-    unsafe {
-        thumbs.setPDFView(Some(&canvas));
-        thumbs.setThumbnailSize(NSSize::new(96.0, 124.0));
-        thumbs.setBackgroundColor(Some(&bg));
-    }
-    thumbs.setHidden(true);
     let target = Target::new(tab, mtm);
     let bar = build_bar(tab, &target, &name, &panel, mtm);
     root.addSubview(&bar.view);
-    root.addSubview(&thumbs);
     root.addSubview(&canvas);
     let block = RcBlock::new(move |_n: NonNull<NSNotification>| {
         dispatch(Event::Async(Box::new(move |_app| sync_bar(tab))));
@@ -498,7 +491,8 @@ fn start(app: &mut App, tab: Id, doc: Retained<PDFDocument>, path: Option<PathBu
     let editor = Editor {
         root,
         canvas: canvas.clone(),
-        thumbs,
+        thumbs: None,
+        bg,
         bar,
         _target: target,
         doc,
@@ -579,8 +573,10 @@ fn place(e: &Editor, frame: NSRect) {
     e.bar.view.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(w, BAR)));
     e.bar.line.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(w, 1.0)));
     let side = if e.show_thumbs { THUMBS } else { 0.0 };
-    e.thumbs.setFrame(NSRect::new(NSPoint::new(0.0, BAR), NSSize::new(THUMBS, (h - BAR).max(0.0))));
-    e.thumbs.setHidden(!e.show_thumbs);
+    if let Some(t) = &e.thumbs {
+        t.setFrame(NSRect::new(NSPoint::new(0.0, BAR), NSSize::new(THUMBS, (h - BAR).max(0.0))));
+        t.setHidden(!e.show_thumbs);
+    }
     e.canvas.setFrame(NSRect::new(NSPoint::new(side, BAR), NSSize::new((w - side).max(0.0), (h - BAR).max(0.0))));
     e.canvas.setAutoresizingMask(NSAutoresizingMaskOptions::empty());
     place_bar(&e.bar, w);
@@ -589,12 +585,24 @@ fn place(e: &Editor, frame: NSRect) {
             let fit = e.canvas.scaleFactorForSizeToFit();
             e.canvas.setScaleFactor(if fit > 0.0 { fit.min(1.25) } else { 1.0 });
             e.canvas.layoutDocumentView();
-            e.canvas.goToFirstPage(None);
         }
+        scroll_top(&e.canvas);
         let c = e.canvas.clone();
-        crate::hud::after(0.05, move || unsafe { c.goToFirstPage(None) });
+        crate::hud::after(0.05, move || scroll_top(&c));
+        crate::hud::after(1.5, crate::memory::relieve);
     }
     e.canvas.refresh_selbox(None);
+}
+
+fn scroll_top(c: &Canvas) {
+    for sv in c.subviews().to_vec() {
+        let Some(scroll) = sv.downcast_ref::<objc2_app_kit::NSScrollView>() else { continue };
+        let (Some(doc), clip) = (scroll.documentView(), scroll.contentView()) else { continue };
+        let b = clip.bounds();
+        let y = if doc.isFlipped() { 0.0 } else { (doc.frame().size.height - b.size.height).max(0.0) };
+        clip.scrollToPoint(NSPoint::new(b.origin.x, y));
+        scroll.reflectScrolledClipView(&clip);
+    }
 }
 
 fn place_bar(bar: &Bar, w: f64) {
@@ -752,6 +760,16 @@ fn apply(doc: &PDFDocument, op: &Op, forward: bool) {
     }
 }
 
+fn refresh_pages(e: &Editor) {
+    unsafe {
+        e.canvas.layoutDocumentView();
+        if let Some(t) = &e.thumbs {
+            t.setPDFView(None);
+            t.setPDFView(Some(&e.canvas));
+        }
+    }
+}
+
 fn undo(tab: Id, back: bool) {
     let Some(c) = canvas(tab) else { return };
     c.commit_edit();
@@ -766,7 +784,7 @@ fn undo(tab: Id, back: bool) {
             e.undo.push(op);
         }
         e.dirty = true;
-        unsafe { e.canvas.layoutDocumentView() };
+        refresh_pages(e);
     });
     sync_bar(tab);
 }
@@ -795,13 +813,24 @@ pub fn action(app: &mut App, tab: Id, tag: isize) {
             if let Some(p) = page {
                 unsafe { p.setRotation((p.rotation() + 90).rem_euclid(360)) };
                 record(tab, Op::Rotate(p, 90));
-                unsafe { c.layoutDocumentView() };
+                with(tab, |e| refresh_pages(e));
             }
         }
         DELETE_PAGE => delete_page(app, tab, &c),
         THUMBS_TOGGLE => {
+            let mtm = app.mtm;
             with(tab, |e| {
                 e.show_thumbs = !e.show_thumbs;
+                if e.thumbs.is_none() {
+                    let t = unsafe { PDFThumbnailView::new(mtm) };
+                    unsafe {
+                        t.setPDFView(Some(&e.canvas));
+                        t.setThumbnailSize(NSSize::new(96.0, 124.0));
+                        t.setBackgroundColor(Some(&e.bg));
+                    }
+                    e.root.addSubview(&t);
+                    e.thumbs = Some(t);
+                }
                 place(e, e.root.frame());
             });
             sync_bar(tab);
@@ -831,6 +860,7 @@ fn delete_page(app: &mut App, tab: Id, c: &Canvas) {
     }
     with(tab, |e| unsafe { e.doc.removePageAtIndex(index) });
     record(tab, Op::DeletePage(page, index));
+    with(tab, |e| refresh_pages(e));
     toast(app, tab, &format!("Deleted page {}", index + 1));
 }
 
@@ -973,7 +1003,9 @@ fn drop_editor(app: &mut App, tab: Id) -> Option<Editor> {
     ed.canvas.commit_edit();
     ed.root.removeFromSuperview();
     unsafe {
-        ed.thumbs.setPDFView(None);
+        if let Some(t) = &ed.thumbs {
+            t.setPDFView(None);
+        }
         ed.canvas.setDocument(None);
     }
     mark_runtime(app, tab, false);
@@ -1009,6 +1041,7 @@ pub fn close(app: &mut App, tab: Id) {
         }
     }
     crate::memory::relieve();
+    crate::hud::after(2.0, crate::memory::relieve);
 }
 
 pub fn open_path(app: &mut App, win: Id, path: &str) {
