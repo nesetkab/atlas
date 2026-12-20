@@ -65,16 +65,9 @@ function faviconHTML(t, cls = 'favicon') {
   return `<span class="${cls} letter">${letter}</span>`;
 }
 
-const systemDark = matchMedia('(prefers-color-scheme: dark)');
-systemDark.addEventListener('change', () => applyAppearance());
 
 function currentSpace() {
   return S.data.spaces.find((s) => s.id === S.win?.space) || S.data.spaces[0];
-}
-
-function applyAppearance() {
-  const root = document.documentElement;
-  root.toggleAttribute('data-dark', systemDark.matches);
 }
 
 function layoutFrame() {

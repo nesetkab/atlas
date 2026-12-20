@@ -11,6 +11,7 @@ use objc2_app_kit::{
     NSFont, NSFontWeightMedium, NSFontWeightRegular, NSLineBreakMode, NSTextField, NSView, NSWindowOrderingMode,
 };
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize};
+use objc2_quartz_core::CAMediaTimingFunction;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ptr::NonNull;
@@ -60,7 +61,7 @@ define_class!(
                 Style::Panel => 10.0,
             };
             let (fill, stroke) = match (style, dark) {
-                (Style::Toast, false) => (rgb(0.11, 0.12, 0.14, 0.96), NSColor::colorWithWhite_alpha(0.0, 0.0)),
+                (Style::Toast, false) => (rgb(0.13, 0.067, 0.227, 0.96), NSColor::colorWithWhite_alpha(0.0, 0.0)),
                 (Style::Toast, true) => (rgb(0.23, 0.24, 0.27, 0.97), NSColor::colorWithWhite_alpha(1.0, 0.1)),
                 (_, false) => (NSColor::colorWithWhite_alpha(1.0, 1.0), NSColor::colorWithWhite_alpha(0.0, 0.13)),
                 (_, true) => (rgb(0.165, 0.17, 0.185, 1.0), NSColor::colorWithWhite_alpha(1.0, 0.12)),
@@ -136,6 +137,20 @@ pub fn raise(w: &BrowserWindow, view: &NSView) {
     if covered {
         root.addSubview_positioned_relativeTo(view, NSWindowOrderingMode::Above, None);
     }
+}
+
+pub fn rise(view: &NSView, dy: f64, duration: f64) {
+    let to = view.frame().origin;
+    view.setAlphaValue(0.0);
+    view.setFrameOrigin(NSPoint::new(to.x, to.y + dy));
+    let block = RcBlock::new(|ctx: NonNull<NSAnimationContext>| {
+        let ctx = unsafe { ctx.as_ref() };
+        ctx.setDuration(duration);
+        ctx.setTimingFunction(Some(&CAMediaTimingFunction::functionWithControlPoints(0.2, 0.8, 0.2, 1.0)));
+        view.animator().setAlphaValue(1.0);
+        view.animator().setFrameOrigin(to);
+    });
+    NSAnimationContext::runAnimationGroup(&block);
 }
 
 pub fn fade(view: &NSView, to: f64, duration: f64) {
@@ -271,7 +286,11 @@ pub fn toast(app: &App, win: Id, text: &str) {
         raise(w, &hud.toast);
         hud.toast.setHidden(false);
         hud.toast.setNeedsDisplay(true);
-        fade(&hud.toast, 1.0, 0.15);
+        if hud.toast.alphaValue() < 0.05 {
+            rise(&hud.toast, 8.0, 0.2);
+        } else {
+            fade(&hud.toast, 1.0, 0.15);
+        }
         after(1.9, move || {
             HUDS.with(|h| {
                 if let Some(hud) = h.borrow().get(&win).filter(|hud| hud.toast_gen == generation) {

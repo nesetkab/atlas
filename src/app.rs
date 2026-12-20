@@ -389,7 +389,6 @@ impl App {
         crate::bench::mark("window-create");
         let (sw, right) = (self.session.settings.sidebar_width, self.session.settings.sidebar_right);
         let w = BrowserWindow::new(id, kind, space, frame, self.mtm, |window, backdrop, bounds| {
-            backdrop.sync_appearance();
             let sidebar = kind == WindowKind::Normal;
             backdrop.layout(vec![crate::backdrop::Card { rect: crate::window::content_rect_in(kind, bounds, sidebar, sw, right), active: false }]);
             window.makeKeyAndOrderFront(None);

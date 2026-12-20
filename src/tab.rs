@@ -56,7 +56,16 @@ define_class!(
         #[unsafe(method(observeValueForKeyPath:ofObject:change:context:))]
         fn observe(&self, key: Option<&NSString>, object: Option<&AnyObject>, _change: Option<&NSDictionary>, _ctx: *mut c_void) {
             let (Some(key), Some(object)) = (key, object) else { return };
-            let Some(webview) = object.downcast_ref::<WKWebView>() else { return };
+            let Some(webview) = object.downcast_ref::<WKWebView>() else {
+                if key.to_string() == "effectiveAppearance" {
+                    dispatch(Event::Async(Box::new(|app| {
+                        for w in &app.windows {
+                            w.sync_content_appearance();
+                        }
+                    })));
+                }
+                return;
+            };
             let Some(tab) = tab_for(webview) else { return };
             let ev = unsafe {
                 match key.to_string().as_str() {
@@ -388,6 +397,7 @@ fn with_shared<R>(f: impl FnOnce(&Shared) -> R) -> R {
                     &WKContentWorld::pageWorld(mtm),
                     &ns("atlasInternal"),
                 );
+                let _: () = msg_send![&*objc2_app_kit::NSApplication::sharedApplication(mtm), addObserver: &*delegate, forKeyPath: &*ns("effectiveAppearance"), options: 0usize, context: std::ptr::null_mut::<c_void>()];
             }
             Shared { delegate, content, scheme: SchemeHandler::new(mtm), stores: RefCell::new(HashMap::new()) }
         });

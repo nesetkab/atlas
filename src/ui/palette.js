@@ -155,6 +155,7 @@ function openPalette(mode, url) {
   $('presults').textContent = '';
   P.rows.clear();
   $('palette').classList.toggle('private', mode === 'private');
+  document.body.classList.toggle('locating', mode === 'current');
   $('picon').innerHTML = mode === 'private' ? ICONS.private : ICONS.search;
   wrap.classList.add('on');
   const input = $('pinput');
@@ -171,6 +172,7 @@ function closePalette() {
   S.palette = null;
   clearTimeout(P.timer);
   const wrap = $('palette-wrap');
+  document.body.classList.remove('locating');
   wrap.classList.add('closing');
   clearTimeout(P.closing);
   P.closing = setTimeout(() => {

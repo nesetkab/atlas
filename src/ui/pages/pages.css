@@ -12,11 +12,12 @@
   --field: rgba(0, 0, 0, 0.045);
   --ink: #1b1c1f;
   --ink-fg: #ffffff;
-  --accent: #3e63dd;
-  --accent-soft: rgba(62, 99, 221, 0.12);
+  --accent: #6e39c1;
+  --accent-soft: rgba(110, 57, 193, 0.12);
   --danger: #d1383d;
   --shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 8px 28px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
   --radius: 8px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
 }
@@ -35,8 +36,8 @@
     --field: rgba(255, 255, 255, 0.065);
     --ink: #ececee;
     --ink-fg: #1b1c1f;
-    --accent: #7d97f2;
-    --accent-soft: rgba(125, 151, 242, 0.16);
+    --accent: #b79ce0;
+    --accent-soft: rgba(183, 156, 224, 0.18);
     --danger: #f07174;
     --shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 10px 30px rgba(0, 0, 0, 0.45);
   }
@@ -322,3 +323,19 @@ h1 { font-size: 24px; line-height: 1.2; font-weight: 650; letter-spacing: -0.02e
 
 ::-webkit-scrollbar { width: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 5px; border: 3px solid var(--bg); }
+
+body > header, body > main, body > aside, .side { animation: page-in 0.26s var(--ease) backwards; }
+body > main, body > aside { animation-delay: 30ms; }
+section:not(.hidden) { animation: page-in 0.24s var(--ease) backwards; }
+@keyframes page-in { from { opacity: 0; transform: translateY(4px); } }
+.btn, .seg button { transition: background-color 0.12s ease-out, color 0.12s ease-out, box-shadow 0.16s ease-out, opacity 0.12s ease-out, transform 0.14s var(--ease); }
+.btn:active, .seg button:active { transform: scale(0.97); }
+.side nav a { transition: background-color 0.12s ease-out, color 0.12s ease-out, box-shadow 0.16s ease-out; }
+.side nav a svg { transition: color 0.16s ease-out; }
+.menu { animation: page-pop 0.14s var(--ease); transform-origin: 0 0; }
+.menu button { transition: background-color 0.08s ease-out, color 0.08s ease-out; }
+@keyframes page-pop { from { opacity: 0; transform: scale(0.97) translateY(-3px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important; }
+}
