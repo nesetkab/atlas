@@ -21,7 +21,21 @@ pub fn swatch(i: usize, alpha: f64) -> Retained<NSColor> {
 }
 
 pub fn accent() -> Retained<NSColor> {
-    NSColor::colorWithSRGBRed_green_blue_alpha(0.8, 0.37, 0.53, 1.0)
+    accent_alpha(1.0)
+}
+
+pub fn accent_alpha(alpha: f64) -> Retained<NSColor> {
+    let mtm = objc2::MainThreadMarker::new().expect("main thread");
+    let names = objc2_foundation::NSArray::from_slice(&[unsafe { objc2_app_kit::NSAppearanceNameAqua }, unsafe { objc2_app_kit::NSAppearanceNameDarkAqua }]);
+    let dark = objc2_app_kit::NSApplication::sharedApplication(mtm)
+        .effectiveAppearance()
+        .bestMatchFromAppearancesWithNames(&names)
+        .is_some_and(|n| n.to_string() == unsafe { objc2_app_kit::NSAppearanceNameDarkAqua }.to_string());
+    if dark {
+        NSColor::colorWithSRGBRed_green_blue_alpha(0.718, 0.612, 0.878, alpha)
+    } else {
+        NSColor::colorWithSRGBRed_green_blue_alpha(0.431, 0.224, 0.757, alpha)
+    }
 }
 
 fn kind(a: &PDFAnnotation) -> String {

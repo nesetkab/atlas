@@ -927,7 +927,7 @@ impl App {
             TabEvent::Title(title) => {
                 if let Some(t) = self.session.tabs.get_mut(&tab) {
                     if !title.is_empty() {
-                        t.title = title;
+                        t.title = file_title(&t.url, title);
                     }
                 }
                 if self.keeps_history(tab) {
@@ -1034,8 +1034,10 @@ impl App {
             }
             TabEvent::Finished => {
                 let empty = self.webview(tab).is_some_and(|wv| unsafe { wv.title() }.map_or(true, |t| t.to_string().is_empty()));
-                if empty {
-                    if let Some(t) = self.session.tabs.get_mut(&tab) {
+                if let Some(t) = self.session.tabs.get_mut(&tab) {
+                    if t.url.starts_with("file://") && (empty || t.title.contains('/')) {
+                        t.title = file_title(&t.url, "/".into());
+                    } else if empty {
                         t.title.clear();
                     }
                 }
@@ -1577,4 +1579,13 @@ pub fn run() {
     app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
     app.run();
     let _ = delegate;
+}
+
+fn file_title(url: &str, title: String) -> String {
+    let Some(path) = url.strip_prefix("file://") else { return title };
+    if !title.contains('/') {
+        return title;
+    }
+    let name = path.rsplit('/').find(|s| !s.is_empty()).unwrap_or(path);
+    crate::library::decode(name)
 }

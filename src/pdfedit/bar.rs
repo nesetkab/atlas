@@ -185,7 +185,7 @@ pub fn place(bar: &Bar, w: f64) {
 }
 
 pub fn set_on(b: &NSButton, on: bool) {
-    let tint = NSColor::colorWithSRGBRed_green_blue_alpha(0.8, 0.37, 0.53, 0.14).CGColor();
+    let tint = view::accent_alpha(0.16).CGColor();
     if let Some(l) = b.layer() {
         l.setBackgroundColor(if on { Some(&tint) } else { None });
     }

@@ -102,6 +102,7 @@ impl TopUrl {
     pub fn update(&self, strip: Option<NSRect>, url: &str, title: &str, progress: Option<f64>, tone: Tone) {
         let dark = tone == Tone::Dark;
         let host = if url.starts_with("http") { host_of(url) } else { String::new() };
+        let title = if url.starts_with("file://") && title.contains('/') { title.rsplit('/').next().unwrap_or(title) } else { title };
         let title = title.trim();
         let title = if title.eq_ignore_ascii_case(&host) { "" } else { title };
         let next = Shown {

@@ -497,8 +497,8 @@ fn start(app: &mut App, tab: Id, doc: Retained<PDFDocument>, path: Option<PathBu
         use objc2_app_kit::NSAppearanceCustomization;
         root.setAppearance(Some(&look));
     }
-    let bg = if dark { NSColor::colorWithSRGBRed_green_blue_alpha(0.12, 0.1, 0.11, 1.0) } else { NSColor::colorWithSRGBRed_green_blue_alpha(0.955, 0.945, 0.95, 1.0) };
-    let panel = if dark { NSColor::colorWithSRGBRed_green_blue_alpha(0.17, 0.13, 0.15, 1.0) } else { NSColor::whiteColor() };
+    let bg = if dark { NSColor::colorWithSRGBRed_green_blue_alpha(0.094, 0.078, 0.125, 1.0) } else { NSColor::colorWithSRGBRed_green_blue_alpha(0.95, 0.94, 0.97, 1.0) };
+    let panel = if dark { NSColor::colorWithSRGBRed_green_blue_alpha(0.133, 0.102, 0.18, 1.0) } else { NSColor::whiteColor() };
     if let Some(l) = root.layer() {
         l.setBackgroundColor(Some(&panel.CGColor()));
     }

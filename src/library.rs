@@ -630,7 +630,7 @@ fn preview(app: &App, win: Id, paths: Vec<String>, index: usize) {
     }
 }
 
-fn decode(s: &str) -> String {
+pub fn decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
