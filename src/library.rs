@@ -307,6 +307,7 @@ fn run(app: &mut App, win: Id, op: &str, path: &str) {
         return;
     }
     match op {
+        "launch" if path.to_lowercase().ends_with(".pdf") => crate::pdfedit::open_path(app, win, path),
         "launch" => {
             NSWorkspace::sharedWorkspace().openURL(&file_url(path));
         }
@@ -318,6 +319,7 @@ fn run(app: &mut App, win: Id, op: &str, path: &str) {
         }
         "trash" => confirm_trash(app, win, path),
         "preview" => preview(app, win, vec![path.to_string()], 0),
+        "atlas" => crate::docedit::open_in_atlas(app, win, path),
         _ => {}
     }
 }
@@ -408,7 +410,11 @@ fn menu(app: &App, win: Id, path: &str, id: Option<u64>, x: f64, y: f64) {
     } else if !exists {
         return;
     } else {
-        vec![
+        let mut items = vec![];
+        if crate::docedit::is_docx(path) {
+            items.push(Some(("Open in Atlas", "atlas")));
+        }
+        items.extend([
             Some(("Open", "launch")),
             Some(("Quick Look", "preview")),
             Some(("Show in Finder", "reveal")),
@@ -416,7 +422,8 @@ fn menu(app: &App, win: Id, path: &str, id: Option<u64>, x: f64, y: f64) {
             Some((if is_image(path) { "Copy Image" } else { "Copy" }, "copy")),
             None,
             Some(("Move to Trash…", "trash")),
-        ]
+        ]);
+        items
     };
     let target = TARGET.with(|t| t.get_or_init(|| unsafe { msg_send![LibraryTarget::alloc(mtm), init] }).clone());
     let menu = NSMenu::new(mtm);

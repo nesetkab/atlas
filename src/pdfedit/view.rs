@@ -1,0 +1,943 @@
+use super::{Op, Tool};
+use crate::app::{dispatch, Event};
+use crate::state::Id;
+use crate::util::ns;
+use objc2::rc::Retained;
+use objc2::runtime::{AnyObject, ProtocolObject, Sel};
+use objc2::{define_class, msg_send, sel, AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message};
+use objc2_app_kit::{
+    NSBezierPath, NSButton, NSColor, NSEvent, NSEventModifierFlags, NSFont, NSFontWeightMedium, NSFontWeightSemibold, NSImage, NSImageSymbolConfiguration,
+    NSResponder, NSTextDelegate, NSTextView, NSTextViewDelegate, NSView,
+};
+use objc2_foundation::{NSAffineTransform, NSArray, NSCopying, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSValue};
+use objc2_pdf_kit::{PDFAnnotation, PDFBorder, PDFDisplayBox, PDFPage, PDFTextAnnotationIconType, PDFView};
+use std::cell::{Cell, RefCell};
+
+pub const SWATCHES: [(f64, f64, f64); 5] = [(0.96, 0.77, 0.0), (0.9, 0.28, 0.3), (0.24, 0.39, 0.87), (0.19, 0.64, 0.42), (0.11, 0.11, 0.12)];
+
+pub fn swatch(i: usize, alpha: f64) -> Retained<NSColor> {
+    let (r, g, b) = SWATCHES[i.min(SWATCHES.len() - 1)];
+    NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, alpha)
+}
+
+pub fn accent() -> Retained<NSColor> {
+    NSColor::colorWithSRGBRed_green_blue_alpha(0.8, 0.37, 0.53, 1.0)
+}
+
+fn kind(a: &PDFAnnotation) -> String {
+    unsafe { a.r#type() }.map(|t| t.to_string()).unwrap_or_default().trim_start_matches('/').to_string()
+}
+
+pub fn movable(a: &PDFAnnotation) -> bool {
+    matches!(kind(a).as_str(), "Ink" | "FreeText" | "Text" | "Stamp" | "Square" | "Circle" | "Line")
+}
+
+pub fn removable(a: &PDFAnnotation) -> bool {
+    !matches!(kind(a).as_str(), "Widget" | "Link" | "Popup" | "")
+}
+
+pub fn is_ink(a: &PDFAnnotation) -> bool {
+    kind(a) == "Ink"
+}
+
+pub fn is_free_text(a: &PDFAnnotation) -> bool {
+    kind(a) == "FreeText"
+}
+
+pub fn is_note(a: &PDFAnnotation) -> bool {
+    kind(a) == "Text"
+}
+
+fn border(width: f64) -> Retained<PDFBorder> {
+    let b = unsafe { PDFBorder::new() };
+    unsafe { b.setLineWidth(width) };
+    b
+}
+
+pub fn new_annotation(bounds: NSRect, subtype: &objc2_pdf_kit::PDFAnnotationSubtype) -> Retained<PDFAnnotation> {
+    unsafe { PDFAnnotation::initWithBounds_forType_withProperties(PDFAnnotation::alloc(), bounds, subtype, None) }
+}
+
+pub fn path_from(points: &[NSPoint], origin: NSPoint) -> Retained<NSBezierPath> {
+    let path = NSBezierPath::bezierPath();
+    for (i, p) in points.iter().enumerate() {
+        let q = NSPoint::new(p.x - origin.x, p.y - origin.y);
+        if i == 0 {
+            path.moveToPoint(q);
+        } else {
+            path.lineToPoint(q);
+        }
+    }
+    if points.len() == 1 {
+        path.lineToPoint(NSPoint::new(points[0].x - origin.x + 0.1, points[0].y - origin.y));
+    }
+    path.setLineWidth(2.0);
+    path.setLineCapStyle(objc2_app_kit::NSLineCapStyle::Round);
+    path.setLineJoinStyle(objc2_app_kit::NSLineJoinStyle::Round);
+    path
+}
+
+pub fn ink(bounds: NSRect, strokes: &[Vec<NSPoint>], color: &NSColor, width: f64) -> Retained<PDFAnnotation> {
+    let a = new_annotation(bounds, unsafe { objc2_pdf_kit::PDFAnnotationSubtypeInk });
+    unsafe {
+        a.setColor(color);
+        a.setBorder(Some(&border(width)));
+        for s in strokes {
+            let p = path_from(s, bounds.origin);
+            p.setLineWidth(width);
+            a.addBezierPath(&p);
+        }
+    }
+    a
+}
+
+pub fn scaled_ink(old: &PDFAnnotation, to: NSRect) -> Retained<PDFAnnotation> {
+    let from = unsafe { old.bounds() };
+    let sx = if from.size.width > 0.0 { to.size.width / from.size.width } else { 1.0 };
+    let sy = if from.size.height > 0.0 { to.size.height / from.size.height } else { 1.0 };
+    let a = new_annotation(to, unsafe { objc2_pdf_kit::PDFAnnotationSubtypeInk });
+    unsafe {
+        a.setColor(&old.color());
+        let width = old.border().map(|b| b.lineWidth()).unwrap_or(2.0);
+        a.setBorder(Some(&border(width)));
+        let t = NSAffineTransform::transform();
+        t.scaleXBy_yBy(sx, sy);
+        for p in old.paths().map(|a| a.to_vec()).unwrap_or_default() {
+            let Some(copy) = p.copy().downcast::<NSBezierPath>().ok() else { continue };
+            copy.transformUsingAffineTransform(&t);
+            a.addBezierPath(&copy);
+        }
+        a.setContents(old.contents().as_deref());
+    }
+    a
+}
+
+pub fn free_text(bounds: NSRect, color: &NSColor) -> Retained<PDFAnnotation> {
+    let a = new_annotation(bounds, unsafe { objc2_pdf_kit::PDFAnnotationSubtypeFreeText });
+    unsafe {
+        a.setFont(Some(&NSFont::systemFontOfSize(14.0)));
+        a.setFontColor(Some(color));
+        a.setColor(&NSColor::clearColor());
+        a.setBorder(Some(&border(0.0)));
+    }
+    a
+}
+
+pub fn note(at: NSPoint, color: &NSColor) -> Retained<PDFAnnotation> {
+    let a = new_annotation(NSRect::new(NSPoint::new(at.x - 11.0, at.y - 11.0), NSSize::new(22.0, 22.0)), unsafe { objc2_pdf_kit::PDFAnnotationSubtypeText });
+    unsafe {
+        a.setColor(color);
+        a.setIconType(PDFTextAnnotationIconType::Note);
+    }
+    a
+}
+
+pub fn markup(bounds: NSRect, tool: Tool, color: &NSColor) -> Retained<PDFAnnotation> {
+    let subtype = unsafe {
+        match tool {
+            Tool::Underline => objc2_pdf_kit::PDFAnnotationSubtypeUnderline,
+            Tool::Strike => objc2_pdf_kit::PDFAnnotationSubtypeStrikeOut,
+            _ => objc2_pdf_kit::PDFAnnotationSubtypeHighlight,
+        }
+    };
+    let a = new_annotation(bounds, subtype);
+    let (w, h) = (bounds.size.width, bounds.size.height);
+    let quad: Vec<Retained<NSValue>> =
+        [(0.0, h), (w, h), (0.0, 0.0), (w, 0.0)].iter().map(|(x, y)| unsafe { NSValue::valueWithPoint(NSPoint::new(*x, *y)) }).collect();
+    unsafe {
+        a.setColor(color);
+        a.setQuadrilateralPoints(Some(&NSArray::from_retained_slice(&quad)));
+    }
+    a
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum DragKind {
+    Move,
+    Resize,
+    Ink,
+}
+
+struct Drag {
+    kind: DragKind,
+    annot: Retained<PDFAnnotation>,
+    page: Retained<PDFPage>,
+    start: NSPoint,
+    orig: NSRect,
+    points: Vec<NSPoint>,
+    moved: bool,
+}
+
+pub struct TextEdit {
+    pub view: Retained<NSTextView>,
+    pub annot: Retained<PDFAnnotation>,
+    pub page: Retained<PDFPage>,
+    pub fresh: bool,
+    pub before: (String, NSRect),
+    _delegate: Retained<TextDelegate>,
+}
+
+pub struct CanvasIvars {
+    pub tab: Cell<Id>,
+    pub tool: Cell<Tool>,
+    pub colors: Cell<[usize; 8]>,
+    drag: RefCell<Option<Drag>>,
+    pub selected: RefCell<Option<(Retained<PDFAnnotation>, Retained<PDFPage>)>>,
+    selbox: RefCell<Option<Retained<SelBox>>>,
+    pub edit: RefCell<Option<TextEdit>>,
+}
+
+define_class!(
+    #[unsafe(super(PDFView, NSView, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AtlasPdfCanvas"]
+    #[ivars = CanvasIvars]
+    pub struct Canvas;
+
+    impl Canvas {
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &NSEvent) {
+            self.commit_edit();
+            let Some((page, pp)) = self.page_point(event) else {
+                unsafe { msg_send![super(self), mouseDown: event] }
+                return;
+            };
+            let tool = self.ivars().tool.get();
+            match tool {
+                Tool::Select => self.select_down(event, &page, pp),
+                Tool::Highlight | Tool::Underline | Tool::Strike => {
+                    self.deselect();
+                    let _: () = unsafe { msg_send![super(self), mouseDown: event] };
+                    if NSEvent::pressedMouseButtons() == 0 {
+                        self.apply_markup();
+                    }
+                }
+                Tool::Pen => {
+                    self.deselect();
+                    let media = unsafe { page.boundsForBox(PDFDisplayBox::MediaBox) };
+                    let color = swatch(self.color_for(Tool::Pen), 1.0);
+                    let temp = ink(media, &[vec![pp]], &color, 2.0);
+                    unsafe { page.addAnnotation(&temp) };
+                    *self.ivars().drag.borrow_mut() = Some(Drag { kind: DragKind::Ink, annot: temp, page: page.clone(), start: pp, orig: media, points: vec![pp], moved: false });
+                }
+                Tool::Text => {
+                    self.deselect();
+                    let a = free_text(NSRect::new(NSPoint::new(pp.x, pp.y - 22.0), NSSize::new(200.0, 22.0)), &swatch(self.color_for(Tool::Text), 1.0));
+                    unsafe { page.addAnnotation(&a) };
+                    self.set_tool(Tool::Select);
+                    self.begin_edit(&a, &page, true);
+                }
+                Tool::Note => {
+                    self.deselect();
+                    let a = note(pp, &swatch(self.color_for(Tool::Note), 1.0));
+                    unsafe { page.addAnnotation(&a) };
+                    self.set_tool(Tool::Select);
+                    self.begin_edit(&a, &page, true);
+                }
+                Tool::Sign => {
+                    self.deselect();
+                    let tab = self.ivars().tab.get();
+                    match crate::pdfedit::sign::load() {
+                        Some(sig) => {
+                            let w = 160.0;
+                            let h = (w * sig.aspect).clamp(20.0, 200.0);
+                            let bounds = NSRect::new(NSPoint::new(pp.x - w / 2.0, pp.y - h / 2.0), NSSize::new(w, h));
+                            let strokes: Vec<Vec<NSPoint>> = sig
+                                .strokes
+                                .iter()
+                                .map(|s| s.iter().map(|(x, y)| NSPoint::new(bounds.origin.x + x * w, bounds.origin.y + y * h)).collect())
+                                .collect();
+                            let a = ink(bounds, &strokes, &swatch(self.color_for(Tool::Sign), 1.0), 1.6);
+                            unsafe { a.setContents(Some(&ns("Signature"))) };
+                            unsafe { page.addAnnotation(&a) };
+                            crate::pdfedit::record(tab, Op::Add(page.clone(), a.clone()));
+                            self.set_tool(Tool::Select);
+                            self.select(&a, &page);
+                        }
+                        None => dispatch(Event::Async(Box::new(move |app| crate::pdfedit::sign::open_pad(app, tab)))),
+                    }
+                }
+            }
+        }
+
+        #[unsafe(method(mouseDragged:))]
+        fn mouse_dragged(&self, event: &NSEvent) {
+            if self.ivars().drag.borrow().is_none() {
+                unsafe { msg_send![super(self), mouseDragged: event] }
+                return;
+            }
+            let Some(pp) = self.point_on_drag_page(event) else { return };
+            let mut guard = self.ivars().drag.borrow_mut();
+            let Some(d) = guard.as_mut() else { return };
+            d.moved = true;
+            match d.kind {
+                DragKind::Ink => {
+                    d.points.push(pp);
+                    unsafe {
+                        for p in d.annot.paths().map(|a| a.to_vec()).unwrap_or_default() {
+                            d.annot.removeBezierPath(&p);
+                        }
+                        d.annot.addBezierPath(&path_from(&d.points, d.orig.origin));
+                    }
+                }
+                DragKind::Move => {
+                    let r = NSRect::new(NSPoint::new(d.orig.origin.x + pp.x - d.start.x, d.orig.origin.y + pp.y - d.start.y), d.orig.size);
+                    unsafe { d.annot.setBounds(r) };
+                    drop(guard);
+                    self.refresh_selbox(None);
+                }
+                DragKind::Resize => {
+                    let r = resized(d.orig, pp.x - d.start.x, pp.y - d.start.y, is_ink(&d.annot));
+                    let ink = is_ink(&d.annot);
+                    if !ink {
+                        unsafe { d.annot.setBounds(r) };
+                    }
+                    drop(guard);
+                    self.refresh_selbox(ink.then_some(r));
+                }
+            }
+        }
+
+        #[unsafe(method(mouseUp:))]
+        fn mouse_up(&self, event: &NSEvent) {
+            let drag = self.ivars().drag.borrow_mut().take();
+            let Some(d) = drag else {
+                unsafe { msg_send![super(self), mouseUp: event] }
+                if matches!(self.ivars().tool.get(), Tool::Highlight | Tool::Underline | Tool::Strike) {
+                    self.apply_markup();
+                }
+                return;
+            };
+            let tab = self.ivars().tab.get();
+            match d.kind {
+                DragKind::Ink => {
+                    unsafe { d.page.removeAnnotation(&d.annot) };
+                    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+                    for p in &d.points {
+                        x0 = x0.min(p.x);
+                        y0 = y0.min(p.y);
+                        x1 = x1.max(p.x);
+                        y1 = y1.max(p.y);
+                    }
+                    let bounds = NSRect::new(NSPoint::new(x0 - 3.0, y0 - 3.0), NSSize::new(x1 - x0 + 6.0, y1 - y0 + 6.0));
+                    let a = ink(bounds, &[d.points.clone()], &*unsafe { d.annot.color() }, 2.0);
+                    unsafe { d.page.addAnnotation(&a) };
+                    crate::pdfedit::record(tab, Op::Add(d.page.clone(), a));
+                }
+                DragKind::Move | DragKind::Resize if !d.moved => {}
+                DragKind::Move => crate::pdfedit::record(tab, Op::Bounds(d.annot.clone(), d.orig, unsafe { d.annot.bounds() })),
+                DragKind::Resize => {
+                    if is_ink(&d.annot) {
+                        let pp = self.point_on_page(event, &d.page);
+                        let r = resized(d.orig, pp.x - d.start.x, pp.y - d.start.y, true);
+                        let new = scaled_ink(&d.annot, r);
+                        unsafe {
+                            d.page.removeAnnotation(&d.annot);
+                            d.page.addAnnotation(&new);
+                        }
+                        crate::pdfedit::record(tab, Op::Replace(d.page.clone(), d.annot.clone(), new.clone()));
+                        self.select(&new, &d.page);
+                    } else {
+                        crate::pdfedit::record(tab, Op::Bounds(d.annot.clone(), d.orig, unsafe { d.annot.bounds() }));
+                    }
+                }
+            }
+            self.refresh_selbox(None);
+        }
+
+        #[unsafe(method(keyDown:))]
+        fn key_down(&self, event: &NSEvent) {
+            let code = event.keyCode();
+            if (code == 51 || code == 117) && self.ivars().selected.borrow().is_some() {
+                self.delete_selected();
+                return;
+            }
+            if code == 53 && self.ivars().selected.borrow().is_some() {
+                self.deselect();
+                return;
+            }
+            unsafe { msg_send![super(self), keyDown: event] }
+        }
+    }
+);
+
+fn text_size(text: &str) -> NSSize {
+    use objc2_app_kit::NSStringDrawing;
+    let font = NSFont::systemFontOfSize(14.0);
+    let keys = [unsafe { objc2_app_kit::NSFontAttributeName }];
+    let vals: [&AnyObject; 1] = [font.as_ref()];
+    let attrs = objc2_foundation::NSDictionary::from_slices(&keys, &vals);
+    let mut w: f64 = 0.0;
+    let mut lines = 0.0;
+    for line in text.split('\n') {
+        let s = unsafe { ns(if line.is_empty() { " " } else { line }).sizeWithAttributes(Some(&attrs)) };
+        w = w.max(s.width);
+        lines += 1.0;
+    }
+    let lh = font.ascender() - font.descender() + font.leading();
+    NSSize::new((w + 14.0).ceil().max(40.0), (lh * lines + 6.0).ceil().max(20.0))
+}
+
+fn resized(orig: NSRect, dx: f64, dy: f64, keep_aspect: bool) -> NSRect {
+    let mut w = (orig.size.width + dx).max(12.0);
+    let mut h = (orig.size.height - dy).max(12.0);
+    if keep_aspect && orig.size.width > 0.0 && orig.size.height > 0.0 {
+        let s = (w / orig.size.width).max(h / orig.size.height).max(0.1);
+        w = orig.size.width * s;
+        h = orig.size.height * s;
+    }
+    let top = orig.origin.y + orig.size.height;
+    NSRect::new(NSPoint::new(orig.origin.x, top - h), NSSize::new(w, h))
+}
+
+impl Canvas {
+    pub fn new(tab: Id, frame: NSRect, mtm: MainThreadMarker) -> Retained<Self> {
+        let ivars = CanvasIvars {
+            tab: Cell::new(tab),
+            tool: Cell::new(Tool::Select),
+            colors: Cell::new([0, 0, 2, 1, 4, 4, 0, 4]),
+            drag: RefCell::new(None),
+            selected: RefCell::new(None),
+            selbox: RefCell::new(None),
+            edit: RefCell::new(None),
+        };
+        unsafe { msg_send![super(Self::alloc(mtm).set_ivars(ivars)), initWithFrame: frame] }
+    }
+
+    pub fn color_for(&self, tool: Tool) -> usize {
+        self.ivars().colors.get()[tool as usize]
+    }
+
+    pub fn set_color(&self, index: usize) {
+        let tool = self.ivars().tool.get();
+        let mut c = self.ivars().colors.get();
+        c[tool as usize] = index;
+        self.ivars().colors.set(c);
+        let selected = self.ivars().selected.borrow().clone();
+        if let Some((a, _)) = selected {
+            let alpha = if kind(&a) == "Highlight" { 1.0 } else { 1.0 };
+            let new = swatch(index, alpha);
+            let old = unsafe { if is_free_text(&a) { a.fontColor().unwrap_or_else(NSColor::blackColor) } else { a.color() } };
+            crate::pdfedit::apply_color(&a, &new);
+            crate::pdfedit::record(self.ivars().tab.get(), Op::Color(a.clone(), old, new));
+        }
+    }
+
+    pub fn set_tool(&self, tool: Tool) {
+        self.commit_edit();
+        self.ivars().tool.set(tool);
+        if tool != Tool::Select {
+            self.deselect();
+        }
+        if matches!(tool, Tool::Highlight | Tool::Underline | Tool::Strike) {
+            self.apply_markup();
+        }
+        crate::pdfedit::sync_bar(self.ivars().tab.get());
+    }
+
+    fn page_point(&self, event: &NSEvent) -> Option<(Retained<PDFPage>, NSPoint)> {
+        let p = self.convertPoint_fromView(event.locationInWindow(), None);
+        let page = unsafe { self.pageForPoint_nearest(p, true) }?;
+        let pp = unsafe { self.convertPoint_toPage(p, &page) };
+        Some((page, pp))
+    }
+
+    fn point_on_page(&self, event: &NSEvent, page: &PDFPage) -> NSPoint {
+        let p = self.convertPoint_fromView(event.locationInWindow(), None);
+        unsafe { self.convertPoint_toPage(p, page) }
+    }
+
+    fn point_on_drag_page(&self, event: &NSEvent) -> Option<NSPoint> {
+        let page = self.ivars().drag.borrow().as_ref()?.page.clone();
+        Some(self.point_on_page(event, &page))
+    }
+
+    fn view_rect(&self, a: &PDFAnnotation, page: &PDFPage) -> NSRect {
+        unsafe { self.convertRect_fromPage(a.bounds(), page) }
+    }
+
+    fn select_down(&self, event: &NSEvent, page: &PDFPage, pp: NSPoint) {
+        let hit = unsafe { page.annotationAtPoint(pp) };
+        let Some(a) = hit else {
+            self.deselect();
+            unsafe { msg_send![super(self), mouseDown: event] }
+            return;
+        };
+        let k = kind(&a);
+        if k == "Widget" {
+            self.deselect();
+            crate::pdfedit::mark_dirty(self.ivars().tab.get());
+            unsafe { msg_send![super(self), mouseDown: event] }
+            return;
+        }
+        if !movable(&a) {
+            if removable(&a) && k != "Link" {
+                self.select(&a, page);
+            } else {
+                self.deselect();
+            }
+            unsafe { msg_send![super(self), mouseDown: event] }
+            return;
+        }
+        if event.clickCount() == 2 && (is_free_text(&a) || is_note(&a)) {
+            self.begin_edit(&a, page, false);
+            return;
+        }
+        self.select(&a, page);
+        let r = self.view_rect(&a, page);
+        let v = self.convertPoint_fromView(event.locationInWindow(), None);
+        let corner = NSPoint::new(r.origin.x + r.size.width, if self.isFlipped() { r.origin.y + r.size.height } else { r.origin.y });
+        let near = (v.x - corner.x).abs() < 10.0 && (v.y - corner.y).abs() < 10.0 && !is_note(&a);
+        *self.ivars().drag.borrow_mut() = Some(Drag {
+            kind: if near { DragKind::Resize } else { DragKind::Move },
+            annot: a.clone(),
+            page: page.retain(),
+            start: pp,
+            orig: unsafe { a.bounds() },
+            points: Vec::new(),
+            moved: false,
+        });
+    }
+
+    pub fn select(&self, a: &PDFAnnotation, page: &PDFPage) {
+        *self.ivars().selected.borrow_mut() = Some((a.retain(), page.retain()));
+        self.refresh_selbox(None);
+    }
+
+    pub fn deselect(&self) {
+        let had = self.ivars().selected.borrow_mut().take().is_some();
+        if had {
+            self.refresh_selbox(None);
+        }
+    }
+
+    pub fn delete_selected(&self) {
+        let Some((a, page)) = self.ivars().selected.borrow_mut().take() else { return };
+        unsafe { page.removeAnnotation(&a) };
+        crate::pdfedit::record(self.ivars().tab.get(), Op::Remove(page, a));
+        self.refresh_selbox(None);
+    }
+
+    pub fn refresh_selbox(&self, preview: Option<NSRect>) {
+        let selected = self.ivars().selected.borrow().clone();
+        let Some(doc_view) = (unsafe { self.documentView() }) else { return };
+        let Some((a, page)) = selected.filter(|(a, p)| unsafe { a.page() }.is_some_and(|ap| std::ptr::eq(&*ap, &**p))) else {
+            if let Some(b) = self.ivars().selbox.borrow_mut().take() {
+                b.removeFromSuperview();
+            }
+            return;
+        };
+        let bounds = preview.unwrap_or_else(|| unsafe { a.bounds() });
+        let r = unsafe { self.convertRect_fromPage(bounds, &page) };
+        let r = doc_view.convertRect_fromView(r, Some(self));
+        let r = NSRect::new(NSPoint::new(r.origin.x - 3.0, r.origin.y - 3.0), NSSize::new(r.size.width + 6.0, r.size.height + 6.0));
+        let mtm = self.mtm();
+        let mut slot = self.ivars().selbox.borrow_mut();
+        let b = slot.get_or_insert_with(|| SelBox::new(mtm));
+        b.ivars().handle.set(movable(&a) && !is_note(&a));
+        b.setFrame(r);
+        let attached = unsafe { b.superview() }.is_some_and(|s| std::ptr::eq(&*s, &*doc_view));
+        if !attached {
+            doc_view.addSubview(&**b);
+        }
+        b.setNeedsDisplay(true);
+    }
+
+    pub fn apply_markup(&self) {
+        let tool = self.ivars().tool.get();
+        if !matches!(tool, Tool::Highlight | Tool::Underline | Tool::Strike) {
+            return;
+        }
+        let Some(sel) = (unsafe { self.currentSelection() }) else { return };
+        let tab = self.ivars().tab.get();
+        let base = swatch(self.color_for(tool), 1.0);
+        let color = if tool == Tool::Highlight { base.blendedColorWithFraction_ofColor(0.35, &NSColor::whiteColor()).unwrap_or(base) } else { base };
+        let mut added = Vec::new();
+        unsafe {
+            for line in sel.selectionsByLine().to_vec() {
+                for page in line.pages().to_vec() {
+                    let r = line.boundsForPage(&page);
+                    if r.size.width < 1.0 || r.size.height < 1.0 {
+                        continue;
+                    }
+                    let a = markup(r, tool, &color);
+                    page.addAnnotation(&a);
+                    added.push((page.clone(), a));
+                }
+            }
+            self.clearSelection();
+        }
+        if !added.is_empty() {
+            crate::pdfedit::record(tab, Op::Group(added.into_iter().map(|(p, a)| Op::Add(p, a)).collect()));
+        }
+    }
+
+    pub fn begin_edit(&self, a: &PDFAnnotation, page: &PDFPage, fresh: bool) {
+        self.commit_edit();
+        self.deselect();
+        let Some(doc_view) = (unsafe { self.documentView() }) else { return };
+        let mtm = self.mtm();
+        let scale = unsafe { self.scaleFactor() };
+        let note = is_note(a);
+        let r = self.view_rect(a, page);
+        let r = doc_view.convertRect_fromView(r, Some(self));
+        let frame = if note {
+            NSRect::new(NSPoint::new(r.origin.x + r.size.width + 6.0, r.origin.y), NSSize::new(240.0, 110.0))
+        } else {
+            NSRect::new(r.origin, NSSize::new(r.size.width.max(160.0 * scale), r.size.height.max(22.0 * scale)))
+        };
+        let tv = NSTextView::initWithFrame(NSTextView::alloc(mtm), frame);
+        let text = unsafe { a.contents() }.map(|c| c.to_string()).unwrap_or_default();
+        tv.setString(&ns(&text));
+        tv.setRichText(false);
+        tv.setAllowsUndo(true);
+        let font_size = if note { 13.0 } else { 14.0 * scale };
+        tv.setFont(Some(&NSFont::systemFontOfSize(font_size)));
+        let color = unsafe { if note { NSColor::labelColor() } else { a.fontColor().unwrap_or_else(NSColor::blackColor) } };
+        tv.setTextColor(Some(&color));
+        tv.setInsertionPointColor(Some(&accent()));
+        if note {
+            tv.setBackgroundColor(&NSColor::colorWithSRGBRed_green_blue_alpha(1.0, 0.98, 0.86, 1.0));
+            tv.setTextContainerInset(NSSize::new(8.0, 8.0));
+        } else {
+            tv.setDrawsBackground(false);
+            tv.setTextContainerInset(NSSize::new(0.0, 0.0));
+            if let Some(c) = unsafe { tv.textContainer() } {
+                c.setLineFragmentPadding(0.0);
+            }
+        }
+        tv.setWantsLayer(true);
+        if let Some(layer) = tv.layer() {
+            layer.setBorderWidth(1.0);
+            layer.setBorderColor(Some(&accent().CGColor()));
+            layer.setCornerRadius(if note { 6.0 } else { 2.0 });
+        }
+        tv.setVerticallyResizable(true);
+        tv.setHorizontallyResizable(!note);
+        let delegate = TextDelegate::new(self.ivars().tab.get(), mtm);
+        tv.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+        doc_view.addSubview(&tv);
+        if !note {
+            unsafe { a.setShouldDisplay(false) };
+        }
+        if let Some(w) = self.window() {
+            w.makeFirstResponder(Some(&tv));
+        }
+        unsafe { tv.selectAll(None) };
+        *self.ivars().edit.borrow_mut() = Some(TextEdit { view: tv, annot: a.retain(), page: page.retain(), fresh, before: (text, unsafe { a.bounds() }), _delegate: delegate });
+    }
+
+    pub fn commit_edit(&self) {
+        let Some(e) = self.ivars().edit.borrow_mut().take() else { return };
+        let text = e.view.string().to_string();
+        let note = is_note(&e.annot);
+        let mut bounds = e.before.1;
+        if !note {
+            let size = text_size(&text);
+            let top = bounds.origin.y + bounds.size.height;
+            bounds = NSRect::new(NSPoint::new(bounds.origin.x, top - size.height), size);
+        }
+        e.view.removeFromSuperview();
+        unsafe { e.annot.setShouldDisplay(true) };
+        let tab = self.ivars().tab.get();
+        if text.trim().is_empty() && (e.fresh || !note) {
+            unsafe { e.page.removeAnnotation(&e.annot) };
+            if !e.fresh {
+                crate::pdfedit::record(tab, Op::Remove(e.page.clone(), e.annot.clone()));
+            }
+        } else {
+            unsafe {
+                e.annot.setContents(Some(&ns(&text)));
+                e.annot.setBounds(bounds);
+            }
+            if e.fresh {
+                crate::pdfedit::record(tab, Op::Add(e.page.clone(), e.annot.clone()));
+            } else if text != e.before.0 || bounds != e.before.1 {
+                crate::pdfedit::record(tab, Op::Text(e.annot.clone(), e.before.clone(), (text, bounds)));
+            }
+            self.select(&e.annot, &e.page);
+        }
+        if let Some(w) = self.window() {
+            w.makeFirstResponder(Some(self));
+        }
+    }
+}
+
+pub struct SelIvars {
+    handle: Cell<bool>,
+}
+
+define_class!(
+    #[unsafe(super(NSView, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AtlasPdfSelBox"]
+    #[ivars = SelIvars]
+    pub struct SelBox;
+
+    impl SelBox {
+        #[unsafe(method(hitTest:))]
+        fn hit_test(&self, _p: NSPoint) -> *mut NSView {
+            std::ptr::null_mut()
+        }
+
+        #[unsafe(method(drawRect:))]
+        fn draw_rect(&self, _dirty: NSRect) {
+            let b = self.bounds();
+            let r = NSRect::new(NSPoint::new(1.5, 1.5), NSSize::new(b.size.width - 3.0, b.size.height - 3.0));
+            let path = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(r, 3.0, 3.0);
+            path.setLineWidth(1.2);
+            accent().setStroke();
+            path.stroke();
+            if self.ivars().handle.get() {
+                let y = if self.isFlipped() { b.size.height - 8.0 } else { 0.0 };
+                let k = NSRect::new(NSPoint::new(b.size.width - 8.0, y), NSSize::new(8.0, 8.0));
+                let knob = NSBezierPath::bezierPathWithOvalInRect(k);
+                NSColor::whiteColor().setFill();
+                knob.fill();
+                accent().setStroke();
+                knob.setLineWidth(1.2);
+                knob.stroke();
+            }
+        }
+    }
+);
+
+impl SelBox {
+    fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        unsafe { msg_send![super(Self::alloc(mtm).set_ivars(SelIvars { handle: Cell::new(true) })), initWithFrame: NSRect::ZERO] }
+    }
+}
+
+pub struct TextIvars {
+    tab: Cell<Id>,
+}
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AtlasPdfTextDelegate"]
+    #[ivars = TextIvars]
+    pub struct TextDelegate;
+
+    unsafe impl NSObjectProtocol for TextDelegate {}
+    unsafe impl NSTextDelegate for TextDelegate {}
+
+    unsafe impl NSTextViewDelegate for TextDelegate {
+        #[unsafe(method(textView:doCommandBySelector:))]
+        fn do_command(&self, _tv: &NSTextView, command: Sel) -> bool {
+            let mtm = self.mtm();
+            let cmd = objc2_app_kit::NSApplication::sharedApplication(mtm)
+                .currentEvent()
+                .is_some_and(|e| e.modifierFlags().contains(NSEventModifierFlags::Command));
+            let done = command == sel!(cancelOperation:) || (command == sel!(insertNewline:) && cmd);
+            if done {
+                let tab = self.ivars().tab.get();
+                if let Some(c) = crate::pdfedit::canvas(tab) {
+                    c.commit_edit();
+                }
+            }
+            done
+        }
+    }
+);
+
+impl TextDelegate {
+    fn new(tab: Id, mtm: MainThreadMarker) -> Retained<Self> {
+        unsafe { msg_send![super(Self::alloc(mtm).set_ivars(TextIvars { tab: Cell::new(tab) })), init] }
+    }
+}
+
+pub struct RootIvars {
+    pub tab: Cell<Id>,
+}
+
+define_class!(
+    #[unsafe(super(NSView, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AtlasPdfEditorRoot"]
+    #[ivars = RootIvars]
+    pub struct EditorRoot;
+
+    impl EditorRoot {
+        #[unsafe(method(isFlipped))]
+        fn is_flipped(&self) -> bool {
+            true
+        }
+
+        #[unsafe(method(performKeyEquivalent:))]
+        fn perform_key(&self, event: &NSEvent) -> bool {
+            let mods = event.modifierFlags() & NSEventModifierFlags::DeviceIndependentFlagsMask;
+            let key = event.charactersIgnoringModifiers().map(|s| s.to_string().to_lowercase()).unwrap_or_default();
+            let visible = self.window().is_some() && !self.isHiddenOrHasHiddenAncestor();
+            if visible && mods == NSEventModifierFlags::Command && key == "s" {
+                let tab = self.ivars().tab.get();
+                dispatch(Event::Async(Box::new(move |app| crate::pdfedit::save(app, tab, false))));
+                true
+            } else {
+                unsafe { msg_send![super(self), performKeyEquivalent: event] }
+            }
+        }
+
+        #[unsafe(method(undo:))]
+        fn undo(&self, _sender: Option<&AnyObject>) {
+            crate::pdfedit::undo(self.ivars().tab.get(), true);
+        }
+
+        #[unsafe(method(redo:))]
+        fn redo(&self, _sender: Option<&AnyObject>) {
+            crate::pdfedit::undo(self.ivars().tab.get(), false);
+        }
+
+        #[unsafe(method(validateMenuItem:))]
+        fn validate(&self, item: &objc2_app_kit::NSMenuItem) -> bool {
+            let action = item.action();
+            let tab = self.ivars().tab.get();
+            match action {
+                Some(a) if a == sel!(undo:) => crate::pdfedit::can_undo(tab, true),
+                Some(a) if a == sel!(redo:) => crate::pdfedit::can_undo(tab, false),
+                _ => true,
+            }
+        }
+    }
+);
+
+impl EditorRoot {
+    pub fn new(tab: Id, mtm: MainThreadMarker) -> Retained<Self> {
+        let v: Retained<Self> = unsafe { msg_send![super(Self::alloc(mtm).set_ivars(RootIvars { tab: Cell::new(tab) })), initWithFrame: NSRect::ZERO] };
+        v.setWantsLayer(true);
+        if let Some(l) = v.layer() {
+            l.setCornerRadius(8.0);
+            l.setMasksToBounds(true);
+        }
+        v
+    }
+}
+
+pub struct TargetIvars {
+    tab: Cell<Id>,
+}
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AtlasPdfTarget"]
+    #[ivars = TargetIvars]
+    pub struct Target;
+
+    unsafe impl NSObjectProtocol for Target {}
+
+    impl Target {
+        #[unsafe(method(pdfAction:))]
+        fn action(&self, sender: &objc2_app_kit::NSControl) {
+            let tab = self.ivars().tab.get();
+            let tag = sender.tag();
+            dispatch(Event::Async(Box::new(move |app| crate::pdfedit::action(app, tab, tag))));
+        }
+    }
+);
+
+impl Target {
+    pub fn new(tab: Id, mtm: MainThreadMarker) -> Retained<Self> {
+        unsafe { msg_send![super(Self::alloc(mtm).set_ivars(TargetIvars { tab: Cell::new(tab) })), init] }
+    }
+}
+
+pub fn symbol(name: &str, tip: &str, size: f64) -> Retained<NSImage> {
+    let config = NSImageSymbolConfiguration::configurationWithPointSize_weight(size, unsafe { NSFontWeightMedium });
+    NSImage::imageWithSystemSymbolName_accessibilityDescription(&ns(name), Some(&ns(tip)))
+        .and_then(|i| i.imageWithSymbolConfiguration(&config))
+        .unwrap_or_else(NSImage::new)
+}
+
+pub fn icon_button(name: &str, tip: &str, tag: isize, target: &Target, mtm: MainThreadMarker) -> Retained<NSButton> {
+    let b = unsafe { NSButton::buttonWithImage_target_action(&symbol(name, tip, 13.0), Some(target as &AnyObject), Some(sel!(pdfAction:)), mtm) };
+    b.setBordered(false);
+    b.setTag(tag);
+    b.setToolTip(Some(&ns(tip)));
+    b.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    b.setRefusesFirstResponder(true);
+    b.setWantsLayer(true);
+    if let Some(l) = b.layer() {
+        l.setCornerRadius(6.0);
+    }
+    b
+}
+
+pub fn text_button(title: &str, tag: isize, primary: bool, target: &Target, mtm: MainThreadMarker) -> Retained<NSButton> {
+    let b = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), Some(target as &AnyObject), Some(sel!(pdfAction:)), mtm) };
+    b.setBordered(false);
+    b.setTag(tag);
+    b.setRefusesFirstResponder(true);
+    b.setFont(Some(&NSFont::systemFontOfSize_weight(12.0, unsafe { if primary { NSFontWeightSemibold } else { NSFontWeightMedium } })));
+    b.setWantsLayer(true);
+    if let Some(l) = b.layer() {
+        l.setCornerRadius(6.0);
+        if primary {
+            l.setBackgroundColor(Some(&accent().CGColor()));
+        }
+    }
+    let color = if primary { NSColor::whiteColor() } else { NSColor::labelColor() };
+    b.setContentTintColor(Some(&color));
+    set_title_color(&b, title, &color);
+    b
+}
+
+pub fn set_title_color(b: &NSButton, title: &str, color: &NSColor) {
+    let font = b.font().unwrap_or_else(|| NSFont::systemFontOfSize(12.0));
+    let keys = [unsafe { objc2_app_kit::NSForegroundColorAttributeName }, unsafe { objc2_app_kit::NSFontAttributeName }];
+    let vals: [&AnyObject; 2] = [color.as_ref(), font.as_ref()];
+    let dict = objc2_foundation::NSDictionary::from_slices(&keys, &vals);
+    let s = unsafe { objc2_foundation::NSAttributedString::initWithString_attributes(objc2_foundation::NSAttributedString::alloc(), &ns(title), Some(&dict)) };
+    b.setAttributedTitle(&s);
+}
+
+pub struct SwatchIvars {
+    index: Cell<usize>,
+    pub on: Cell<bool>,
+    tab: Cell<Id>,
+}
+
+define_class!(
+    #[unsafe(super(NSView, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AtlasPdfSwatch"]
+    #[ivars = SwatchIvars]
+    pub struct Swatch;
+
+    impl Swatch {
+        #[unsafe(method(drawRect:))]
+        fn draw_rect(&self, _dirty: NSRect) {
+            let b = self.bounds();
+            let d = 14.0;
+            let r = NSRect::new(NSPoint::new((b.size.width - d) / 2.0, (b.size.height - d) / 2.0), NSSize::new(d, d));
+            if self.ivars().on.get() {
+                let ring = NSBezierPath::bezierPathWithOvalInRect(NSRect::new(NSPoint::new(r.origin.x - 3.0, r.origin.y - 3.0), NSSize::new(d + 6.0, d + 6.0)));
+                ring.setLineWidth(1.5);
+                NSColor::secondaryLabelColor().setStroke();
+                ring.stroke();
+            }
+            swatch(self.ivars().index.get(), 1.0).setFill();
+            NSBezierPath::bezierPathWithOvalInRect(r).fill();
+        }
+
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, _event: &NSEvent) {
+            let (tab, index) = (self.ivars().tab.get(), self.ivars().index.get());
+            dispatch(Event::Async(Box::new(move |app| crate::pdfedit::action(app, tab, 10 + index as isize))));
+        }
+
+        #[unsafe(method(acceptsFirstMouse:))]
+        fn first_mouse(&self, _e: Option<&NSEvent>) -> bool {
+            true
+        }
+    }
+);
+
+impl Swatch {
+    pub fn new(tab: Id, index: usize, mtm: MainThreadMarker) -> Retained<Self> {
+        let v: Retained<Self> =
+            unsafe { msg_send![super(Self::alloc(mtm).set_ivars(SwatchIvars { index: Cell::new(index), on: Cell::new(false), tab: Cell::new(tab) })), initWithFrame: NSRect::ZERO] };
+        v.setToolTip(Some(&ns(["Yellow", "Red", "Blue", "Green", "Black"][index])));
+        v
+    }
+}

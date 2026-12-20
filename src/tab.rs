@@ -108,6 +108,13 @@ define_class!(
                         dispatch(Event::Tab { tab, ev: TabEvent::OpenUrl { url, foreground } });
                         return;
                     }
+                    if main_frame {
+                        if let Some(doc) = crate::docedit::intercept_navigation(&url) {
+                            handler.call((WKNavigationActionPolicy::Cancel,));
+                            dispatch(Event::Async(Box::new(move |app| app.navigate(tab, &doc))));
+                            return;
+                        }
+                    }
                     if main_frame && is_external_scheme(&url) {
                         handler.call((WKNavigationActionPolicy::Cancel,));
                         open_external(&url);
@@ -124,9 +131,12 @@ define_class!(
         }
 
         #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
-        fn decide_response(&self, _webview: &WKWebView, response: &WKNavigationResponse, handler: &block2::DynBlock<dyn Fn(WKNavigationResponsePolicy)>) {
+        fn decide_response(&self, webview: &WKWebView, response: &WKNavigationResponse, handler: &block2::DynBlock<dyn Fn(WKNavigationResponsePolicy)>) {
             unsafe {
                 let resp = response.response();
+                if response.isForMainFrame() {
+                    crate::pdfedit::note_response(webview, resp.MIMEType().map(|m| m.to_string()));
+                }
                 let http = resp.downcast_ref::<objc2_foundation::NSHTTPURLResponse>();
                 let failed = http.is_some_and(|r| r.statusCode() >= 400);
                 let attachment = http

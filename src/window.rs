@@ -690,6 +690,10 @@ impl BrowserWindow {
             return;
         }
         if let Some(active) = self.active {
+            if let Some(view) = crate::pdfedit::focus_view(active) {
+                self.window.makeFirstResponder(Some(&view));
+                return;
+            }
             if let Some((_, wv)) = self.mounted.iter().find(|(id, _)| *id == active) {
                 self.window.makeFirstResponder(Some(wv));
                 return;

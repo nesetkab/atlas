@@ -473,4 +473,5 @@ pub fn on_select(app: &mut App, win: Id, prev: Option<Id>, next: Id) {
 pub fn on_layout(app: &App, win: Id) {
     crate::find::layout(app, win);
     crate::prompt::layout(app, win);
+    crate::pdfedit::layout(app, win);
 }
