@@ -26,6 +26,9 @@ pub const SWATCHES: [(f64, f64, f64); 8] = [
 pub const SWATCH_NAMES: [&str; 8] = ["Yellow", "Red", "Blue", "Green", "Black", "Orange", "Purple", "Gray"];
 pub const TEXT_SIZES: [usize; 13] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48];
 pub const DEFAULT_TEXT_SIZE: f64 = 12.0;
+const EDIT_PAD: (f64, f64) = (5.0, 3.0);
+const SEL_GAP: f64 = 4.0;
+const KNOB: f64 = 7.0;
 
 pub fn swatch(i: usize, alpha: f64) -> Retained<NSColor> {
     let (r, g, b) = SWATCHES[i.min(SWATCHES.len() - 1)];
@@ -255,8 +258,8 @@ define_class!(
                         return;
                     }
                     let size = self.ivars().text_size.get();
-                    let h = text_size("", size).height;
-                    let a = free_text(NSRect::new(NSPoint::new(pp.x, pp.y - h / 2.0), NSSize::new(160.0, h)), &swatch(self.color_for(Tool::Text), 1.0), size);
+                    let empty = text_size("", size);
+                    let a = free_text(NSRect::new(NSPoint::new(pp.x, pp.y - empty.height / 2.0), empty), &swatch(self.color_for(Tool::Text), 1.0), size);
                     unsafe { page.addAnnotation(&a) };
                     self.set_tool(Tool::Select);
                     self.begin_edit(&a, &page, true);
@@ -406,7 +409,7 @@ pub fn font_size_of(a: &PDFAnnotation) -> f64 {
     unsafe { a.font() }.map(|f| f.pointSize()).unwrap_or(DEFAULT_TEXT_SIZE)
 }
 
-pub fn text_size(text: &str, size: f64) -> NSSize {
+fn measure(text: &str, size: f64) -> (f64, f64) {
     use objc2_app_kit::NSStringDrawing;
     let font = NSFont::systemFontOfSize(size);
     let keys = [unsafe { objc2_app_kit::NSFontAttributeName }];
@@ -420,7 +423,12 @@ pub fn text_size(text: &str, size: f64) -> NSSize {
         lines += 1.0;
     }
     let lh = font.ascender() - font.descender() + font.leading();
-    NSSize::new((w + size).ceil().max(size * 3.0), (lh * lines + size * 0.4).ceil())
+    (w, lh * lines)
+}
+
+pub fn text_size(text: &str, size: f64) -> NSSize {
+    let (w, h) = measure(text, size);
+    NSSize::new((w + size).ceil().max(size * 3.0), (h + size * 0.4).ceil())
 }
 
 fn resized(orig: NSRect, dx: f64, dy: f64, keep_aspect: bool) -> NSRect {
@@ -498,7 +506,7 @@ impl Canvas {
         if let Some((tv, a)) = editing {
             unsafe { a.setFont(Some(&NSFont::systemFontOfSize(size))) };
             tv.setFont(Some(&self.screen_font(size)));
-            tv.sizeToFit();
+            self.fit_edit();
             return;
         }
         let selected = self.ivars().selected.borrow().clone();
@@ -583,7 +591,7 @@ impl Canvas {
         self.select(&a, page);
         let r = self.view_rect(&a, page);
         let v = self.convertPoint_fromView(event.locationInWindow(), None);
-        let corner = NSPoint::new(r.origin.x + r.size.width, if self.isFlipped() { r.origin.y + r.size.height } else { r.origin.y });
+        let corner = NSPoint::new(r.origin.x + r.size.width + SEL_GAP, if self.isFlipped() { r.origin.y + r.size.height + SEL_GAP } else { r.origin.y - SEL_GAP });
         let near = (v.x - corner.x).abs() < 10.0 && (v.y - corner.y).abs() < 10.0 && !is_note(&a);
         *self.ivars().drag.borrow_mut() = Some(Drag {
             kind: if near { DragKind::Resize } else { DragKind::Move },
@@ -629,7 +637,8 @@ impl Canvas {
         let bounds = preview.unwrap_or_else(|| unsafe { a.bounds() });
         let r = unsafe { self.convertRect_fromPage(bounds, &page) };
         let r = doc_view.convertRect_fromView(r, Some(self));
-        let r = NSRect::new(NSPoint::new(r.origin.x - 3.0, r.origin.y - 3.0), NSSize::new(r.size.width + 6.0, r.size.height + 6.0));
+        let m = SEL_GAP + KNOB;
+        let r = NSRect::new(NSPoint::new(r.origin.x - m, r.origin.y - m), NSSize::new(r.size.width + m * 2.0, r.size.height + m * 2.0));
         let mtm = self.mtm();
         let mut slot = self.ivars().selbox.borrow_mut();
         let b = slot.get_or_insert_with(|| SelBox::new(mtm));
@@ -683,7 +692,10 @@ impl Canvas {
         let frame = if note {
             NSRect::new(NSPoint::new(r.origin.x + r.size.width + 6.0, r.origin.y), NSSize::new(240.0, 110.0))
         } else {
-            NSRect::new(r.origin, NSSize::new(r.size.width.max(120.0 * scale), r.size.height))
+            NSRect::new(
+                NSPoint::new(r.origin.x - EDIT_PAD.0, r.origin.y - EDIT_PAD.1),
+                NSSize::new(r.size.width.max(24.0 * scale) + EDIT_PAD.0 * 2.0, r.size.height + EDIT_PAD.1 * 2.0),
+            )
         };
         let tv = NSTextView::initWithFrame(NSTextView::alloc(mtm), frame);
         let text = unsafe { a.contents() }.map(|c| c.to_string()).unwrap_or_default();
@@ -695,24 +707,30 @@ impl Canvas {
         let color = unsafe { if note { NSColor::labelColor() } else { a.fontColor().unwrap_or_else(NSColor::blackColor) } };
         tv.setTextColor(Some(&color));
         tv.setInsertionPointColor(Some(&accent()));
+        if let Some(light) = objc2_app_kit::NSAppearance::appearanceNamed(unsafe { objc2_app_kit::NSAppearanceNameAqua }) {
+            use objc2_app_kit::NSAppearanceCustomization;
+            tv.setAppearance(Some(&light));
+        }
         if note {
             tv.setBackgroundColor(&NSColor::colorWithSRGBRed_green_blue_alpha(1.0, 0.98, 0.86, 1.0));
             tv.setTextContainerInset(NSSize::new(8.0, 8.0));
         } else {
             tv.setDrawsBackground(false);
-            tv.setTextContainerInset(NSSize::new(0.0, 0.0));
+            tv.setTextContainerInset(NSSize::new(EDIT_PAD.0, EDIT_PAD.1));
             if let Some(c) = unsafe { tv.textContainer() } {
                 c.setLineFragmentPadding(0.0);
+                c.setWidthTracksTextView(false);
+                c.setContainerSize(NSSize::new(1.0e6, 1.0e6));
             }
         }
         tv.setWantsLayer(true);
         if let Some(layer) = tv.layer() {
             layer.setBorderWidth(1.0);
             layer.setBorderColor(Some(&accent().CGColor()));
-            layer.setCornerRadius(if note { 6.0 } else { 2.0 });
+            layer.setCornerRadius(if note { 6.0 } else { 4.0 });
         }
-        tv.setVerticallyResizable(true);
-        tv.setHorizontallyResizable(!note);
+        tv.setVerticallyResizable(note);
+        tv.setHorizontallyResizable(false);
         let delegate = TextDelegate::new(self.ivars().tab.get(), mtm);
         tv.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         doc_view.addSubview(&tv);
@@ -722,9 +740,27 @@ impl Canvas {
         if let Some(w) = self.window() {
             w.makeFirstResponder(Some(&tv));
         }
-        unsafe { tv.selectAll(None) };
+        let end = tv.string().length();
+        tv.setSelectedRange(objc2_foundation::NSRange::new(end, 0));
         *self.ivars().edit.borrow_mut() = Some(TextEdit { view: tv, annot: a.retain(), page: page.retain(), fresh, before: (text, unsafe { a.bounds() }), _delegate: delegate });
+        self.fit_edit();
         crate::pdfedit::sync_bar(self.ivars().tab.get());
+    }
+
+    pub fn fit_edit(&self) {
+        let Some((tv, a)) = self.ivars().edit.borrow().as_ref().filter(|e| !is_note(&e.annot)).map(|e| (e.view.clone(), e.annot.clone())) else { return };
+        let Some(doc_view) = (unsafe { self.documentView() }) else { return };
+        let zoom = doc_view.convertSize_toView(NSSize::new(1.0, 1.0), Some(self)).width.max(0.01);
+        let k = unsafe { self.scaleFactor() } / zoom;
+        let pt = font_size_of(&a);
+        let (w, h) = measure(&tv.string().to_string(), pt);
+        let size = NSSize::new((w.max(pt * 2.0) * k).ceil() + EDIT_PAD.0 * 2.0 - 2.0, (h * k).ceil() + EDIT_PAD.1 * 2.0);
+        let f = tv.frame();
+        let y = if doc_view.isFlipped() { f.origin.y } else { f.origin.y + f.size.height - size.height };
+        let next = NSRect::new(NSPoint::new(f.origin.x, y), size);
+        if next != f {
+            tv.setFrame(next);
+        }
     }
 
     pub fn commit_edit(&self) {
@@ -734,9 +770,11 @@ impl Canvas {
         let mut bounds = e.before.1;
         if !note {
             let size = text_size(&text, font_size_of(&e.annot));
-            let shown = unsafe { self.documentView() }.map(|d| unsafe { self.convertRect_toPage(d.convertRect_toView(e.view.frame(), Some(self)), &e.page) });
+            let f = e.view.frame();
+            let inner = NSRect::new(NSPoint::new(f.origin.x + EDIT_PAD.0, f.origin.y + EDIT_PAD.1), NSSize::new(f.size.width - EDIT_PAD.0 * 2.0, f.size.height - EDIT_PAD.1 * 2.0));
+            let shown = unsafe { self.documentView() }.map(|d| unsafe { self.convertRect_toPage(d.convertRect_toView(inner, Some(self)), &e.page) });
             let pt = font_size_of(&e.annot);
-            let (left, top) = shown.map_or((bounds.origin.x, bounds.origin.y + bounds.size.height), |r| (r.origin.x - 1.0, r.origin.y + r.size.height + 2.3 + pt * 0.08));
+            let (left, top) = shown.map_or((bounds.origin.x, bounds.origin.y + bounds.size.height), |r| (r.origin.x - 1.85, r.origin.y + r.size.height + 2.86 + pt * 0.08));
             bounds = NSRect::new(NSPoint::new(left, top - size.height), size);
         }
         e.view.removeFromSuperview();
@@ -786,19 +824,20 @@ define_class!(
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, _dirty: NSRect) {
             let b = self.bounds();
-            let r = NSRect::new(NSPoint::new(1.5, 1.5), NSSize::new(b.size.width - 3.0, b.size.height - 3.0));
-            let path = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(r, 3.0, 3.0);
-            path.setLineWidth(1.2);
+            let r = NSRect::new(NSPoint::new(KNOB, KNOB), NSSize::new(b.size.width - KNOB * 2.0, b.size.height - KNOB * 2.0));
+            let path = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(r, 4.0, 4.0);
+            path.setLineWidth(1.0);
             accent().setStroke();
             path.stroke();
             if self.ivars().handle.get() {
-                let y = if self.isFlipped() { b.size.height - 8.0 } else { 0.0 };
-                let k = NSRect::new(NSPoint::new(b.size.width - 8.0, y), NSSize::new(8.0, 8.0));
+                let cy = if self.isFlipped() { r.origin.y + r.size.height } else { r.origin.y };
+                let cx = r.origin.x + r.size.width;
+                let k = NSRect::new(NSPoint::new(cx - KNOB / 2.0, cy - KNOB / 2.0), NSSize::new(KNOB, KNOB));
                 let knob = NSBezierPath::bezierPathWithOvalInRect(k);
                 NSColor::whiteColor().setFill();
                 knob.fill();
                 accent().setStroke();
-                knob.setLineWidth(1.2);
+                knob.setLineWidth(1.0);
                 knob.stroke();
             }
         }
@@ -823,9 +862,17 @@ define_class!(
     pub struct TextDelegate;
 
     unsafe impl NSObjectProtocol for TextDelegate {}
-    unsafe impl NSTextDelegate for TextDelegate {}
+    unsafe impl NSTextDelegate for TextDelegate {
+        #[unsafe(method(textDidChange:))]
+        fn text_did_change(&self, _n: &objc2_foundation::NSNotification) {
+            if let Some(c) = crate::pdfedit::canvas(self.ivars().tab.get()) {
+                c.fit_edit();
+            }
+        }
+    }
 
     unsafe impl NSTextViewDelegate for TextDelegate {
+
         #[unsafe(method(textView:doCommandBySelector:))]
         fn do_command(&self, _tv: &NSTextView, command: Sel) -> bool {
             let mtm = self.mtm();
