@@ -118,17 +118,17 @@ pub fn build(tab: Id, target: &Target, panel: &NSColor, web: bool, mtm: MainThre
     let item = |v: Retained<NSView>, width: f64, gap: f64, priority: u8| Item { view: v, width, gap, priority };
     let right = vec![
         item(up(&find), 28.0, 0.0, 0),
-        item(up(&layout), 28.0, 12.0, 2),
-        item(up(&view::icon_button("minus.magnifyingglass", "Zoom out ⌘-", ZOOM_OUT, target, mtm)), 28.0, 0.0, 1),
-        item(up(&zoom), 46.0, 0.0, 1),
-        item(up(&view::icon_button("plus.magnifyingglass", "Zoom in ⌘+", ZOOM_IN, target, mtm)), 28.0, 12.0, 1),
-        item(up(&view::icon_button("rotate.right", "Rotate page", ROTATE, target, mtm)), 28.0, 0.0, 3),
-        item(up(&view::icon_button("trash", "Delete page", DELETE_PAGE, target, mtm)), 28.0, 12.0, 3),
-        item(up(&undo), 28.0, 0.0, 0),
-        item(up(&redo), 28.0, 12.0, 0),
-        item(up(&view::icon_button("printer", "Print ⌘P", PRINT, target, mtm)), 28.0, 0.0, 2),
-        item(up(&view::icon_button("arrow.up.forward.app", "Open in Preview", PREVIEW, target, mtm)), 28.0, 10.0, 3),
-        item(up(&save), if web { 82.0 } else { 58.0 }, 0.0, 0),
+        item(up(&layout), 28.0, 14.0, 2),
+        item(up(&view::icon_button("minus.magnifyingglass", "Zoom out ⌘-", ZOOM_OUT, target, mtm)), 28.0, 14.0, 1),
+        item(up(&zoom), 46.0, 2.0, 1),
+        item(up(&view::icon_button("plus.magnifyingglass", "Zoom in ⌘+", ZOOM_IN, target, mtm)), 28.0, 2.0, 1),
+        item(up(&view::icon_button("rotate.right", "Rotate page", ROTATE, target, mtm)), 28.0, 14.0, 3),
+        item(up(&view::icon_button("trash", "Delete page", DELETE_PAGE, target, mtm)), 28.0, 2.0, 3),
+        item(up(&undo), 28.0, 14.0, 0),
+        item(up(&redo), 28.0, 2.0, 0),
+        item(up(&view::icon_button("printer", "Print ⌘P", PRINT, target, mtm)), 28.0, 14.0, 2),
+        item(up(&view::icon_button("arrow.up.forward.app", "Open in Preview", PREVIEW, target, mtm)), 28.0, 2.0, 3),
+        item(up(&save), if web { 82.0 } else { 58.0 }, 14.0, 0),
     ];
     for i in &right {
         view.addSubview(&i.view);
@@ -149,7 +149,7 @@ pub fn place(bar: &Bar, w: f64) {
     let tools_w = bar.tools.len() as f64 * 30.0 + 10.0 + bar.swatches.len() as f64 * 22.0;
     let room = w - left_end - tools_w - 30.0;
     let mut hidden = [false; 16];
-    let total = |hidden: &[bool]| bar.right.iter().enumerate().filter(|(i, _)| !hidden[*i]).map(|(_, it)| it.width + it.gap + 2.0).sum::<f64>();
+    let total = |hidden: &[bool]| bar.right.iter().enumerate().filter(|(i, _)| !hidden[*i]).map(|(_, it)| it.width + it.gap).sum::<f64>();
     for level in [3u8, 2, 1] {
         if total(&hidden) <= room {
             break;
@@ -169,7 +169,7 @@ pub fn place(bar: &Bar, w: f64) {
         x -= it.width;
         let label = it.width == 46.0;
         it.view.setFrame(NSRect::new(NSPoint::new(x, if label { y + 6.0 } else { y }), NSSize::new(it.width, if label { 16.0 } else { 28.0 })));
-        x -= it.gap + 2.0;
+        x -= it.gap;
     }
     let mut cx = ((w - tools_w) / 2.0).max(left_end);
     if cx + tools_w > x - 8.0 {

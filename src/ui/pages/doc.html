@@ -24,7 +24,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   height: 46px;
   padding: 0 10px 0 14px;
   background: #fff;
@@ -37,8 +37,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .name b { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .name i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; opacity: 0; transition: opacity 0.15s; }
 .name.dirty i { opacity: 1; }
-.tools { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; justify-content: center; min-width: 0; }
-.sep { width: 1px; height: 18px; background: var(--line); margin: 0 6px; flex: none; }
+.tools { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; justify-content: center; min-width: 0; }
+.sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; flex: none; }
 .bar button {
   position: relative;
   display: grid;
@@ -59,7 +59,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   height: 28px;
   border: 0;
   border-radius: 6px;
-  padding: 0 22px 0 8px;
+  padding: 0 20px 0 8px;
   background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23786b71' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 6.5 3 3 3-3'/%3E%3C/svg%3E") right 4px center / 14px no-repeat;
   -webkit-appearance: none;
   appearance: none;
@@ -68,8 +68,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   flex: none;
 }
 .bar select:hover { background-color: var(--hover); }
-#style { width: 112px; }
-#size { width: 58px; }
+#style { width: 100px; }
+#size { width: 50px; }
 .swatch-bar { position: absolute; left: 7px; right: 7px; bottom: 4px; height: 3px; border-radius: 2px; }
 .bar button svg.lift { margin-top: -3px; }
 .right { display: flex; align-items: center; gap: 10px; flex: none; margin-left: 8px; }
@@ -83,7 +83,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   font-weight: 600;
   font-size: 12.5px;
 }
-#save:hover { background: #bd517a; color: #fff; }
+#save:hover { background: #5b2ea6; color: #fff; }
 #save:disabled { opacity: 0.5; }
 .pop {
   position: fixed;
@@ -137,7 +137,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .page td, .page th { border: 1px solid #b8b0b4; padding: 3pt 6pt; vertical-align: top; min-width: 24px; }
 .page td > :last-child { margin-bottom: 0; }
 .page img { max-width: 100%; height: auto; vertical-align: bottom; }
-.page ::selection { background: rgba(204, 95, 134, 0.22); }
+.page ::selection { background: rgba(110, 57, 193, 0.2); }
 .chip {
   display: inline-block;
   padding: 0 6px;
@@ -279,8 +279,10 @@ function docKeep() {
 }
 
 function docRestore() {
-  docPage.focus();
-  if (docState.range) {
+  const live = docInside();
+  docPage.focus({ preventScroll: true });
+  if (live && !live.isCollapsed) return;
+  if (docState.range && docPage.contains(docState.range.startContainer)) {
     const s = getSelection();
     s.removeAllRanges();
     s.addRange(docState.range);
@@ -365,9 +367,14 @@ function docChanged() {
   docSync();
 }
 
-$('#bar').addEventListener('mousedown', (e) => {
-  if (e.target.closest('button') && !e.target.closest('#save')) e.preventDefault();
-});
+for (const ev of ['pointerdown', 'mousedown']) {
+  $('#bar').addEventListener(ev, (e) => {
+    if (e.target.closest('button') && !e.target.closest('#save')) {
+      docKeep();
+      e.preventDefault();
+    }
+  });
+}
 
 $('#bar').addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -377,7 +384,7 @@ $('#bar').addEventListener('click', (e) => {
   if (b.id === 'color' || b.id === 'mark') return docPop(b.id, b);
   const cmd = b.dataset.cmd;
   if (!cmd) return;
-  docPage.focus();
+  docRestore();
   if (cmd === 'removeFormat') {
     docExec('removeFormat');
     docExec('unlink');
@@ -401,7 +408,9 @@ $('#size').addEventListener('change', (e) => {
 
 docPage.addEventListener('input', docChanged);
 document.addEventListener('selectionchange', () => {
-  if (docInside()) docSync();
+  if (!docInside()) return;
+  docKeep();
+  docSync();
 });
 document.addEventListener('mousedown', (e) => {
   if (docState.popFor && !e.target.closest('#pop, #color, #mark')) docHidePop();

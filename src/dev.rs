@@ -17,9 +17,11 @@ fn post_mouse(app: &App, v: &Value, action: &str) {
         }
     }
     let nsapp = NSApplication::sharedApplication(app.mtm);
-    #[allow(deprecated)]
-    nsapp.activateIgnoringOtherApps(true);
-    w.window.makeKeyAndOrderFront(None);
+    if !background() {
+        #[allow(deprecated)]
+        nsapp.activateIgnoringOtherApps(true);
+        w.window.makeKeyAndOrderFront(None);
+    }
     if action == "escape" || action == "key" {
         let (chars, code) = if action == "escape" { ("\u{1b}".to_string(), 53) } else { (v["chars"].as_str().unwrap_or("").to_string(), v["code"].as_u64().unwrap_or(0) as u16) };
         for kind in [NSEventType::KeyDown, NSEventType::KeyUp] {
@@ -171,6 +173,14 @@ pub fn poll(app: &mut App) {
                 None => win.and_then(|w| app.window(w)).map(|w| w.window.windowNumber()).unwrap_or(0),
             };
             let _ = std::fs::write(out, id.to_string());
+        } else if let Some(out) = v["hit"].as_str() {
+            if let Some(w) = app.windows.first() {
+                let p = w.root.convertPoint_toView(NSPoint::new(v["x"].as_f64().unwrap_or(0.0), v["y"].as_f64().unwrap_or(0.0)), None);
+                let frame = w.window.contentView().and_then(|c| unsafe { c.superview() });
+                let hit = frame.and_then(|f| f.hitTest(f.convertPoint_fromView(p, None)));
+                let name = hit.map(|h| h.class().name().to_string_lossy().to_string()).unwrap_or_default();
+                let _ = std::fs::write(out, name);
+            }
         } else if let Some(action) = v["mouse"].as_str() {
             post_mouse(app, &v, action);
         } else if let Some(out) = v["pids"].as_str() {

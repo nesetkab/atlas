@@ -24,6 +24,7 @@ pub const POPUP_BAR: f64 = 30.0;
 pub const MIN_PANE: f64 = 160.0;
 pub const TOPBAR: f64 = 40.0;
 const LIGHTS_INSET: f64 = 6.0;
+const LIGHTS_PAD: f64 = 8.0;
 const LIGHTS_GAP: f64 = 12.0;
 const LIGHTS: [NSWindowButton; 3] = [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton];
 
@@ -602,6 +603,17 @@ impl BrowserWindow {
             return;
         }
         let moving = matches!(self.fullscreen, Fullscreen::Entering | Fullscreen::Exiting);
+        let container = unsafe { buttons[0].superview() }.and_then(|bar| unsafe { bar.superview() });
+        if moving || self.fullscreen == Fullscreen::On {
+            if let Some(c) = &container {
+                if let Some(width) = unsafe { c.superview() }.map(|p| p.bounds().size.width) {
+                    let f = c.frame();
+                    if f.origin.x != 0.0 || f.size.width != width {
+                        c.setFrame(NSRect::new(NSPoint::new(0.0, f.origin.y), NSSize::new(width, f.size.height)));
+                    }
+                }
+            }
+        }
         if self.fullscreen == Fullscreen::On {
             for b in &buttons {
                 if b.isHidden() {
@@ -618,22 +630,34 @@ impl BrowserWindow {
                     b.setHidden(true);
                 }
             }
+            if let Some(c) = container.filter(|_| !moving) {
+                let f = c.frame();
+                if f.size.width != 0.0 {
+                    c.setFrame(NSRect::new(f.origin, NSSize::new(0.0, f.size.height)));
+                }
+            }
             return;
         };
         let Some(base) = native_lights(&buttons) else { return };
         let Some(bar) = (unsafe { buttons[0].superview() }) else { return };
         let size = buttons[0].frame().size;
+        let x_root = x.unwrap_or(base[0]);
+        let span = base[2] - base[0] + size.width;
         if let Some(container) = unsafe { bar.superview() } {
             let need = (cy + size.height / 2.0 + 4.0).ceil();
             let f = container.frame();
-            if f.size.height < need {
-                let flipped = unsafe { container.superview() }.is_some_and(|p| p.isFlipped());
-                let y = if flipped { f.origin.y } else { f.origin.y + f.size.height - need };
-                container.setFrame(NSRect::new(NSPoint::new(f.origin.x, y), NSSize::new(f.size.width, need)));
+            let height = f.size.height.max(need);
+            let parent = unsafe { container.superview() };
+            let flipped = parent.as_ref().is_some_and(|p| p.isFlipped());
+            let y = if flipped { f.origin.y } else { f.origin.y + f.size.height - height };
+            let left = parent.as_ref().map_or(x_root, |p| p.convertPoint_fromView(NSPoint::new(x_root, 0.0), Some(&self.root)).x) - LIGHTS_PAD;
+            let want = NSRect::new(NSPoint::new(left.round(), y), NSSize::new((span + LIGHTS_PAD * 2.0).round(), height));
+            if f != want {
+                container.setFrame(want);
             }
         }
         let center = bar.convertPoint_fromView(NSPoint::new(0.0, cy), Some(&self.root));
-        let x0 = x.map(|x| bar.convertPoint_fromView(NSPoint::new(x, cy), Some(&self.root)).x);
+        let x0 = Some(bar.convertPoint_fromView(NSPoint::new(x_root, cy), Some(&self.root)).x);
         for (i, b) in buttons.iter().enumerate() {
             let frame = b.frame();
             let ox = x0.map(|x0| x0 + base[i] - base[0]).unwrap_or(base[i]);

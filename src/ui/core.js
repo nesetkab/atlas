@@ -44,7 +44,12 @@ function hostOf(url) {
 
 function displayUrl(url) {
   if (!url) return '';
+  if (url.startsWith('atlas://doc')) {
+    const path = new URLSearchParams(url.split('?')[1] || '').get('path');
+    return path ? path.split('/').pop() : 'New Document';
+  }
   if (url.startsWith('atlas://')) return url;
+  if (url.startsWith('file://')) return decodeURIComponent(url.split('/').pop() || url);
   try {
     const u = new URL(url);
     return u.hostname.replace(/^www\./, '') + (u.pathname !== '/' ? u.pathname : '');
