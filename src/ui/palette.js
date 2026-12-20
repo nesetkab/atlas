@@ -28,7 +28,6 @@ const COMMANDS = [
   { name: 'Actual Size', cmd: 'zoomReset', k: '⌘0' },
   { name: 'New Note', cmd: 'newNote' },
   { name: 'New Document', cmd: 'newDocument' },
-  { name: 'Edit PDF', cmd: 'editPdf' },
   { name: 'Save Document', cmd: 'save', k: '⌘S' },
   { name: 'Print', cmd: 'print', k: '⌘P' },
   { name: 'Boost This Site', cmd: 'newBoost', k: '⌥⌘B' },

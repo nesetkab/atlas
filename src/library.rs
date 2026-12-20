@@ -307,6 +307,7 @@ fn run(app: &mut App, win: Id, op: &str, path: &str) {
         return;
     }
     match op {
+        "launch" if path.to_lowercase().ends_with(".pdf") => crate::pdfedit::open_path(app, win, path),
         "launch" => {
             NSWorkspace::sharedWorkspace().openURL(&file_url(path));
         }
@@ -409,10 +410,9 @@ fn menu(app: &App, win: Id, path: &str, id: Option<u64>, x: f64, y: f64) {
     } else if !exists {
         return;
     } else {
-        let editable = crate::docedit::is_docx(path) || path.to_lowercase().ends_with(".pdf");
         let mut items = vec![];
-        if editable {
-            items.push(Some((if path.to_lowercase().ends_with(".pdf") { "Edit in Atlas" } else { "Open in Atlas" }, "atlas")));
+        if crate::docedit::is_docx(path) {
+            items.push(Some(("Open in Atlas", "atlas")));
         }
         items.extend([
             Some(("Open", "launch")),

@@ -771,7 +771,7 @@ define_class!(
             let visible = self.window().is_some() && !self.isHiddenOrHasHiddenAncestor();
             if visible && mods == NSEventModifierFlags::Command && key == "s" {
                 let tab = self.ivars().tab.get();
-                dispatch(Event::Async(Box::new(move |app| crate::pdfedit::save(app, tab, None))));
+                dispatch(Event::Async(Box::new(move |app| crate::pdfedit::save(app, tab, false))));
                 true
             } else {
                 unsafe { msg_send![super(self), performKeyEquivalent: event] }
@@ -828,7 +828,7 @@ define_class!(
 
     impl Target {
         #[unsafe(method(pdfAction:))]
-        fn action(&self, sender: &NSButton) {
+        fn action(&self, sender: &objc2_app_kit::NSControl) {
             let tab = self.ivars().tab.get();
             let tag = sender.tag();
             dispatch(Event::Async(Box::new(move |app| crate::pdfedit::action(app, tab, tag))));

@@ -318,8 +318,7 @@ pub fn offer(app: &App, path: &str) {
     }
     let target: Retained<OfferTarget> =
         unsafe { msg_send![super(OfferTarget::alloc(mtm).set_ivars(OfferIvars { win: Cell::new(win), path: RefCell::new(path.to_string()) })), init] };
-    let verb = if lower.ends_with(".pdf") { "Edit" } else { "Open" };
-    let title = format!("{verb} “{name}” in Atlas");
+    let title = format!("Open “{name}” in Atlas");
     let b = button(&title, &target, mtm);
     let fit = b.fittingSize();
     let rect = w.content_rect(app.session.settings.sidebar_width, app.session.settings.sidebar_right);

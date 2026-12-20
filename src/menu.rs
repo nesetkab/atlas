@@ -175,7 +175,6 @@ pub fn install(mtm: MainThreadMarker) {
             Cmd("New Document", "newDocument", "", 0),
             Sep,
             Cmd("Open File…", "openFile", "o", CMD),
-            Cmd("Edit PDF", "editPdf", "", 0),
             Cmd("Save Document", "save", "", 0),
             Cmd("Open Location…", "openLocation", "l", CMD),
             Cmd("Close Tab", "closeTab", "w", CMD),

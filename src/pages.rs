@@ -357,7 +357,13 @@ fn library_op(app: &mut App, tab: Id, op: &str, p: &Value) {
             app.broadcast(json!({ "type": "downloads", "items": crate::downloads::list() }));
             send(app, tab, archive_state(app));
         }
-        "openDownload" => id.into_iter().for_each(crate::downloads::open),
+        "openDownload" => {
+            let pdf = crate::downloads::list().into_iter().find(|d| Some(d.id) == id).map(|d| d.path).filter(|p| p.to_lowercase().ends_with(".pdf"));
+            match (pdf, window_of(app, tab)) {
+                (Some(path), Some(win)) => crate::pdfedit::open_path(app, win, &path),
+                _ => id.into_iter().for_each(crate::downloads::open),
+            }
+        }
         "revealDownload" => id.into_iter().for_each(crate::downloads::reveal),
         "cancelDownload" => id.into_iter().for_each(crate::downloads::cancel),
         "clearDownloads" => {
