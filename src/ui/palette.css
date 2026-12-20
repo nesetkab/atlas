@@ -84,3 +84,8 @@ body.overlay .palette-wrap.on, .palette-wrap.on.closing { display: block; }
 .prow.sel .pact { display: inline-flex; }
 .prow.sel .pkeys { display: none; }
 .prow.pcalc .ptitle { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+:root[data-dark] .palette {
+  --p-sel: color-mix(in oklab, var(--accent) 22%, var(--panel));
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 2px 8px rgba(0, 0, 0, 0.2), 0 28px 80px rgba(0, 0, 0, 0.5);
+}

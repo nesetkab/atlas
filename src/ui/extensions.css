@@ -46,3 +46,5 @@
 .ext-chip:hover { background: color-mix(in oklab, var(--accent) 38%, var(--press)); }
 .ext-chip.busy { color: var(--fg-2); }
 .ext-chip .spinner { width: 14px; height: 14px; }
+
+:root[data-dark] .ext-badge { background: #e9eaee; color: #16171a; }

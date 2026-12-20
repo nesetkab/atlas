@@ -8,7 +8,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{define_class, msg_send, AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAnimatablePropertyContainer, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSApplication, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath, NSButton, NSColor, NSCursor, NSEvent,
+    NSAnimatablePropertyContainer, NSAppearanceCustomization, NSApplication, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath, NSButton, NSColor, NSCursor, NSEvent,
     NSTrackingArea, NSTrackingAreaOptions, NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowDelegate, NSWindowAnimationBehavior, NSWindowButton, NSWindowOrderingMode, NSWindowStyleMask,
     NSWindowTitleVisibility,
 };
@@ -313,11 +313,6 @@ impl BrowserWindow {
             WindowKind::Little | WindowKind::Popup => NSSize::new(320.0, 280.0),
             _ => NSSize::new(480.0, 360.0),
         });
-        if let Some(light) = NSAppearance::appearanceNamed(unsafe { NSAppearanceNameAqua }) {
-            window.setAppearance(Some(&light));
-        }
-        let [r, g, b] = crate::backdrop::palette::BASE[0];
-        window.setBackgroundColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(r / 255.0, g / 255.0, b / 255.0, 1.0)));
         match frame {
             Some(f) => window.setFrame_display(f, false),
             None => window.center(),
@@ -331,6 +326,7 @@ impl BrowserWindow {
             WindowKind::Normal => "",
         };
         let backdrop = Backdrop::new(root.bounds(), kind == WindowKind::Popup, mtm);
+        paint_window(&window, backdrop.tone());
         root.addSubview(&backdrop.view);
         show(&window, &backdrop, root.bounds());
         let chrome = ChromeView::new(id, mtm, hash);
@@ -695,6 +691,13 @@ impl BrowserWindow {
         self.window.isKeyWindow()
     }
 
+    pub fn sync_appearance(&self) {
+        if self.backdrop.sync_appearance() {
+            paint_window(&self.window, self.backdrop.tone());
+        }
+        self.sync_content_appearance();
+    }
+
     pub fn sync_content_appearance(&self) {
         for (_, wv) in &self.mounted {
             follow_system(wv);
@@ -703,6 +706,11 @@ impl BrowserWindow {
             follow_system(&peek.webview);
         }
     }
+}
+
+fn paint_window(window: &NSWindow, tone: crate::backdrop::Tone) {
+    let [r, g, b] = crate::backdrop::palette(tone).base[0];
+    window.setBackgroundColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(r / 255.0, g / 255.0, b / 255.0, 1.0)));
 }
 
 pub fn follow_system(view: &NSView) {

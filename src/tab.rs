@@ -60,7 +60,7 @@ define_class!(
                 if key.to_string() == "effectiveAppearance" {
                     dispatch(Event::Async(Box::new(|app| {
                         for w in &app.windows {
-                            w.sync_content_appearance();
+                            w.sync_appearance();
                         }
                     })));
                 }

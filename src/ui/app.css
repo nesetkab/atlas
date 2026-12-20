@@ -31,6 +31,34 @@
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
 }
 
+:root[data-dark] {
+  --accent: #b79ce0;
+  --lavender: #3a2666;
+  --pink: #5e285a;
+  --denim: 34, 50, 100;
+  --fg: #f2ecfa;
+  --fg-2: rgba(242, 236, 250, 0.62);
+  --fg-3: rgba(242, 236, 250, 0.36);
+  --hover: rgba(255, 255, 255, 0.07);
+  --press: rgba(255, 255, 255, 0.11);
+  --well: rgba(255, 255, 255, 0.08);
+  --active: rgba(255, 255, 255, 0.15);
+  --active-fg: #ffffff;
+  --active-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  --line: rgba(255, 255, 255, 0.1);
+  --gap-fill: rgba(255, 255, 255, 0.05);
+  --panel: #221a2e;
+  --panel-fg: #f2ecfa;
+  --panel-2: rgba(255, 255, 255, 0.07);
+  --panel-line: rgba(255, 255, 255, 0.09);
+  --select: #f2ecfa;
+}
+:root[data-dark] body.sidebar-hidden.peek-card .sidebar { box-shadow: 0 16px 50px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.12); }
+:root[data-dark] .favicon.letter { color: #1b1626; background: color-mix(in oklab, var(--fg) 60%, transparent); }
+:root[data-dark] .tab.private.active { background: color-mix(in oklab, var(--active) 70%, #9d8fb5 30%); }
+:root[data-dark] .ghost { background: color-mix(in oklab, var(--panel) 92%, white); }
+:root[data-dark] .seg button.on { background: rgba(255, 255, 255, 0.14); }
+
 * { box-sizing: border-box; }
 
 html, body {

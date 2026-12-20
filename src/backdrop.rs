@@ -1,3 +1,4 @@
+use crate::app::{dispatch, Event};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{define_class, msg_send, AllocAnyThread, MainThreadMarker, MainThreadOnly};
@@ -6,7 +7,7 @@ use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGColor, CGPath};
 use objc2_foundation::{NSArray, NSNumber, NSObject, NSRect, NSSize};
 use objc2_quartz_core::{CAGradientLayer, CALayer, CATransaction};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 const ANGLE: f64 = 104.0;
 const NOISE: usize = 160;
@@ -42,6 +43,15 @@ define_class!(
                 window.performWindowDragWithEvent(event);
             }
         }
+
+        #[unsafe(method(viewDidChangeEffectiveAppearance))]
+        fn appearance_changed(&self) {
+            dispatch(Event::Async(Box::new(|app| {
+                for w in &app.windows {
+                    w.sync_appearance();
+                }
+            })));
+        }
     }
 );
 
@@ -51,17 +61,47 @@ pub struct Card {
     pub active: bool,
 }
 
-pub mod palette {
-    pub type Rgb = [f64; 3];
-    pub const BASE: [Rgb; 2] = [[172.0, 138.0, 223.0], [231.0, 135.0, 222.0]];
-    pub const DENIM: Rgb = [133.0, 166.0, 223.0];
-    pub const DENIM_ALPHA: f64 = 0.72;
-    pub const PANEL: Rgb = [255.0, 255.0, 255.0];
-    pub const RING: Rgb = [110.0, 57.0, 193.0];
-    pub const GRAIN: f32 = 0.16;
+pub type Rgb = [f64; 3];
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tone {
+    Light,
+    Dark,
 }
 
-use palette::Rgb;
+pub struct Palette {
+    pub base: [Rgb; 2],
+    pub denim: Rgb,
+    pub denim_alpha: f64,
+    pub panel: Rgb,
+    pub ring: Rgb,
+    pub grain: f32,
+}
+
+pub fn palette(tone: Tone) -> Palette {
+    match tone {
+        Tone::Light => Palette {
+            base: [[172.0, 138.0, 223.0], [231.0, 135.0, 222.0]],
+            denim: [133.0, 166.0, 223.0],
+            denim_alpha: 0.72,
+            panel: [255.0, 255.0, 255.0],
+            ring: [110.0, 57.0, 193.0],
+            grain: 0.16,
+        },
+        Tone::Dark => Palette {
+            base: [[58.0, 38.0, 102.0], [94.0, 40.0, 90.0]],
+            denim: [34.0, 50.0, 100.0],
+            denim_alpha: 0.7,
+            panel: [24.0, 20.0, 32.0],
+            ring: [138.0, 96.0, 205.0],
+            grain: 0.12,
+        },
+    }
+}
+
+pub fn tone_of(view: &NSView) -> Tone {
+    if crate::hud::is_dark(view) { Tone::Dark } else { Tone::Light }
+}
 
 pub struct Backdrop {
     pub view: Retained<BackdropView>,
@@ -70,6 +110,7 @@ pub struct Backdrop {
     noise: Retained<CALayer>,
     cards: RefCell<Vec<(Retained<CALayer>, Retained<CALayer>)>>,
     shown: RefCell<Vec<Card>>,
+    tone: Cell<Tone>,
     flat: bool,
 }
 
@@ -156,13 +197,9 @@ impl Backdrop {
         let wash = CAGradientLayer::new();
         let noise = CALayer::new();
         quiet(|| {
-            host.setBackgroundColor(Some(&cg(palette::BASE[0], 1.0)));
-            set_gradient(&base, &[(palette::BASE[0], 1.0), (palette::BASE[1], 1.0)], &[0.0, 1.0]);
-            set_gradient(&wash, &[(palette::DENIM, 0.0), (palette::DENIM, palette::DENIM_ALPHA * 0.45), (palette::DENIM, palette::DENIM_ALPHA)], &[0.18, 0.62, 1.0]);
             wash.setStartPoint(CGPoint::new(0.5, 0.0));
             wash.setEndPoint(CGPoint::new(0.5, 1.0));
             noise.setBackgroundColor(shared_noise().as_deref());
-            noise.setOpacity(palette::GRAIN);
         });
         host.addSublayer(&base);
         host.addSublayer(&wash);
@@ -170,15 +207,45 @@ impl Backdrop {
         view.setLayer(Some(&host));
         view.setWantsLayer(true);
         view.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
-        Backdrop {
+        let tone = tone_of(&view);
+        let backdrop = Backdrop {
             view,
             base,
             wash,
             noise,
             cards: RefCell::new(Vec::new()),
             shown: RefCell::new(Vec::new()),
+            tone: Cell::new(tone),
             flat,
+        };
+        backdrop.paint();
+        backdrop
+    }
+
+    pub fn tone(&self) -> Tone {
+        self.tone.get()
+    }
+
+    pub fn sync_appearance(&self) -> bool {
+        let tone = tone_of(&self.view);
+        if self.tone.replace(tone) == tone {
+            return false;
         }
+        self.paint();
+        self.restyle();
+        true
+    }
+
+    fn paint(&self) {
+        let pal = palette(self.tone.get());
+        quiet(|| {
+            if let Some(host) = self.view.layer() {
+                host.setBackgroundColor(Some(&cg(pal.base[0], 1.0)));
+            }
+            set_gradient(&self.base, &[(pal.base[0], 1.0), (pal.base[1], 1.0)], &[0.0, 1.0]);
+            set_gradient(&self.wash, &[(pal.denim, 0.0), (pal.denim, pal.denim_alpha * 0.45), (pal.denim, pal.denim_alpha)], &[0.18, 0.62, 1.0]);
+            self.noise.setOpacity(pal.grain);
+        });
     }
 
     pub fn layout(&self, cards: Vec<Card>) {
@@ -209,6 +276,7 @@ impl Backdrop {
         let shown = self.shown.borrow();
         let mut pool = self.cards.borrow_mut();
         let host = self.view.layer();
+        let pal = palette(self.tone.get());
         quiet(|| {
             while pool.len() > shown.len() {
                 if let Some((outer, _)) = pool.pop() {
@@ -234,7 +302,7 @@ impl Backdrop {
                 );
                 outer.setFrame(frame);
                 outer.setCornerRadius(8.0 + spread);
-                outer.setBackgroundColor(Some(&*if card.active { cg(palette::RING, 0.9) } else { cg([0.0; 3], 0.08) }));
+                outer.setBackgroundColor(Some(&*if card.active { cg(pal.ring, 0.9) } else { cg([0.0; 3], if self.tone.get() == Tone::Dark { 0.3 } else { 0.08 }) }));
                 let path = unsafe { CGPath::with_rounded_rect(CGRect::new(CGPoint::new(0.0, 0.0), frame.size), 8.0 + spread, 8.0 + spread, std::ptr::null()) };
                 outer.setShadowPath(Some(&path));
                 outer.setShadowOpacity(if card.active { 0.14 } else { 0.1 });
@@ -242,7 +310,7 @@ impl Backdrop {
                 outer.setShadowOffset(CGSize::new(0.0, 2.0));
                 inner.setFrame(CGRect::new(CGPoint::new(spread, spread), r.size));
                 inner.setCornerRadius(8.0);
-                inner.setBackgroundColor(Some(&cg(palette::PANEL, 1.0)));
+                inner.setBackgroundColor(Some(&cg(pal.panel, 1.0)));
             }
         });
     }

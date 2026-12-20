@@ -202,3 +202,8 @@
 #btn-library.dl-bump { animation: dl-bump 0.5s cubic-bezier(.3,1.6,.5,1); }
 @keyframes dl-nudge { 0%, 100% { translate: -0.6px 0; } 50% { translate: 0.8px 0; } }
 @keyframes dl-bump { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
+
+:root[data-dark] .x-layer.x-scrim { background: rgba(0, 0, 0, 0.5); }
+:root[data-dark] .x-boost { box-shadow: 0 22px 70px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255, 255, 255, 0.12); }
+:root[data-dark] .x-mru-panel { box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(255, 255, 255, 0.12); }
+:root[data-dark] .x-ob { box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(255, 255, 255, 0.12); }
