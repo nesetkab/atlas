@@ -1218,6 +1218,28 @@ pub fn dev(app: &mut App, v: &serde_json::Value) {
                 }
             }
         }
+        "knobdrag" => {
+            let Some(start) = c.knob_point() else { return };
+            let Some(window) = c.window() else { return };
+            let num = window.windowNumber();
+            let (dx, dy) = (v["dx"].as_f64().unwrap_or(0.0), v["dy"].as_f64().unwrap_or(0.0));
+            use objc2_app_kit::NSEventType as T;
+            let make = |t, p: NSPoint| {
+                objc2_app_kit::NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+                    t, p, objc2_app_kit::NSEventModifierFlags::empty(), 0.0, num, None, 0, 1, 1.0,
+                )
+            };
+            let end = NSPoint::new(start.x + dx, start.y - dy);
+            let mid = NSPoint::new(start.x + dx / 2.0, start.y - dy / 2.0);
+            if let (Some(d), Some(m), Some(e), Some(u)) = (make(T::LeftMouseDown, start), make(T::LeftMouseDragged, mid), make(T::LeftMouseDragged, end), make(T::LeftMouseUp, end)) {
+                unsafe {
+                    let _: () = msg_send![&*c, mouseDown: &*d];
+                    let _: () = msg_send![&*c, mouseDragged: &*m];
+                    let _: () = msg_send![&*c, mouseDragged: &*e];
+                    let _: () = msg_send![&*c, mouseUp: &*u];
+                }
+            }
+        }
         "select" => {
             let Some(page) = page_of(v["page"].as_u64().unwrap_or(0)) else { return };
             let range = objc2_foundation::NSRange::new(v["from"].as_u64().unwrap_or(0) as usize, v["len"].as_u64().unwrap_or(10) as usize);

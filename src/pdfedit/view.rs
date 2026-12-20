@@ -195,6 +195,7 @@ struct Drag {
     orig: NSRect,
     points: Vec<NSPoint>,
     moved: bool,
+    font: f64,
 }
 
 pub struct TextEdit {
@@ -248,7 +249,7 @@ define_class!(
                     let color = swatch(self.color_for(Tool::Pen), 1.0);
                     let temp = ink(media, &[vec![pp]], &color, 2.0);
                     unsafe { page.addAnnotation(&temp) };
-                    *self.ivars().drag.borrow_mut() = Some(Drag { kind: DragKind::Ink, annot: temp, page: page.clone(), start: pp, orig: media, points: vec![pp], moved: false });
+                    *self.ivars().drag.borrow_mut() = Some(Drag { kind: DragKind::Ink, annot: temp, page: page.clone(), start: pp, orig: media, points: vec![pp], moved: false, font: 0.0 });
                 }
                 Tool::Text => {
                     self.deselect();
@@ -324,8 +325,25 @@ define_class!(
                     self.refresh_selbox(None);
                 }
                 DragKind::Resize => {
-                    let r = resized(d.orig, pp.x - d.start.x, pp.y - d.start.y, is_ink(&d.annot));
+                    let text = is_free_text(&d.annot);
+                    let r = resized(d.orig, pp.x - d.start.x, pp.y - d.start.y, is_ink(&d.annot) || text);
                     let ink = is_ink(&d.annot);
+                    if text {
+                        let scale = (r.size.height / d.orig.size.height.max(1.0)).max(r.size.width / d.orig.size.width.max(1.0));
+                        let size = (d.font * scale).clamp(6.0, 96.0).round();
+                        let content = unsafe { d.annot.contents() }.map(|c| c.to_string()).unwrap_or_default();
+                        let fit = text_size(&content, size);
+                        let top = d.orig.origin.y + d.orig.size.height;
+                        unsafe {
+                            d.annot.setFont(Some(&NSFont::systemFontOfSize(size)));
+                            d.annot.setBounds(NSRect::new(NSPoint::new(d.orig.origin.x, top - fit.height), fit));
+                        }
+                        let tab = self.ivars().tab.get();
+                        drop(guard);
+                        self.refresh_selbox(None);
+                        crate::pdfedit::sync_bar(tab);
+                        return;
+                    }
                     if !ink {
                         unsafe { d.annot.setBounds(r) };
                     }
@@ -374,6 +392,8 @@ define_class!(
                         }
                         crate::pdfedit::record(tab, Op::Replace(d.page.clone(), d.annot.clone(), new.clone()));
                         self.select(&new, &d.page);
+                    } else if is_free_text(&d.annot) {
+                        crate::pdfedit::record(tab, Op::Font(d.annot.clone(), (d.font, d.orig), (font_size_of(&d.annot), unsafe { d.annot.bounds() })));
                     } else {
                         crate::pdfedit::record(tab, Op::Bounds(d.annot.clone(), d.orig, unsafe { d.annot.bounds() }));
                     }
@@ -426,6 +446,18 @@ fn measure(text: &str, size: f64) -> (f64, f64) {
     (w, lh * lines)
 }
 
+pub fn visible_rect(a: &PDFAnnotation) -> NSRect {
+    let b = unsafe { a.bounds() };
+    if !is_free_text(a) {
+        return b;
+    }
+    let pt = font_size_of(a);
+    let text = unsafe { a.contents() }.map(|c| c.to_string()).unwrap_or_default();
+    let (w, h) = measure(&text, pt);
+    let top = b.origin.y + b.size.height - (2.86 + pt * 0.08);
+    NSRect::new(NSPoint::new(b.origin.x + 1.85, top - h), NSSize::new(w, h))
+}
+
 pub fn text_size(text: &str, size: f64) -> NSSize {
     let (w, h) = measure(text, size);
     NSSize::new((w + size).ceil().max(size * 3.0), (h + size * 0.4).ceil())
@@ -468,10 +500,9 @@ impl Canvas {
         let mut c = self.ivars().colors.get();
         c[tool as usize] = index;
         self.ivars().colors.set(c);
-        if let Some((tv, a)) = editing {
-            let color = swatch(index, 1.0);
-            tv.setTextColor(Some(&color));
-            unsafe { a.setFontColor(Some(&color)) };
+        if let Some((_, a)) = editing {
+            unsafe { a.setFontColor(Some(&swatch(index, 1.0))) };
+            self.sync_live();
             return;
         }
         let selected = self.ivars().selected.borrow().clone();
@@ -558,10 +589,14 @@ impl Canvas {
     }
 
     fn view_rect(&self, a: &PDFAnnotation, page: &PDFPage) -> NSRect {
-        unsafe { self.convertRect_fromPage(a.bounds(), page) }
+        unsafe { self.convertRect_fromPage(visible_rect(a), page) }
     }
 
     fn select_down(&self, event: &NSEvent, page: &PDFPage, pp: NSPoint) {
+        if let Some((a, sp)) = self.knob_hit(event) {
+            self.start_resize(event, &a, &sp);
+            return;
+        }
         let hit = unsafe { page.annotationAtPoint(pp) };
         let Some(a) = hit else {
             self.deselect();
@@ -601,6 +636,38 @@ impl Canvas {
             orig: unsafe { a.bounds() },
             points: Vec::new(),
             moved: false,
+            font: font_size_of(&a),
+        });
+    }
+
+    fn knob_hit(&self, event: &NSEvent) -> Option<(Retained<PDFAnnotation>, Retained<PDFPage>)> {
+        let (a, page) = self.ivars().selected.borrow().clone()?;
+        if !movable(&a) || is_note(&a) {
+            return None;
+        }
+        let r = self.view_rect(&a, &page);
+        let v = self.convertPoint_fromView(event.locationInWindow(), None);
+        let corner = NSPoint::new(r.origin.x + r.size.width + SEL_GAP, if self.isFlipped() { r.origin.y + r.size.height + SEL_GAP } else { r.origin.y - SEL_GAP });
+        ((v.x - corner.x).abs() < 9.0 && (v.y - corner.y).abs() < 9.0).then_some((a, page))
+    }
+
+    pub fn knob_point(&self) -> Option<NSPoint> {
+        let (a, page) = self.ivars().selected.borrow().clone()?;
+        let r = self.view_rect(&a, &page);
+        let corner = NSPoint::new(r.origin.x + r.size.width + SEL_GAP, if self.isFlipped() { r.origin.y + r.size.height + SEL_GAP } else { r.origin.y - SEL_GAP });
+        Some(self.convertPoint_toView(corner, None))
+    }
+
+    fn start_resize(&self, event: &NSEvent, a: &PDFAnnotation, page: &PDFPage) {
+        *self.ivars().drag.borrow_mut() = Some(Drag {
+            kind: DragKind::Resize,
+            annot: a.retain(),
+            page: page.retain(),
+            start: self.point_on_page(event, page),
+            orig: unsafe { a.bounds() },
+            points: Vec::new(),
+            moved: false,
+            font: font_size_of(a),
         });
     }
 
@@ -634,7 +701,7 @@ impl Canvas {
             }
             return;
         };
-        let bounds = preview.unwrap_or_else(|| unsafe { a.bounds() });
+        let bounds = preview.unwrap_or_else(|| visible_rect(&a));
         let r = unsafe { self.convertRect_fromPage(bounds, &page) };
         let r = doc_view.convertRect_fromView(r, Some(self));
         let m = SEL_GAP + KNOB;
@@ -704,7 +771,7 @@ impl Canvas {
         tv.setAllowsUndo(true);
         let font = if note { NSFont::systemFontOfSize(13.0) } else { self.screen_font(font_size_of(a)) };
         tv.setFont(Some(&font));
-        let color = unsafe { if note { NSColor::labelColor() } else { a.fontColor().unwrap_or_else(NSColor::blackColor) } };
+        let color = if note { NSColor::labelColor() } else { NSColor::clearColor() };
         tv.setTextColor(Some(&color));
         tv.setInsertionPointColor(Some(&accent()));
         if let Some(light) = objc2_app_kit::NSAppearance::appearanceNamed(unsafe { objc2_app_kit::NSAppearanceNameAqua }) {
@@ -734,9 +801,6 @@ impl Canvas {
         let delegate = TextDelegate::new(self.ivars().tab.get(), mtm);
         tv.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         doc_view.addSubview(&tv);
-        if !note {
-            unsafe { a.setShouldDisplay(false) };
-        }
         if let Some(w) = self.window() {
             w.makeFirstResponder(Some(&tv));
         }
@@ -745,6 +809,28 @@ impl Canvas {
         *self.ivars().edit.borrow_mut() = Some(TextEdit { view: tv, annot: a.retain(), page: page.retain(), fresh, before: (text, unsafe { a.bounds() }), _delegate: delegate });
         self.fit_edit();
         crate::pdfedit::sync_bar(self.ivars().tab.get());
+    }
+
+    fn live_bounds(&self, tv: &NSTextView, a: &PDFAnnotation, page: &PDFPage, text: &str) -> NSRect {
+        let pt = font_size_of(a);
+        let size = text_size(text, pt);
+        let f = tv.frame();
+        let inner = NSRect::new(NSPoint::new(f.origin.x + EDIT_PAD.0, f.origin.y + EDIT_PAD.1), NSSize::new(f.size.width - EDIT_PAD.0 * 2.0, f.size.height - EDIT_PAD.1 * 2.0));
+        let fallback = unsafe { a.bounds() };
+        let shown = unsafe { self.documentView() }.map(|d| unsafe { self.convertRect_toPage(d.convertRect_toView(inner, Some(self)), page) });
+        let (left, top) = shown.map_or((fallback.origin.x, fallback.origin.y + fallback.size.height), |r| (r.origin.x - 1.85, r.origin.y + r.size.height + 2.86 + pt * 0.08));
+        NSRect::new(NSPoint::new(left, top - size.height), size)
+    }
+
+    fn sync_live(&self) {
+        let Some((tv, a, page)) = self.ivars().edit.borrow().as_ref().filter(|e| is_free_text(&e.annot)).map(|e| (e.view.clone(), e.annot.clone(), e.page.clone())) else { return };
+        let text = tv.string().to_string();
+        let bounds = self.live_bounds(&tv, &a, &page, &text);
+        unsafe {
+            a.setContents(Some(&ns(&text)));
+            a.setBounds(bounds);
+            self.annotationsChangedOnPage(&page);
+        }
     }
 
     pub fn fit_edit(&self) {
@@ -761,24 +847,15 @@ impl Canvas {
         if next != f {
             tv.setFrame(next);
         }
+        self.sync_live();
     }
 
     pub fn commit_edit(&self) {
         let Some(e) = self.ivars().edit.borrow_mut().take() else { return };
         let text = e.view.string().to_string();
         let note = is_note(&e.annot);
-        let mut bounds = e.before.1;
-        if !note {
-            let size = text_size(&text, font_size_of(&e.annot));
-            let f = e.view.frame();
-            let inner = NSRect::new(NSPoint::new(f.origin.x + EDIT_PAD.0, f.origin.y + EDIT_PAD.1), NSSize::new(f.size.width - EDIT_PAD.0 * 2.0, f.size.height - EDIT_PAD.1 * 2.0));
-            let shown = unsafe { self.documentView() }.map(|d| unsafe { self.convertRect_toPage(d.convertRect_toView(inner, Some(self)), &e.page) });
-            let pt = font_size_of(&e.annot);
-            let (left, top) = shown.map_or((bounds.origin.x, bounds.origin.y + bounds.size.height), |r| (r.origin.x - 1.85, r.origin.y + r.size.height + 2.86 + pt * 0.08));
-            bounds = NSRect::new(NSPoint::new(left, top - size.height), size);
-        }
+        let bounds = if note { e.before.1 } else { self.live_bounds(&e.view, &e.annot, &e.page, &text) };
         e.view.removeFromSuperview();
-        unsafe { e.annot.setShouldDisplay(true) };
         let tab = self.ivars().tab.get();
         if text.trim().is_empty() && (e.fresh || !note) {
             unsafe { e.page.removeAnnotation(&e.annot) };
