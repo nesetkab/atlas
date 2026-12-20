@@ -84,6 +84,7 @@ body.sidebar-hidden.peek-card .sidebar {
   padding: 0 8px;
   border-radius: 12px;
   background: var(--grain), var(--side-bg);
+  background-attachment: fixed;
   box-shadow: 0 16px 50px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.18);
   overflow: hidden;
 }
@@ -255,7 +256,7 @@ body.fullscreen .lights { width: 0; }
 }
 .folder > .kids-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.22s var(--ease); }
 .folder.open > .kids-wrap { grid-template-rows: 1fr; }
-.folder > .kids-wrap > .children { min-height: 0; overflow: hidden; padding-left: 14px; opacity: 0; transform: translateY(-3px); transition: opacity 0.16s ease-out, transform 0.22s var(--ease); }
+.folder > .kids-wrap > .children { min-height: 0; min-width: 0; overflow: hidden; padding-left: 14px; opacity: 0; transform: translateY(-3px); transition: opacity 0.16s ease-out, transform 0.22s var(--ease); }
 .folder.open > .kids-wrap > .children { opacity: 1; transform: none; }
 .folder > .kids-wrap > .children > :first-child { margin-top: 2px; }
 .folder.open > .kids-wrap > .children { overflow: visible; }

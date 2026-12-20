@@ -1,0 +1,63 @@
+.icon-btn { transition: background-color 0.12s ease-out, color 0.12s ease-out, opacity 0.12s ease-out, transform 0.14s var(--ease); }
+.icon-btn:active { transform: scale(0.92); }
+.tab .close { transition: opacity 0.12s ease-out, background-color 0.12s ease-out, transform 0.14s var(--ease); }
+.tab .close:active, .tab .audio:active { transform: scale(0.88); }
+.tab .ico .reset { transition: transform 0.14s var(--ease); }
+.tab .ico .reset:active { transform: scale(0.9); }
+
+.tab { transition: background-color 0.14s ease-out, box-shadow 0.18s ease-out, color 0.14s ease-out, transform 0.16s var(--ease); }
+.tab:active:not(.newtab):not(.ghost) { transform: scale(0.985); }
+.tab.active { animation: tab-select 0.22s var(--ease); }
+@keyframes tab-select { from { box-shadow: 0 0 0 rgba(50, 20, 95, 0); } }
+.tab .title { transition: color 0.14s ease-out; }
+.newtab .ico svg { transition: transform 0.2s var(--ease); }
+.newtab:hover .ico svg { transform: rotate(90deg); }
+.newtab:active .ico svg { transform: rotate(90deg) scale(0.86); }
+
+.fav { transition: background-color 0.12s ease-out, box-shadow 0.18s ease-out, transform 0.16s var(--ease); }
+.fav:active { transform: scale(0.94); }
+.fav .favicon, .fav .spinner { transition: transform 0.16s var(--ease), opacity 0.16s ease-out, filter 0.16s ease-out; }
+.fav:hover .favicon { transform: scale(1.06); }
+.fav .dot { animation: tile-in 0.2s var(--ease); }
+
+.urlbar { transition: background-color 0.14s ease-out, box-shadow 0.18s ease-out, transform 0.16s var(--ease); }
+.urlbar:active { transform: scale(0.985); }
+body.locating .urlbar { background: var(--active); box-shadow: var(--active-shadow), 0 0 0 1.5px color-mix(in oklab, var(--accent) 28%, transparent); }
+#urltext.swap { animation: url-swap 0.2s var(--ease); }
+@keyframes url-swap { from { opacity: 0; transform: translateX(-3px); } }
+.progress.done { transition: transform 0.18s var(--ease), opacity 0.24s ease-out 0.14s; }
+
+.folder.opening > .kids-wrap > .children > * { animation: row-in 0.22s var(--ease) both; }
+.folder.opening > .kids-wrap > .children > :nth-child(2) { animation-delay: 20ms; }
+.folder.opening > .kids-wrap > .children > :nth-child(3) { animation-delay: 40ms; }
+.folder.opening > .kids-wrap > .children > :nth-child(4) { animation-delay: 60ms; }
+.folder.opening > .kids-wrap > .children > :nth-child(5) { animation-delay: 80ms; }
+.folder.opening > .kids-wrap > .children > :nth-child(n+6) { animation-delay: 100ms; }
+.folder-head .ico svg { transition: transform 0.18s var(--ease); }
+.folder.opening > .folder-head .ico .f-open { animation: ico-pop 0.24s var(--spring); }
+.folder > .peek > .tab { animation: row-in 0.2s var(--ease); }
+@keyframes ico-pop { from { transform: scale(0.8); } }
+
+.tab.private.enter .private-ico svg, .palette.private .picon svg { animation: ico-pop 0.3s var(--spring); }
+.favicon { transition: opacity 0.16s ease-out, filter 0.16s ease-out; }
+
+.divider .line { transform-origin: 0 50%; transition: transform 0.22s var(--ease), opacity 0.22s ease-out; }
+
+.empty { animation: rise-in 0.26s var(--ease) both; }
+@keyframes rise-in { from { opacity: 0; transform: translateY(4px); } }
+
+.toast { transition: opacity 0.2s ease-out, transform 0.22s var(--ease); }
+
+.seg button, .lib-seg button, .btn { transition: background-color 0.12s ease-out, color 0.14s ease-out, box-shadow 0.16s ease-out, opacity 0.12s ease-out, transform 0.14s var(--ease); }
+.seg button:active, .lib-seg button:active, .btn:active { transform: scale(0.96); }
+.lib-row, .lib-tile { transition: background-color 0.12s ease-out; }
+.lib-act { transition: opacity 0.12s ease-out, background-color 0.12s ease-out, transform 0.14s var(--ease); }
+.lib-act:active { transform: scale(0.9); }
+.lib-bar i { width: 100%; transform-origin: 0 50%; transition: transform 0.3s var(--ease); }
+
+.prow { transition: background-color 0.1s ease-out, box-shadow 0.1s ease-out; }
+.pchip.on { animation: chip-in 0.2s var(--spring); }
+@keyframes chip-in { from { opacity: 0; transform: scale(0.9); } }
+
+.x-switch span::after { transition: transform 0.2s var(--spring); }
+

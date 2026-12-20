@@ -103,6 +103,7 @@ function folderFor(n, spaceId, skip, seen) {
   f.head.dataset.folder = n.id;
   f.head.dataset.space = spaceId;
   f.kids.dataset.container = JSON.stringify({ in: 'pinned', space: spaceId, folder: n.id });
+  if (!f.wrap.classList.contains('open') && n.open && f.wrap.isConnected && motionOn()) sidebarReplay(f.wrap, 'opening', 360);
   f.wrap.classList.toggle('open', !!n.open);
   const ids = collectTabIds(n.children);
   const active = S.win.active;
@@ -141,7 +142,12 @@ function layoutFavorites() {
 
 function renderTop() {
   const active = S.data.tabs[S.win?.active];
-  $('urltext').textContent = active ? displayUrl(active.url) || tabTitle(active) : '';
+  const urltext = $('urltext');
+  urltext.textContent = active ? displayUrl(active.url) || tabTitle(active) : '';
+  if (UI.urlTab !== S.win?.active) {
+    if (UI.urlTab !== undefined && motionOn()) sidebarReplay(urltext, 'swap', 220);
+    UI.urlTab = S.win?.active;
+  }
   $('btn-back').disabled = !active?.back;
   $('btn-forward').disabled = !active?.forward;
   const prog = $('progress');
@@ -167,6 +173,14 @@ const FLIP_SEL = '#sidebar .tab, #sidebar .fav, #sidebar .divider';
 
 function motionOn() {
   return UI.painted && !reduceMotion.matches && !UI.drag && (S.win?.sidebarVisible || document.body.classList.contains('peek'));
+}
+
+function sidebarReplay(el, cls, ms) {
+  el.classList.remove(cls);
+  el.offsetWidth;
+  el.classList.add(cls);
+  clearTimeout(el._replayT);
+  el._replayT = setTimeout(() => el.classList.remove(cls), ms);
 }
 
 function settle(el) {
@@ -340,6 +354,7 @@ function sidebarMessage(msg) {
 function toggleFolder(id, open) {
   const f = folderEls.get(id);
   if (!f) return;
+  if (open && !f.wrap.classList.contains('open') && motionOn()) sidebarReplay(f.wrap, 'opening', 360);
   f.wrap.classList.toggle('open', open);
   post({ t: 'setFolderOpen', id, open });
 }

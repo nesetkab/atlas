@@ -104,7 +104,7 @@
       : live ? `<button class="lib-act" data-lib="reveal" title="Show in Finder">${LI.folder}</button>` : '';
     return `<div class="lib-row${active ? ' active' : ''}${live ? '' : ' dead'}"${d.id != null ? ` data-id="${d.id}"` : ''} ${live ? `data-path="${esc(d.path)}"` : ''} title="${esc(d.filename)}">
       <span class="lib-icon">${icon}</span>
-      <div class="lib-text"><div class="lib-name">${esc(d.filename)}</div><div class="lib-sub">${esc(dlSub(d))}</div>${active ? `<div class="lib-bar"><i style="width:${Math.round((d.progress || 0) * 100)}%"></i></div>` : ''}</div>
+      <div class="lib-text"><div class="lib-name">${esc(d.filename)}</div><div class="lib-sub">${esc(dlSub(d))}</div>${active ? `<div class="lib-bar"><i style="transform:scaleX(${(d.progress || 0).toFixed(3)})"></i></div>` : ''}</div>
       ${act}
     </div>`;
   }
@@ -166,7 +166,7 @@
       const p = d.progress || 0;
       row.querySelector('.lib-sub').textContent = dlSub(d);
       const bar = row.querySelector('.lib-bar i');
-      if (bar) bar.style.width = `${Math.round(p * 100)}%`;
+      if (bar) bar.style.transform = `scaleX(${p.toFixed(3)})`;
       const ring = row.querySelector('.lib-ring');
       if (ring) ring.style.setProperty('--p', Math.max(0.04, p));
     }

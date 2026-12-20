@@ -9,7 +9,7 @@ use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{define_class, msg_send, AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSAnimatablePropertyContainer, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSApplication, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath, NSButton, NSColor, NSCursor, NSEvent,
-    NSTrackingArea, NSTrackingAreaOptions, NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowDelegate, NSWindowButton, NSWindowOrderingMode, NSWindowStyleMask,
+    NSTrackingArea, NSTrackingAreaOptions, NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowDelegate, NSWindowAnimationBehavior, NSWindowButton, NSWindowOrderingMode, NSWindowStyleMask,
     NSWindowTitleVisibility,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize};
@@ -300,6 +300,9 @@ impl BrowserWindow {
             NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(mtm), rect, style, NSBackingStoreType::Buffered, false)
         };
         unsafe { window.setReleasedWhenClosed(false) };
+        if kind != WindowKind::Normal {
+            window.setAnimationBehavior(NSWindowAnimationBehavior::DocumentWindow);
+        }
         window.setTitlebarAppearsTransparent(true);
         window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
         window.setTitle(&ns(match kind {
@@ -466,6 +469,7 @@ impl BrowserWindow {
             }
         });
         let radius = if self.kind == WindowKind::Popup { 0.0 } else { 8.0 };
+        let staying = !self.mounted.is_empty();
         for (id, frame, wv) in frames {
             wv.setFrame(*frame);
             if let Some(layer) = wv.layer() {
@@ -474,6 +478,10 @@ impl BrowserWindow {
             let attached = unsafe { wv.superview() }.is_some_and(|s| std::ptr::eq(&*s, &**self.root as &NSView));
             if !attached {
                 self.root.addSubview_positioned_relativeTo(wv, NSWindowOrderingMode::Above, Some(&self.chrome));
+                if staying && frames.len() > 1 {
+                    wv.setAlphaValue(0.0);
+                    crate::hud::fade(wv, 1.0, 0.2);
+                }
             }
             follow_system(wv);
             if !self.mounted.iter().any(|(m, _)| m == id) {
