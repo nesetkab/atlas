@@ -1012,7 +1012,7 @@ define_class!(
         fn draw_rect(&self, _dirty: NSRect) {
             use objc2_app_kit::NSStringDrawing;
             let b = self.bounds();
-            let chevron_x = b.size.width - 13.0;
+            let chevron_x = b.size.width - 12.0;
             if self.ivars().sizes.get() {
                 let keys = [unsafe { objc2_app_kit::NSFontAttributeName }, unsafe { objc2_app_kit::NSForegroundColorAttributeName }];
                 let font = NSFont::monospacedDigitSystemFontOfSize_weight(12.0, unsafe { NSFontWeightMedium });
@@ -1023,14 +1023,14 @@ define_class!(
                 let size = unsafe { text.sizeWithAttributes(Some(&attrs)) };
                 unsafe { text.drawAtPoint_withAttributes(NSPoint::new(8.0, ((b.size.height - size.height) / 2.0).round()), Some(&attrs)) };
             } else {
-                let d = 16.0;
-                let r = NSRect::new(NSPoint::new(7.0, (b.size.height - d) / 2.0), NSSize::new(d, d));
+                let d = 14.0;
+                let cy = (b.size.height - d) / 2.0;
+                let ring = NSBezierPath::bezierPathWithOvalInRect(NSRect::new(NSPoint::new(5.0, cy - 3.0), NSSize::new(d + 6.0, d + 6.0)));
+                ring.setLineWidth(1.2);
+                NSColor::secondaryLabelColor().setStroke();
+                ring.stroke();
                 swatch(self.ivars().value.get(), 1.0).setFill();
-                let dot = NSBezierPath::bezierPathWithOvalInRect(r);
-                dot.fill();
-                NSColor::tertiaryLabelColor().setStroke();
-                dot.setLineWidth(1.0);
-                dot.stroke();
+                NSBezierPath::bezierPathWithOvalInRect(NSRect::new(NSPoint::new(8.0, cy), NSSize::new(d, d))).fill();
             }
             let cy = b.size.height / 2.0;
             let flip = if self.isFlipped() { 1.0 } else { -1.0 };

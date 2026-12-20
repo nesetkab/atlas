@@ -147,7 +147,7 @@ pub fn place(bar: &Bar, w: f64) {
     let ph = bar.pages.fittingSize().height.ceil();
     bar.pages.setFrame(NSRect::new(NSPoint::new(88.0, ((BAR - ph) / 2.0).floor()), NSSize::new(56.0, ph)));
     let left_end = 140.0;
-    let tools_w = bar.tools.len() as f64 * 30.0 + 10.0 + 36.0 + 4.0 + 58.0;
+    let tools_w = bar.tools.len() as f64 * 30.0 + 10.0 + 48.0 + 60.0;
     let room = w - left_end - tools_w - 30.0;
     let mut hidden = [false; 16];
     let total = |hidden: &[bool]| bar.right.iter().enumerate().filter(|(i, _)| !hidden[*i]).map(|(_, it)| it.width + it.gap).sum::<f64>();
@@ -180,8 +180,8 @@ pub fn place(bar: &Bar, w: f64) {
         b.setFrame(NSRect::new(NSPoint::new(cx + i as f64 * 30.0, y), NSSize::new(28.0, 28.0)));
     }
     let sx = cx + bar.tools.len() as f64 * 30.0 + 10.0;
-    bar.color.setFrame(NSRect::new(NSPoint::new(sx, y), NSSize::new(36.0, 28.0)));
-    bar.size.setFrame(NSRect::new(NSPoint::new(sx + 40.0, y), NSSize::new(58.0, 28.0)));
+    bar.color.setFrame(NSRect::new(NSPoint::new(sx, y), NSSize::new(44.0, 28.0)));
+    bar.size.setFrame(NSRect::new(NSPoint::new(sx + 48.0, y), NSSize::new(60.0, 28.0)));
 }
 
 pub fn set_on(b: &NSButton, on: bool) {
