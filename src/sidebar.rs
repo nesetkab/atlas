@@ -93,11 +93,25 @@ fn tab_menu(app: &App, tab: Id) -> Vec<M> {
     out.push(M::Sep);
     if pinned || fav {
         out.push(item("Remove from Sidebar", "removeTab", json!(tab)));
-    } else if !t.private {
-        out.push(item("Archive", "archiveTab", json!(tab)));
     }
     out.push(item(if pinned || fav { "Close (Unload)" } else { "Close Tab" }, "closeTabId", json!(tab)));
+    if let Some((others, below)) = unpinned_neighbors(app, tab) {
+        if !others.is_empty() {
+            out.push(item("Close Other Tabs", "closeOtherTabs", json!(tab)));
+        }
+        if !below.is_empty() {
+            out.push(item("Close Tabs Below", "closeTabsBelow", json!(tab)));
+        }
+    }
     out
+}
+
+fn unpinned_neighbors(app: &App, tab: Id) -> Option<(Vec<Id>, Vec<Id>)> {
+    let Some(Location::Unpinned { space, index }) = app.session.locate(tab) else { return None };
+    let list = &app.session.space(space)?.unpinned;
+    let others = list.iter().copied().filter(|t| *t != tab).collect();
+    let below = list.iter().skip(index + 1).copied().collect();
+    Some((others, below))
 }
 
 fn context_menu(app: &App, win: Id, target: &Value, x: f64, y: f64) {
@@ -333,6 +347,21 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
         "closeTabId" => {
             if let Some(t) = arg_tab(app, win, arg) {
                 app.close_tab(t);
+            }
+        }
+        "closeOtherTabs" | "closeTabsBelow" => {
+            if let Some(t) = arg_tab(app, win, arg) {
+                if let Some((others, below)) = unpinned_neighbors(app, t) {
+                    let ids = if name == "closeOtherTabs" { others } else { below };
+                    if let Some(w) = win.filter(|_| !ids.is_empty()) {
+                        if app.window(w).is_some_and(|bw| bw.active.is_some_and(|a| ids.contains(&a))) {
+                            app.select_tab(w, t);
+                        }
+                    }
+                    for id in ids.into_iter().rev() {
+                        app.close_tab(id);
+                    }
+                }
             }
         }
         "removeTab" => {
