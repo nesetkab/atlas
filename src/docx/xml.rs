@@ -59,15 +59,6 @@ impl El {
         None
     }
 
-    pub fn find_all<'a>(&'a self, name: &str, out: &mut Vec<&'a El>) {
-        for e in self.elements() {
-            if e.name == name {
-                out.push(e);
-            }
-            e.find_all(name, out);
-        }
-    }
-
     pub fn text(&self) -> String {
         let mut s = String::new();
         for n in &self.children {

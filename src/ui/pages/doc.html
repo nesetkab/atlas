@@ -1,0 +1,680 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light">
+<title>Document</title>
+<link rel="stylesheet" href="atlas://pages/pages.css">
+<style>
+:root {
+  color-scheme: light;
+  --accent: #cc5f86;
+  --accent-soft: rgba(204, 95, 134, 0.14);
+  --desk: #f3eef0;
+  --fg: #23191e;
+  --fg-2: rgba(35, 25, 30, 0.6);
+  --fg-3: rgba(35, 25, 30, 0.36);
+  --line: rgba(70, 25, 45, 0.1);
+  --hover: rgba(70, 25, 45, 0.06);
+  --press: rgba(70, 25, 45, 0.1);
+}
+html, body { height: 100%; background: var(--desk); color: var(--fg); }
+body { display: flex; flex-direction: column; overflow: hidden; }
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 46px;
+  padding: 0 10px 0 14px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+.name { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 220px; margin-right: 8px; }
+.name b { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; opacity: 0; transition: opacity 0.15s; }
+.name.dirty i { opacity: 1; }
+.tools { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; justify-content: center; min-width: 0; }
+.sep { width: 1px; height: 18px; background: var(--line); margin: 0 6px; flex: none; }
+.bar button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-2);
+  flex: none;
+}
+.bar button:hover { background: var(--hover); color: var(--fg); }
+.bar button:active { background: var(--press); }
+.bar button.on { background: var(--accent-soft); color: var(--accent); }
+.bar button:disabled { opacity: 0.35; }
+.bar select {
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 22px 0 8px;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23786b71' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 6.5 3 3 3-3'/%3E%3C/svg%3E") right 4px center / 14px no-repeat;
+  -webkit-appearance: none;
+  appearance: none;
+  font-size: 12.5px;
+  color: var(--fg);
+  flex: none;
+}
+.bar select:hover { background-color: var(--hover); }
+#style { width: 112px; }
+#size { width: 58px; }
+.swatch-bar { position: absolute; left: 7px; right: 7px; bottom: 4px; height: 3px; border-radius: 2px; }
+.bar button svg.lift { margin-top: -3px; }
+.right { display: flex; align-items: center; gap: 10px; flex: none; margin-left: 8px; }
+#count { color: var(--fg-3); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#save {
+  width: auto;
+  padding: 0 14px;
+  height: 28px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+#save:hover { background: #bd517a; color: #fff; }
+#save:disabled { opacity: 0.5; }
+.pop {
+  position: fixed;
+  z-index: 30;
+  display: none;
+  grid-template-columns: repeat(5, 22px);
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 10px 30px rgba(60, 20, 40, 0.16);
+}
+.pop.show { display: grid; }
+.pop button { width: 22px; height: 22px; border-radius: 50%; border: 0; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); cursor: default; }
+.pop button.none { background: #fff; position: relative; overflow: hidden; }
+.pop button.none::after { content: ""; position: absolute; left: 10px; top: -4px; width: 1.4px; height: 30px; background: #d1383d; transform: rotate(45deg); }
+.desk { flex: 1 1 auto; overflow: auto; padding: 36px 24px 120px; }
+.paper {
+  margin: 0 auto;
+  min-height: 1056px;
+  background: #fff;
+  border-radius: 4px;
+  box-shadow: 0 0 0 0.5px rgba(60, 20, 40, 0.08), 0 1px 2px rgba(60, 20, 40, 0.06), 0 8px 28px rgba(60, 20, 40, 0.07);
+}
+.page {
+  outline: none;
+  min-height: 100%;
+  font: 11pt/1.3 "Aptos", "Calibri", "Helvetica Neue", -apple-system, sans-serif;
+  color: #000;
+  white-space: pre-wrap;
+  tab-size: 48px;
+  word-wrap: break-word;
+  caret-color: var(--accent);
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.page p, .page li { margin: 0 0 8pt; }
+.page h1 { font-size: 26pt; font-weight: 400; margin: 0 0 6pt; letter-spacing: -0.01em; }
+.page h2 { font-size: 18pt; font-weight: 400; color: #2f5496; margin: 14pt 0 6pt; }
+.page h3 { font-size: 15pt; font-weight: 400; color: #2f5496; margin: 10pt 0 4pt; }
+.page h4 { font-size: 13pt; font-weight: 400; color: #1f3763; margin: 8pt 0 4pt; }
+.page ul, .page ol { margin: 0 0 8pt; padding-left: 28pt; }
+.page li { margin-bottom: 2pt; }
+.page a { color: #0563c1; text-decoration: underline; }
+.page table { border-collapse: collapse; margin: 4pt 0 10pt; max-width: 100%; }
+.page td, .page th { border: 1px solid #b8b0b4; padding: 3pt 6pt; vertical-align: top; min-width: 24px; }
+.page td > :last-child { margin-bottom: 0; }
+.page img { max-width: 100%; height: auto; vertical-align: bottom; }
+.page ::selection { background: rgba(204, 95, 134, 0.22); }
+.chip {
+  display: inline-block;
+  padding: 0 6px;
+  margin: 0 1px;
+  border-radius: 4px;
+  background: rgba(70, 25, 45, 0.06);
+  color: rgba(35, 25, 30, 0.72);
+  font: 500 0.85em/1.5 -apple-system, sans-serif;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: baseline;
+  -webkit-user-select: all;
+  user-select: all;
+}
+.chip.fld { display: inline; background: rgba(62, 99, 221, 0.07); color: inherit; font: inherit; line-height: inherit; padding: 0 2px; }
+.chip.note { padding: 0 3px; vertical-align: super; font-size: 0.7em; }
+.chip.pb { display: block; margin: 12pt 0; text-align: center; background: none; border-top: 1px dashed rgba(70, 25, 45, 0.25); border-radius: 0; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-3); line-height: 0; padding-top: 0; }
+.chip.block { display: block; margin: 6pt 0; padding: 8px 10px; }
+.state { max-width: 420px; margin: 120px auto; text-align: center; color: var(--fg-2); font-size: 14px; }
+.state h2 { color: var(--fg); font-size: 18px; font-weight: 600; margin: 0 0 6px; }
+</style>
+<style id="doccss"></style>
+</head>
+<body>
+<div class="bar" id="bar">
+  <div class="name" id="name"><b id="title">Document</b><i></i></div>
+  <div class="tools">
+    <select id="style" title="Paragraph style">
+      <option value="p">Normal</option>
+      <option value="h1">Title</option>
+      <option value="h2">Heading 1</option>
+      <option value="h3">Heading 2</option>
+      <option value="h4">Heading 3</option>
+    </select>
+    <select id="size" title="Font size">
+      <option value="">Size</option>
+      <option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>14</option><option>16</option><option>18</option><option>20</option><option>24</option><option>28</option><option>36</option><option>48</option><option>72</option>
+    </select>
+    <span class="sep"></span>
+    <button data-cmd="bold" title="Bold ⌘B"><svg viewBox="0 0 16 16"><path d="M5 3h4a2.5 2.5 0 0 1 0 5H5zM5 8h4.6a2.6 2.6 0 0 1 0 5.2H5z" stroke-width="1.7"/></svg></button>
+    <button data-cmd="italic" title="Italic ⌘I"><svg viewBox="0 0 16 16"><path d="M10 3H6.5M9.5 13H6M9 3 7 13"/></svg></button>
+    <button data-cmd="underline" title="Underline ⌘U"><svg viewBox="0 0 16 16"><path d="M5 3v4.5a3 3 0 0 0 6 0V3M4 13.5h8"/></svg></button>
+    <button data-cmd="strikeThrough" title="Strikethrough ⇧⌘X"><svg viewBox="0 0 16 16"><path d="M3 8h10M10.8 5.2C10.4 4 9.3 3.2 8 3.2c-1.7 0-2.9.9-2.9 2.2 0 .9.5 1.5 1.4 1.9M5.2 10.8c.4 1.3 1.5 2 2.9 2 1.8 0 3-.9 3-2.3 0-.4-.1-.8-.3-1.1"/></svg></button>
+    <button id="color" title="Text color"><svg viewBox="0 0 16 16" class="lift"><path d="m4.5 11 3.5-8 3.5 8M5.7 8.3h4.6"/></svg><span class="swatch-bar" id="colorBar" style="background:#c0392b"></span></button>
+    <button id="mark" title="Highlight"><svg viewBox="0 0 16 16" class="lift"><path d="m9.5 3.5 3 3-5 5H4.5v-3zM8 5l3 3"/></svg><span class="swatch-bar" id="markBar" style="background:#ffe066"></span></button>
+    <span class="sep"></span>
+    <button data-cmd="insertUnorderedList" title="Bulleted list"><svg viewBox="0 0 16 16"><path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7M3 4.5h.01M3 8h.01M3 11.5h.01" stroke-width="1.6"/></svg></button>
+    <button data-cmd="insertOrderedList" title="Numbered list"><svg viewBox="0 0 16 16"><path d="M7 4.5h6.5M7 8h6.5M7 11.5h6.5M2.8 3.2l.9-.5v3.4M2.6 9.6c.2-.4.6-.6 1-.6.5 0 .9.3.9.8 0 .8-1.9 1.4-1.9 2.4h2"/></svg></button>
+    <span class="sep"></span>
+    <button data-cmd="justifyLeft" data-align="left" title="Align left"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 7h6M3 10h10M3 13h6"/></svg></button>
+    <button data-cmd="justifyCenter" data-align="center" title="Center"><svg viewBox="0 0 16 16"><path d="M3 4h10M5 7h6M3 10h10M5 13h6"/></svg></button>
+    <button data-cmd="justifyRight" data-align="right" title="Align right"><svg viewBox="0 0 16 16"><path d="M3 4h10M7 7h6M3 10h10M7 13h6"/></svg></button>
+    <button data-cmd="justifyFull" data-align="justify" title="Justify"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 7h10M3 10h10M3 13h10"/></svg></button>
+    <span class="sep"></span>
+    <button id="link" title="Link ⌘K"><svg viewBox="0 0 16 16"><path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 9 3.5l-.7.7M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.7-.7"/></svg></button>
+    <button data-cmd="removeFormat" title="Clear formatting"><svg viewBox="0 0 16 16"><path d="M5 3.5h7M8.5 3.5 6.5 12.5M3 10l4 4M7 10l-4 4"/></svg></button>
+    <span class="sep"></span>
+    <button data-cmd="undo" title="Undo ⌘Z"><svg viewBox="0 0 16 16"><path d="M5.5 4 3 6.5 5.5 9"/><path d="M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7"/></svg></button>
+    <button data-cmd="redo" title="Redo ⇧⌘Z"><svg viewBox="0 0 16 16"><path d="M10.5 4 13 6.5 10.5 9"/><path d="M13 6.5H6.5a3.5 3.5 0 0 0 0 7H9"/></svg></button>
+  </div>
+  <div class="right">
+    <span id="count">0 words</span>
+    <button id="save" title="Save ⌘S">Save</button>
+  </div>
+</div>
+<div class="desk" id="desk">
+  <div class="paper" id="paper"><div class="page" id="page" contenteditable="false" spellcheck="true"></div></div>
+</div>
+<div class="pop" id="pop"></div>
+<script src="atlas://pages/pages.js"></script>
+<script>
+const docPage = $('#page');
+const docPaper = $('#paper');
+const docState = { name: 'Document', dirty: false, loaded: false, saving: false, popFor: null, color: '#c0392b', mark: '#ffe066', range: null };
+const DOC_COLORS = ['#000000', '#5f6368', '#c0392b', '#d35400', '#b7950b', '#1e8449', '#2471a3', '#2f5496', '#7d3c98', '#cc5f86'];
+const DOC_MARKS = ['#ffe066', '#b9f6ca', '#a8e1ff', '#ffc4dd', '#ffd8a8', '#e0e0e0', '#c3b8ff', '#d7f9a2', '#fdcfe8', ''];
+const DOC_SIZES = { 'xx-small': 7, 'x-small': 7.5, small: 10, medium: 12, large: 13.5, 'x-large': 18, 'xx-large': 24, 'xxx-large': 36, '-webkit-xxx-large': 36 };
+const FONT_PT = { 1: 8, 2: 10, 3: 12, 4: 14, 5: 18, 6: 24, 7: 36 };
+
+const docExec = (cmd, val = null) => document.execCommand(cmd, false, val);
+
+function docTitle() {
+  document.title = (docState.dirty ? '• ' : '') + docState.name;
+  $('#title').textContent = docState.name;
+  $('#name').classList.toggle('dirty', docState.dirty);
+}
+
+function docDirty(on) {
+  if (docState.dirty === on) return;
+  docState.dirty = on;
+  docTitle();
+  send('dirty', { on });
+}
+
+function docCount() {
+  const words = (docPage.innerText.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+  $('#count').textContent = `${words.toLocaleString()} ${words === 1 ? 'word' : 'words'}`;
+}
+
+function docInside() {
+  const s = getSelection();
+  return s.rangeCount && docPage.contains(s.anchorNode) ? s : null;
+}
+
+function docBlock() {
+  const s = docInside();
+  if (!s) return null;
+  let n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
+  return n ? n.closest('p, h1, h2, h3, h4, h5, h6, li, div, td') : null;
+}
+
+function docSync() {
+  const s = docInside();
+  if (!s) return;
+  for (const b of $$('.tools button[data-cmd]')) {
+    const c = b.dataset.cmd;
+    if (['bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList', 'insertOrderedList'].includes(c)) b.classList.toggle('on', document.queryCommandState(c));
+  }
+  const blk = docBlock();
+  const align = blk ? (blk.style.textAlign || getComputedStyle(blk).textAlign) : 'left';
+  for (const b of $$('.tools button[data-align]')) b.classList.toggle('on', b.dataset.align === (align === 'start' ? 'left' : align === 'end' ? 'right' : align));
+  const tag = blk ? blk.tagName.toLowerCase() : 'p';
+  $('#style').value = ['h1', 'h2', 'h3', 'h4'].includes(tag) ? tag : 'p';
+  const el = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
+  if (el) {
+    const pt = Math.round(parseFloat(getComputedStyle(el).fontSize) * 0.75 * 2) / 2;
+    const opt = [...$('#size').options].find((o) => Number(o.value) === pt);
+    $('#size').value = opt ? opt.value : '';
+    if (!opt) $('#size').options[0].textContent = String(pt);
+    else $('#size').options[0].textContent = 'Size';
+  }
+}
+
+function docKeep() {
+  const s = docInside();
+  if (s) docState.range = s.getRangeAt(0).cloneRange();
+}
+
+function docRestore() {
+  docPage.focus();
+  if (docState.range) {
+    const s = getSelection();
+    s.removeAllRanges();
+    s.addRange(docState.range);
+  }
+}
+
+function docSetSize(pt) {
+  docRestore();
+  docExec('styleWithCSS', true);
+  docExec('fontSize', '7');
+  for (const el of $$('[style*="font-size"]', docPage)) {
+    const v = el.style.fontSize;
+    if (v === 'xxx-large' || v === '-webkit-xxx-large') el.style.fontSize = `${pt}pt`;
+  }
+  for (const f of $$('font[size="7"]', docPage)) {
+    f.removeAttribute('size');
+    f.style.fontSize = `${pt}pt`;
+  }
+  docChanged();
+}
+
+function docPop(kind, anchor) {
+  const pop = $('#pop');
+  if (docState.popFor === kind) return docHidePop();
+  docKeep();
+  docState.popFor = kind;
+  const list = kind === 'color' ? DOC_COLORS : DOC_MARKS;
+  pop.innerHTML = list.map((c) => `<button data-c="${c}" class="${c ? '' : 'none'}" style="${c ? `background:${c}` : ''}" title="${c || 'None'}"></button>`).join('');
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = `${Math.max(8, r.left - 60)}px`;
+  pop.style.top = `${r.bottom + 6}px`;
+  pop.classList.add('show');
+}
+
+function docHidePop() {
+  docState.popFor = null;
+  $('#pop').classList.remove('show');
+}
+
+$('#pop').addEventListener('mousedown', (e) => e.preventDefault());
+$('#pop').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const c = b.dataset.c;
+  docRestore();
+  docExec('styleWithCSS', true);
+  if (docState.popFor === 'color') {
+    docExec('foreColor', c);
+    docState.color = c;
+    $('#colorBar').style.background = c;
+  } else {
+    docExec('hiliteColor', c || 'transparent');
+    if (c) {
+      docState.mark = c;
+      $('#markBar').style.background = c;
+    }
+  }
+  docHidePop();
+  docChanged();
+});
+
+function docLink() {
+  docKeep();
+  const s = docInside();
+  const a = s && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement).closest('a');
+  const url = prompt('Link address', a ? a.getAttribute('href') : 'https://');
+  docRestore();
+  if (url === null) return;
+  if (!url.trim()) {
+    docExec('unlink');
+  } else {
+    const href = /^[a-z][a-z0-9+.-]*:|^#/i.test(url.trim()) ? url.trim() : `https://${url.trim()}`;
+    if (s && s.isCollapsed && !a) docExec('insertHTML', `<a href="${esc(href)}">${esc(url.trim())}</a>`);
+    else docExec('createLink', href);
+  }
+  docChanged();
+}
+
+function docChanged() {
+  docDirty(true);
+  docCount();
+  docSync();
+}
+
+$('#bar').addEventListener('mousedown', (e) => {
+  if (e.target.closest('button') && !e.target.closest('#save')) e.preventDefault();
+});
+
+$('#bar').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'save') return docSave();
+  if (b.id === 'link') return docLink();
+  if (b.id === 'color' || b.id === 'mark') return docPop(b.id, b);
+  const cmd = b.dataset.cmd;
+  if (!cmd) return;
+  docPage.focus();
+  if (cmd === 'removeFormat') {
+    docExec('removeFormat');
+    docExec('unlink');
+  } else {
+    docExec('styleWithCSS', !['bold', 'italic', 'underline', 'strikeThrough'].includes(cmd));
+    docExec(cmd);
+  }
+  docChanged();
+});
+
+$('#style').addEventListener('mousedown', docKeep);
+$('#size').addEventListener('mousedown', docKeep);
+$('#style').addEventListener('change', (e) => {
+  docRestore();
+  docExec('formatBlock', e.target.value);
+  docChanged();
+});
+$('#size').addEventListener('change', (e) => {
+  if (e.target.value) docSetSize(Number(e.target.value));
+});
+
+docPage.addEventListener('input', docChanged);
+document.addEventListener('selectionchange', () => {
+  if (docInside()) docSync();
+});
+document.addEventListener('mousedown', (e) => {
+  if (docState.popFor && !e.target.closest('#pop, #color, #mark')) docHidePop();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 's' && !e.shiftKey) {
+    e.preventDefault();
+    docSave();
+    return;
+  }
+  if (!docInside()) return;
+  const map = { b: 'bold', i: 'italic', u: 'underline' };
+  if (map[k] && !e.shiftKey) {
+    e.preventDefault();
+    docExec('styleWithCSS', false);
+    docExec(map[k]);
+    docChanged();
+  } else if (k === 'x' && e.shiftKey) {
+    e.preventDefault();
+    docExec('styleWithCSS', false);
+    docExec('strikeThrough');
+    docChanged();
+  } else if (k === 'k') {
+    e.preventDefault();
+    docLink();
+  }
+});
+
+docPage.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return;
+  e.preventDefault();
+  const li = docBlock() && docBlock().closest('li');
+  if (li) docExec(e.shiftKey ? 'outdent' : 'indent');
+  else if (!e.shiftKey) docExec('insertText', '\t');
+  docChanged();
+});
+
+docPage.addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (a && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    send('open', { url: a.href });
+  }
+});
+
+function docHex(c) {
+  if (!c) return null;
+  if (c[0] === '#') return c.length === 4 ? '#' + [...c.slice(1)].map((x) => x + x).join('') : c.slice(0, 7);
+  const m = c.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/);
+  if (!m || (m[4] !== undefined && Number(m[4]) === 0)) return null;
+  return '#' + [m[1], m[2], m[3]].map((x) => Math.round(Number(x)).toString(16).padStart(2, '0')).join('');
+}
+
+function docPt(v) {
+  if (!v) return null;
+  if (DOC_SIZES[v]) return DOC_SIZES[v];
+  const n = parseFloat(v);
+  if (!n) return null;
+  if (v.endsWith('pt')) return n;
+  if (v.endsWith('px')) return Math.round(n * 0.75 * 2) / 2;
+  if (v.endsWith('em')) return Math.round(n * 11 * 2) / 2;
+  return null;
+}
+
+function docFmt(el, f) {
+  const n = { ...f };
+  const tag = el.tagName;
+  if (tag === 'B' || tag === 'STRONG') n.b = true;
+  if (tag === 'I' || tag === 'EM') n.i = true;
+  if (tag === 'U' || tag === 'INS') n.u = true;
+  if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') n.s = true;
+  if (tag === 'SUP') n.sup = true;
+  if (tag === 'SUB') n.sub = true;
+  if (tag === 'A' && el.getAttribute('href')) n.href = el.getAttribute('href');
+  if (tag === 'FONT') {
+    if (el.getAttribute('color')) n.color = docHex(el.getAttribute('color'));
+    if (el.getAttribute('face')) n.font = el.getAttribute('face').split(',')[0].trim();
+    if (el.getAttribute('size')) n.size = FONT_PT[el.getAttribute('size')] || n.size;
+  }
+  const st = el.style;
+  if (st && st.length) {
+    const w = st.fontWeight;
+    if (w) n.b = w === 'bold' || w === 'bolder' || Number(w) >= 600;
+    if (st.fontStyle) n.i = st.fontStyle === 'italic' || st.fontStyle === 'oblique';
+    const deco = `${st.textDecoration || ''} ${st.textDecorationLine || ''} ${st.webkitTextDecorationsInEffect || ''}`;
+    if (deco.includes('underline')) n.u = true;
+    if (deco.includes('line-through')) n.s = true;
+    if (st.color) n.color = docHex(st.color) || n.color;
+    const bg = st.backgroundColor;
+    if (bg) n.bg = docHex(bg);
+    if (st.fontSize) n.size = docPt(st.fontSize) || n.size;
+    if (st.fontFamily) n.font = st.fontFamily.split(',')[0].replace(/["']/g, '').trim();
+    if (st.verticalAlign === 'super') n.sup = true;
+    if (st.verticalAlign === 'sub') n.sub = true;
+  }
+  return n;
+}
+
+const DOC_BLOCKS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'TABLE', 'BLOCKQUOTE', 'PRE', 'LI', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER']);
+
+function docRuns(node, f, out) {
+  for (const c of node.childNodes) {
+    if (c.nodeType === 3) {
+      const text = c.data.replace(/ /g, ' ').replace(/\n/g, ' ');
+      if (!text) continue;
+      const last = out[out.length - 1];
+      const run = { t: 'text', text, ...f };
+      if (last && last.t === 'text' && JSON.stringify({ ...last, text: '' }) === JSON.stringify({ ...run, text: '' })) last.text += text;
+      else out.push(run);
+    } else if (c.nodeType === 1) {
+      if (DOC_BLOCKS.has(c.tagName)) continue;
+      if (c.dataset && c.dataset.raw !== undefined && c.tagName !== 'DIV') {
+        out.push({ t: 'raw', xml: c.dataset.raw, href: f.href });
+      } else if (c.tagName === 'IMG') {
+        if (c.src.startsWith('data:')) out.push({ t: 'img', src: c.src, w: c.width, h: c.height });
+      } else if (c.tagName === 'BR') {
+        out.push({ t: 'br' });
+      } else {
+        docRuns(c, docFmt(c, f), out);
+      }
+    }
+  }
+  return out;
+}
+
+function docTrim(runs) {
+  while (runs.length && runs[runs.length - 1].t === 'br') runs.pop();
+  return runs;
+}
+
+function docPara(el, extra = {}) {
+  const tag = el.tagName.toLowerCase();
+  const b = { k: 'p', tag: ['h1', 'h2', 'h3', 'h4'].includes(tag) ? tag : 'p', runs: docTrim(docRuns(el, {}, [])), ...extra };
+  if (el.dataset.style) b.style = el.dataset.style;
+  if (el.dataset.ppr) b.ppr = el.dataset.ppr;
+  const align = el.style.textAlign;
+  if (align) b.align = align === 'start' ? 'left' : align === 'end' ? 'right' : align;
+  return b;
+}
+
+function docList(el, depth, ctx, out) {
+  const kind = el.tagName.toLowerCase();
+  const id = el.dataset.num || ctx.id || '';
+  for (const li of el.children) {
+    if (li.tagName === 'UL' || li.tagName === 'OL') {
+      docList(li, depth + 1, { ...ctx, id }, out);
+      continue;
+    }
+    if (li.tagName !== 'LI') continue;
+    out.push(docPara(li, { num: { id, kind, level: depth, inst: ctx.inst } }));
+    for (const c of li.children) {
+      if (c.tagName === 'UL' || c.tagName === 'OL') docList(c, depth + 1, { ...ctx, id: c.dataset.num || id }, out);
+      else if (DOC_BLOCKS.has(c.tagName) && c.tagName !== 'TABLE') out.push(docPara(c, { num: { id, kind, level: depth, inst: ctx.inst } }));
+    }
+  }
+}
+
+let docInst = 0;
+
+function docBlocks(container) {
+  const out = [];
+  let loose = null;
+  const flush = () => {
+    if (loose) {
+      const p = document.createElement('p');
+      for (const n of loose) p.appendChild(n.cloneNode(true));
+      const b = docPara(p);
+      if (b.runs.length || out.length === 0) out.push(b);
+      loose = null;
+    }
+  };
+  for (const c of container.childNodes) {
+    if (c.nodeType === 3 || (c.nodeType === 1 && !DOC_BLOCKS.has(c.tagName) && !(c.classList && c.classList.contains('block')))) {
+      if (c.nodeType === 3 && !c.data.trim() && !loose) continue;
+      (loose = loose || []).push(c);
+      continue;
+    }
+    flush();
+    if (c.nodeType !== 1) continue;
+    const tag = c.tagName;
+    if (c.classList.contains('chip') && c.dataset.raw !== undefined) out.push({ k: 'raw', xml: c.dataset.raw });
+    else if (tag === 'UL' || tag === 'OL') docList(c, 0, { inst: ++docInst }, out);
+    else if (tag === 'TABLE') out.push(docTable(c));
+    else if ((tag === 'DIV' || tag === 'BLOCKQUOTE' || tag === 'SECTION' || tag === 'ARTICLE') && [...c.children].some((x) => DOC_BLOCKS.has(x.tagName))) out.push(...docBlocks(c));
+    else out.push(docPara(c));
+  }
+  flush();
+  return out;
+}
+
+function docTable(t) {
+  const rows = [];
+  for (const tr of t.rows) {
+    const cells = [];
+    for (const td of tr.cells) {
+      const cell = { span: td.colSpan || 1, blocks: docBlocks(td) };
+      if (td.dataset.tcpr) cell.tcpr = td.dataset.tcpr;
+      cells.push(cell);
+    }
+    const row = { cells };
+    if (tr.dataset.trpr) row.trpr = tr.dataset.trpr;
+    rows.push(row);
+  }
+  const b = { k: 'table', rows };
+  if (t.dataset.tblpr) b.tblpr = t.dataset.tblpr;
+  if (t.dataset.grid) b.grid = t.dataset.grid;
+  return b;
+}
+
+function docModel() {
+  docInst = 0;
+  return { blocks: docBlocks(docPage) };
+}
+
+function docSave() {
+  if (!docState.loaded || docState.saving) return;
+  docState.saving = true;
+  $('#save').disabled = true;
+  $('#save').textContent = 'Saving';
+  send('save', { model: docModel() });
+}
+
+function docError(text) {
+  docPaper.innerHTML = `<div class="state"><h2>Can't open this document</h2><div>${esc(text)}</div></div>`;
+  docPaper.style.background = 'transparent';
+  docPaper.style.boxShadow = 'none';
+  $('#save').disabled = true;
+}
+
+on('doc', (m) => {
+  docState.name = m.name || 'Document';
+  $('#doccss').textContent = m.css || '';
+  const pg = m.page || {};
+  const px = (pt) => `${Math.round(pt * 96 / 72)}px`;
+  docPaper.style.width = px(pg.width || 612);
+  docPage.style.padding = `${px(pg.top || 72)} ${px(pg.right || 72)} ${px(pg.top || 72)} ${px(pg.left || 72)}`;
+  docPage.innerHTML = m.html;
+  docPage.contentEditable = 'true';
+  docState.loaded = true;
+  docDirty(false);
+  docTitle();
+  docCount();
+  docPage.focus();
+  const r = document.createRange();
+  r.setStart(docPage, 0);
+  r.collapse(true);
+  getSelection().removeAllRanges();
+  getSelection().addRange(r);
+  docExec('defaultParagraphSeparator', 'p');
+});
+
+on('error', (m) => docError(m.message || 'Something went wrong.'));
+
+on('save', () => docSave());
+
+on('saved', (m) => {
+  docState.saving = false;
+  $('#save').disabled = false;
+  $('#save').textContent = 'Save';
+  docState.name = m.name || docState.name;
+  if (m.url && location.href !== m.url) history.replaceState(null, '', m.url);
+  docState.dirty = false;
+  docTitle();
+});
+
+on('saveFailed', (m) => {
+  docState.saving = false;
+  $('#save').disabled = false;
+  $('#save').textContent = 'Save';
+  alert(`Couldn't save: ${m.message || 'unknown error'}`);
+});
+
+docTitle();
+send('load');
+</script>
+</body>
+</html>

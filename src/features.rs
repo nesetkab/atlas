@@ -18,11 +18,15 @@ pub fn tick(app: &mut App) {
     crate::minip::tick(app);
     crate::library::tick(app);
     crate::pdfedit::tick(app);
+    crate::docedit::tick(app);
 }
 
 pub fn on_tab(app: &mut App, tab: Id, ev: &crate::app::TabEvent) {
     crate::minip::on_tab(app, tab, ev);
     crate::pdfedit::on_tab(app, tab, ev);
+    if let crate::app::TabEvent::Url(url) = ev {
+        crate::docedit::on_url(tab, url);
+    }
 }
 
 pub fn on_select(app: &mut App, win: Id, tab: Id) {
@@ -61,6 +65,7 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) {
         || crate::atc::command(app, win, name, arg)
         || crate::passwords::command(app, win, name, arg)
         || crate::pdfedit::command(app, win, name, arg)
+        || crate::docedit::command(app, win, name, arg)
         || crate::pages::command(app, win, name, arg);
 }
 
@@ -69,9 +74,9 @@ pub fn on_special_window_closed(app: &mut App, w: &BrowserWindow) {
 }
 
 pub fn intercept(app: &mut App, win: Option<Id>, name: &str) -> bool {
-    crate::pdfedit::intercept(app, win, name)
+    crate::pdfedit::intercept(app, win, name) || crate::docedit::intercept(app, win, name)
 }
 
 pub fn guard_close(app: &mut App, tab: Id) -> bool {
-    crate::pdfedit::guard_close(app, tab)
+    crate::pdfedit::guard_close(app, tab) || crate::docedit::guard_close(app, tab)
 }

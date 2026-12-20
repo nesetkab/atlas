@@ -156,8 +156,12 @@ fn set_state(download: &WKDownload, state: &str) -> Option<String> {
 }
 
 pub fn finished(download: &WKDownload) {
+    let path = ITEMS.with(|items| items.borrow().iter().find(|i| i.handle.as_ref().is_some_and(|h| ptr(h) == ptr(download))).map(|i| i.path.clone()));
     if let Some(name) = set_state(download, "done") {
         notify(format!("Downloaded {name}"));
+        if let Some(path) = path.filter(|p| !p.is_empty()) {
+            dispatch(Event::Async(Box::new(move |app| crate::docedit::offer(app, &path))));
+        }
     }
 }
 

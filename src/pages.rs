@@ -23,6 +23,7 @@ pub fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "library" => (include_bytes!("ui/pages/library.html"), "text/html"),
         "boosts" => (include_bytes!("ui/pages/boosts.html"), "text/html"),
         "atc" => (include_bytes!("ui/pages/atc.html"), "text/html"),
+        "doc" => (include_bytes!("ui/pages/doc.html"), "text/html"),
         "pages/pages.css" => (include_bytes!("ui/pages/pages.css"), "text/css"),
         "pages/pages.js" => (include_bytes!("ui/pages/pages.js"), "text/javascript"),
         _ => return None,
@@ -142,6 +143,7 @@ pub fn handle_internal(app: &mut App, tab: Id, payload: Value) {
         "note" if op == "save" => save_note(&payload),
         "boosts" => crate::boosts::page_op(app, op, &payload),
         "atc" => crate::atc::page_op(app, tab, op, &payload),
+        "doc" => crate::docedit::page_op(app, tab, op, &payload),
         _ => {}
     }
 }

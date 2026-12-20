@@ -99,6 +99,13 @@ define_class!(
                         dispatch(Event::Tab { tab, ev: TabEvent::OpenUrl { url, foreground } });
                         return;
                     }
+                    if main_frame {
+                        if let Some(doc) = crate::docedit::intercept_navigation(&url) {
+                            handler.call((WKNavigationActionPolicy::Cancel,));
+                            dispatch(Event::Async(Box::new(move |app| app.navigate(tab, &doc))));
+                            return;
+                        }
+                    }
                     if main_frame && is_external_scheme(&url) {
                         handler.call((WKNavigationActionPolicy::Cancel,));
                         open_external(&url);

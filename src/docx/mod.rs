@@ -172,7 +172,17 @@ impl Fmt {
 
 fn css_font(f: &str) -> String {
     let clean: String = f.chars().filter(|c| !matches!(c, '"' | '\'' | ';' | '<' | '>' | '{' | '}')).collect();
-    format!("'{clean}'")
+    let lower = clean.to_lowercase();
+    let serif = ["times", "cambria", "georgia", "garamond", "serif", "book", "palatino", "baskerville", "minion"].iter().any(|s| lower.contains(s)) && !lower.contains("sans");
+    let mono = ["courier", "consolas", "mono", "menlo"].iter().any(|s| lower.contains(s));
+    let fallback = if mono {
+        "Menlo, monospace"
+    } else if serif {
+        "Georgia, 'Times New Roman', serif"
+    } else {
+        "'Helvetica Neue', Helvetica, Arial, sans-serif"
+    };
+    format!("'{clean}', {fallback}")
 }
 
 fn highlight_hex(name: &str) -> Option<&'static str> {

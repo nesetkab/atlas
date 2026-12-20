@@ -10,6 +10,7 @@ mod content;
 mod ctxmenu;
 mod dev;
 mod dialogs;
+mod docedit;
 mod docx;
 mod downloads;
 mod extensions;
