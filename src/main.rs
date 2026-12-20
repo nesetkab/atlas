@@ -26,6 +26,7 @@ mod mru;
 mod onboard;
 mod pages;
 mod passwords;
+mod pdfedit;
 mod prompt;
 mod scheme;
 mod search;

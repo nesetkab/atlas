@@ -86,6 +86,18 @@ fn process_map(app: &App) -> String {
     out + &crate::bench::report()
 }
 
+pub fn background() -> bool {
+    std::env::var("ATLAS_BACKGROUND").is_ok()
+}
+
+pub fn front(window: &objc2_app_kit::NSWindow) {
+    if background() {
+        window.orderBack(None);
+    } else {
+        window.makeKeyAndOrderFront(None);
+    }
+}
+
 pub fn poll(app: &mut App) {
     let Ok(path) = std::env::var("ATLAS_DEV") else { return };
     let Ok(text) = std::fs::read_to_string(&path) else { return };
@@ -133,6 +145,8 @@ pub fn poll(app: &mut App) {
         } else if let Some(out) = v["lights"].as_str() {
             let rows: Vec<Value> = app.windows.iter().map(|w| w.lights_debug()).collect();
             let _ = std::fs::write(out, Value::Array(rows).to_string());
+        } else if v.get("pdf").is_some() {
+            crate::pdfedit::dev(app, &v);
         } else if let Some(out) = v["dumpState"].as_str() {
             let _ = std::fs::write(out, serde_json::to_string_pretty(&app.session).unwrap_or_default());
         }

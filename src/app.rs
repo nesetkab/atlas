@@ -392,13 +392,13 @@ impl App {
             backdrop.sync_appearance();
             let sidebar = kind == WindowKind::Normal;
             backdrop.layout(vec![crate::backdrop::Card { rect: crate::window::content_rect_in(kind, bounds, sidebar, sw, right), active: false }]);
-            window.makeKeyAndOrderFront(None);
+            crate::dev::front(window);
             window.displayIfNeeded();
             objc2_quartz_core::CATransaction::flush();
             crate::bench::mark("window-shown");
         });
         crate::bench::mark("window-built");
-        w.window.makeKeyAndOrderFront(None);
+        crate::dev::front(&w.window);
         crate::bench::mark("window");
         self.windows.push(w);
         self.key_window = Some(id);
@@ -671,6 +671,9 @@ impl App {
     }
 
     pub fn close_tab(&mut self, tab: Id) {
+        if crate::features::guard_close(self, tab) {
+            return;
+        }
         crate::prompt::dismiss_tab(self, tab);
         let Some(loc) = self.session.locate(tab) else {
             crate::views::close_unplaced(self, tab);
@@ -1208,6 +1211,9 @@ impl App {
     }
 
     pub fn command(&mut self, win: Option<Id>, name: &str, arg: &Value) {
+        if crate::features::intercept(self, win, name) {
+            return;
+        }
         let active = self.active_tab(win);
         let Some(win) = win else {
             if matches!(name, "newTab" | "newWindow" | "openLocation") {
@@ -1503,8 +1509,10 @@ define_class!(
             dispatch(Event::Launched);
             start_timer();
             let app = NSApplication::sharedApplication(mtm);
-            #[allow(deprecated)]
-            app.activateIgnoringOtherApps(true);
+            if !crate::dev::background() {
+                #[allow(deprecated)]
+                app.activateIgnoringOtherApps(true);
+            }
             crate::bench::mark("launch-done");
         }
 
@@ -1548,7 +1556,7 @@ fn start_timer() {
 pub fn run() {
     let mtm = MainThreadMarker::new().expect("must run on main thread");
     let app = NSApplication::sharedApplication(mtm);
-    app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+    app.setActivationPolicy(if crate::dev::background() { NSApplicationActivationPolicy::Accessory } else { NSApplicationActivationPolicy::Regular });
     let delegate: Retained<AppDelegate> = unsafe { msg_send![AppDelegate::alloc(mtm), init] };
     app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
     app.run();
