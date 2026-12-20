@@ -249,8 +249,10 @@ impl App {
             let tab = w.active.and_then(|t| self.session.tabs.get(&t));
             let strip = w.top_strip(sw, right).filter(|_| tab.is_some());
             let (url, title) = tab.map_or(("", ""), |d| (d.url.as_str(), d.title.as_str()));
-            let progress = w.active.and_then(|t| self.runtime.get(&t)).filter(|r| r.loading).map(|r| r.progress);
-            top.update(strip, url, title, progress, w.backdrop.tone());
+            let rt = w.active.and_then(|t| self.runtime.get(&t));
+            let progress = rt.filter(|r| r.loading).map(|r| r.progress);
+            let nav = rt.map_or((false, false), |r| (r.back, r.forward));
+            top.update(strip, url, title, progress, nav, w.backdrop.tone());
         }
     }
 

@@ -1,6 +1,6 @@
 mod bar;
 mod sign;
-mod view;
+pub mod view;
 
 use crate::app::{dispatch, App, Event, TabEvent};
 use crate::state::{Id, Location};

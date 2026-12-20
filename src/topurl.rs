@@ -3,16 +3,39 @@ use crate::backdrop::Tone;
 use crate::util::ns;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{define_class, msg_send, AllocAnyThread, MainThreadMarker, MainThreadOnly};
+use objc2::{define_class, msg_send, sel, AllocAnyThread, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSColor, NSControl, NSCursor, NSEvent, NSFont, NSFontAttributeName, NSFontWeightMedium, NSFontWeightRegular, NSForegroundColorAttributeName,
-    NSLineBreakMode, NSResponder, NSTextField, NSView,
+    NSButton, NSLineBreakMode, NSResponder, NSTextField, NSView,
 };
 use objc2_foundation::{NSAttributedString, NSDictionary, NSMutableAttributedString, NSObject, NSPoint, NSRect, NSSize, NSString};
 use std::cell::RefCell;
 
 const INSET: f64 = 10.0;
 const HEIGHT: f64 = 18.0;
+const BUTTON: f64 = 28.0;
+const BUTTONS: [(&str, &str, &str); 4] = [
+    ("sidebar.left", "Show Sidebar", "toggleSidebar"),
+    ("chevron.left", "Back", "back"),
+    ("chevron.right", "Forward", "forward"),
+    ("arrow.clockwise", "Reload", "reload"),
+];
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "AtlasTopBarTarget"]
+    pub struct TopBarTarget;
+
+    impl TopBarTarget {
+        #[unsafe(method(topAction:))]
+        fn top_action(&self, sender: &NSButton) {
+            if let Some((_, _, name)) = BUTTONS.get(sender.tag() as usize) {
+                dispatch(Event::Command { name: (*name).into(), arg: serde_json::Value::Null });
+            }
+        }
+    }
+);
 
 define_class!(
     #[unsafe(super(NSTextField, NSControl, NSView, NSResponder, NSObject))]
@@ -50,9 +73,12 @@ struct Shown {
     dark: bool,
     strip: Option<(f64, f64, f64, f64)>,
     progress: Option<i64>,
+    nav: (bool, bool),
 }
 
 pub struct TopUrl {
+    target: Retained<TopBarTarget>,
+    buttons: Vec<Retained<NSButton>>,
     field: Retained<TopUrlField>,
     bar: Retained<NSView>,
     shown: RefCell<Shown>,
@@ -96,10 +122,26 @@ impl TopUrl {
         bar.setHidden(true);
         root.addSubview_positioned_relativeTo(&field, objc2_app_kit::NSWindowOrderingMode::Above, Some(above));
         root.addSubview_positioned_relativeTo(&bar, objc2_app_kit::NSWindowOrderingMode::Above, Some(above));
-        TopUrl { field, bar, shown: RefCell::new(Shown::default()) }
+        let target: Retained<TopBarTarget> = unsafe { msg_send![TopBarTarget::alloc(mtm), init] };
+        let buttons = BUTTONS
+            .iter()
+            .enumerate()
+            .map(|(i, (sym, tip, _))| {
+                let image = crate::pdfedit::view::symbol(sym, tip, 14.0);
+                let b = unsafe { NSButton::buttonWithImage_target_action(&image, Some(&*target as &AnyObject), Some(sel!(topAction:)), mtm) };
+                b.setBordered(false);
+                b.setTag(i as isize);
+                b.setToolTip(Some(&ns(tip)));
+                b.setRefusesFirstResponder(true);
+                b.setHidden(true);
+                root.addSubview_positioned_relativeTo(&b, objc2_app_kit::NSWindowOrderingMode::Above, Some(above));
+                b
+            })
+            .collect();
+        TopUrl { target, buttons, field, bar, shown: RefCell::new(Shown::default()) }
     }
 
-    pub fn update(&self, strip: Option<NSRect>, url: &str, title: &str, progress: Option<f64>, tone: Tone) {
+    pub fn update(&self, strip: Option<NSRect>, url: &str, title: &str, progress: Option<f64>, nav: (bool, bool), tone: Tone) {
         let dark = tone == Tone::Dark;
         let host = if url.starts_with("http") { host_of(url) } else { String::new() };
         let title = if url.starts_with("file://") && title.contains('/') { title.rsplit('/').next().unwrap_or(title) } else { title };
@@ -111,16 +153,38 @@ impl TopUrl {
             dark,
             strip: strip.map(|r| (r.origin.x, r.origin.y, r.size.width, r.size.height)),
             progress: progress.map(|p| (p * 100.0).round() as i64),
+            nav,
         };
         if *self.shown.borrow() == next {
             return;
         }
         let prev = self.shown.replace(next.clone());
-        let Some(strip) = strip.filter(|_| !host.is_empty() || !title.is_empty()) else {
+        let Some(strip) = strip else {
             self.field.setHidden(true);
             self.bar.setHidden(true);
+            for b in &self.buttons {
+                b.setHidden(true);
+            }
             return;
         };
+        let _ = &self.target;
+        let tint = color(dark, 0.72);
+        for (i, b) in self.buttons.iter().enumerate() {
+            let x = strip.origin.x + 4.0 + i as f64 * (BUTTON + 2.0);
+            let frame = NSRect::new(NSPoint::new(x, strip.origin.y + ((strip.size.height - BUTTON) / 2.0).round()), NSSize::new(BUTTON, BUTTON));
+            if b.frame() != frame {
+                b.setFrame(frame);
+            }
+            b.setContentTintColor(Some(&tint));
+            b.setEnabled(match i {
+                1 => nav.0,
+                2 => nav.1,
+                _ => true,
+            });
+            b.setHidden(false);
+        }
+        let offset = 4.0 + BUTTONS.len() as f64 * (BUTTON + 2.0) + 4.0 - INSET;
+        let strip = NSRect::new(NSPoint::new(strip.origin.x + offset, strip.origin.y), NSSize::new(strip.size.width - offset, strip.size.height));
         if prev.host != next.host || prev.title != next.title || prev.dark != dark || self.field.isHidden() {
             let text = NSMutableAttributedString::new();
             let medium = NSFont::systemFontOfSize_weight(13.0, unsafe { NSFontWeightMedium });

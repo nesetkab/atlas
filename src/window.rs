@@ -372,11 +372,20 @@ impl BrowserWindow {
     }
 
     pub fn content_rect(&self, sidebar_width: f64, sidebar_right: bool) -> NSRect {
-        content_rect_in(self.kind, self.root.bounds(), self.sidebar_visible, sidebar_width, sidebar_right)
+        let r = content_rect_in(self.kind, self.root.bounds(), self.sidebar_visible, sidebar_width, sidebar_right);
+        if self.has_topbar() {
+            let grow = TOPBAR - r.origin.y;
+            return NSRect::new(NSPoint::new(r.origin.x, TOPBAR), NSSize::new(r.size.width, (r.size.height - grow).max(100.0)));
+        }
+        r
+    }
+
+    fn has_topbar(&self) -> bool {
+        self.kind == WindowKind::Normal && !self.sidebar_visible && self.fullscreen == Fullscreen::On
     }
 
     pub fn top_strip(&self, sidebar_width: f64, sidebar_right: bool) -> Option<NSRect> {
-        if self.kind != WindowKind::Normal || !self.sidebar_visible {
+        if !self.has_topbar() {
             return None;
         }
         let c = self.content_rect(sidebar_width, sidebar_right);
@@ -783,7 +792,6 @@ pub fn content_rect_in(kind: WindowKind, b: NSRect, sidebar_visible: bool, sideb
     }
     let top = match kind {
         WindowKind::Little => LITTLE_BAR,
-        _ if sidebar_visible => TOPBAR,
         _ => MARGIN,
     };
     let side = if sidebar_visible { sidebar_width } else { MARGIN };
