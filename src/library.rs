@@ -46,6 +46,7 @@ struct Shot {
 
 struct Scan {
     shots: Vec<Shot>,
+    files: Vec<Shot>,
     sizes: HashMap<String, u64>,
     dirs: Vec<PathBuf>,
     marks: Vec<Option<SystemTime>>,
@@ -54,6 +55,7 @@ struct Scan {
 #[derive(Default)]
 struct Lib {
     shots: Vec<Shot>,
+    files: Vec<Shot>,
     sizes: HashMap<String, u64>,
     dirs: Vec<PathBuf>,
     marks: Vec<Option<SystemTime>>,
@@ -136,9 +138,10 @@ fn scan(downloads: Vec<String>) -> Scan {
     let mut dirs = vec![screenshot_dir()];
     let dl = downloads_dir();
     if !dirs.contains(&dl) {
-        dirs.push(dl);
+        dirs.push(dl.clone());
     }
     let marks = marks(&dirs);
+    let files = folder_files(&dl);
     let mut shots = Vec::new();
     for dir in &dirs {
         let Ok(entries) = std::fs::read_dir(dir) else { continue };
@@ -162,7 +165,31 @@ fn scan(downloads: Vec<String>) -> Scan {
     shots.sort_by(|a, b| b.mtime.cmp(&a.mtime));
     shots.truncate(MAX_SHOTS);
     let sizes = downloads.into_iter().filter_map(|p| std::fs::metadata(&p).ok().map(|m| (p, m.len()))).collect();
-    Scan { shots, sizes, dirs, marks }
+    Scan { shots, files, sizes, dirs, marks }
+}
+
+fn folder_files(dir: &Path) -> Vec<Shot> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut files: Vec<Shot> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            let lower = name.to_lowercase();
+            if name.starts_with('.') || is_shot(&name) || lower.ends_with(".download") || lower.ends_with(".crdownload") || lower.ends_with(".part") {
+                return None;
+            }
+            let meta = e.metadata().ok()?;
+            let is_app = meta.is_dir() && lower.ends_with(".app");
+            if !meta.is_file() && !is_app {
+                return None;
+            }
+            let mtime = meta.created().or_else(|_| meta.modified()).map(mtime_ms).unwrap_or(0);
+            Some(Shot { path: e.path().to_string_lossy().to_string(), name, mtime, size: if is_app { 0 } else { meta.len() } })
+        })
+        .collect();
+    files.sort_by(|a, b| b.mtime.cmp(&a.mtime));
+    files.truncate(MAX_SHOTS);
+    files
 }
 
 fn start_scan() {
@@ -189,6 +216,7 @@ fn apply(app: &mut App, scan: Scan) {
     let again = LIB.with(|l| {
         let mut l = l.borrow_mut();
         l.shots = scan.shots;
+        l.files = scan.files;
         l.sizes = scan.sizes;
         l.dirs = scan.dirs;
         l.marks = scan.marks;
@@ -206,7 +234,7 @@ fn snapshot() -> Value {
         let l = l.borrow();
         let unseen = l.shots.first().is_some_and(|s| s.mtime > l.seen);
         let dir = l.dirs.first().map(|d| d.to_string_lossy().to_string()).unwrap_or_default();
-        json!({ "type": "library", "shots": l.shots, "sizes": l.sizes, "unseen": unseen, "dir": dir })
+        json!({ "type": "library", "shots": l.shots, "files": l.files, "sizes": l.sizes, "unseen": unseen, "dir": dir })
     })
 }
 

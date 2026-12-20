@@ -15,7 +15,7 @@
     arrow: '<svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg>',
   };
   const MAX = 30;
-  const L = { open: false, sec: 'downloads', shots: [], sizes: {}, unseen: false, dir: '', hover: null, press: null, dragging: false, closing: 0, sig: '', lastSec: '' };
+  const L = { open: false, sec: 'downloads', shots: [], files: [], sizes: {}, unseen: false, dir: '', hover: null, press: null, dragging: false, closing: 0, sig: '', lastSec: '' };
 
   const root = document.createElement('div');
   root.id = 'lib';
@@ -76,7 +76,11 @@
   }
 
   function downloads() {
-    return (S.downloads || []).filter((d) => d.filename).slice(0, MAX);
+    const mine = (S.downloads || []).filter((d) => d.filename);
+    const known = new Set(mine.map((d) => d.path).filter(Boolean));
+    const folder = L.files.filter((f) => !known.has(f.path)).map((f) => ({ path: f.path, filename: f.name, started: f.mtime, size: f.size, state: 'done', folder: true }));
+    const time = (d) => (isActive(d) ? Infinity : d.started || 0);
+    return mine.concat(folder).sort((a, b) => time(b) - time(a)).slice(0, MAX);
   }
 
   function dlSub(d) {
@@ -84,7 +88,7 @@
     if (d.state === 'failed') return 'Failed';
     if (d.state === 'cancelled') return 'Cancelled';
     if (d.missing) return 'Moved or deleted';
-    return [libSize(L.sizes[d.path]), libAgo(d.started)].filter(Boolean).join(' · ');
+    return [libSize(d.folder ? d.size || null : L.sizes[d.path]), libAgo(d.started)].filter(Boolean).join(' · ');
   }
 
   function dlRow(d) {
@@ -98,7 +102,7 @@
     const act = active
       ? `<button class="lib-act" data-lib="cancel" title="Cancel">${LI.close}</button>`
       : live ? `<button class="lib-act" data-lib="reveal" title="Show in Finder">${LI.folder}</button>` : '';
-    return `<div class="lib-row${active ? ' active' : ''}${live ? '' : ' dead'}" data-id="${d.id}" ${live ? `data-path="${esc(d.path)}"` : ''} title="${esc(d.filename)}">
+    return `<div class="lib-row${active ? ' active' : ''}${live ? '' : ' dead'}"${d.id != null ? ` data-id="${d.id}"` : ''} ${live ? `data-path="${esc(d.path)}"` : ''} title="${esc(d.filename)}">
       <span class="lib-icon">${icon}</span>
       <div class="lib-text"><div class="lib-name">${esc(d.filename)}</div><div class="lib-sub">${esc(dlSub(d))}</div>${active ? `<div class="lib-bar"><i style="width:${Math.round((d.progress || 0) * 100)}%"></i></div>` : ''}</div>
       ${act}
@@ -121,7 +125,7 @@
   }
 
   function dlSig(items) {
-    return items.map((d) => `${d.id}:${d.state}:${d.missing ? 1 : 0}:${L.sizes[d.path] ?? ''}`).join(',');
+    return items.map((d) => `${d.id ?? d.path}:${d.state}:${d.missing ? 1 : 0}:${L.sizes[d.path] ?? ''}`).join(',');
   }
 
   function render(force) {
@@ -133,9 +137,8 @@
       const items = downloads();
       sig = 'd|' + dlSig(items);
       if (!force && sig === L.sig) { patchProgress(items); return; }
-      html = items.length ? `<div class="lib-list">${items.map(dlRow).join('')}</div>` : empty('No downloads yet', 'Files you download will show up here.', LI.down);
-      const n = (S.downloads || []).length;
-      note.textContent = n ? `${n} download${n === 1 ? '' : 's'}` : '';
+      html = items.length ? `<div class="lib-list">${items.map(dlRow).join('')}</div>` : empty('No downloads yet', 'Files you download and your Downloads folder show up here.', LI.down);
+      note.textContent = items.length ? 'From Downloads' : '';
     } else {
       sig = 's|' + L.shots.map((s) => s.path + s.mtime).join(',');
       if (!force && sig === L.sig) { refreshCaptions(); return; }
@@ -333,6 +336,7 @@
   Object.assign(atlasExt, {
     library(msg) {
       L.shots = msg.shots || [];
+      L.files = msg.files || [];
       L.sizes = msg.sizes || {};
       L.dir = msg.dir || '';
       L.unseen = !!msg.unseen;
