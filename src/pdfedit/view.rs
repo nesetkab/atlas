@@ -13,7 +13,19 @@ use objc2_foundation::{NSAffineTransform, NSArray, NSCopying, NSObject, NSObject
 use objc2_pdf_kit::{PDFAnnotation, PDFBorder, PDFDisplayBox, PDFPage, PDFTextAnnotationIconType, PDFView};
 use std::cell::{Cell, RefCell};
 
-pub const SWATCHES: [(f64, f64, f64); 5] = [(0.96, 0.77, 0.0), (0.9, 0.28, 0.3), (0.24, 0.39, 0.87), (0.19, 0.64, 0.42), (0.11, 0.11, 0.12)];
+pub const SWATCHES: [(f64, f64, f64); 8] = [
+    (0.96, 0.77, 0.0),
+    (0.9, 0.28, 0.3),
+    (0.24, 0.39, 0.87),
+    (0.19, 0.64, 0.42),
+    (0.11, 0.11, 0.12),
+    (0.95, 0.55, 0.15),
+    (0.52, 0.32, 0.82),
+    (0.55, 0.55, 0.58),
+];
+pub const SWATCH_NAMES: [&str; 8] = ["Yellow", "Red", "Blue", "Green", "Black", "Orange", "Purple", "Gray"];
+pub const TEXT_SIZES: [usize; 13] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48];
+pub const DEFAULT_TEXT_SIZE: f64 = 12.0;
 
 pub fn swatch(i: usize, alpha: f64) -> Retained<NSColor> {
     let (r, g, b) = SWATCHES[i.min(SWATCHES.len() - 1)];
@@ -126,10 +138,10 @@ pub fn scaled_ink(old: &PDFAnnotation, to: NSRect) -> Retained<PDFAnnotation> {
     a
 }
 
-pub fn free_text(bounds: NSRect, color: &NSColor) -> Retained<PDFAnnotation> {
+pub fn free_text(bounds: NSRect, color: &NSColor, size: f64) -> Retained<PDFAnnotation> {
     let a = new_annotation(bounds, unsafe { objc2_pdf_kit::PDFAnnotationSubtypeFreeText });
     unsafe {
-        a.setFont(Some(&NSFont::systemFontOfSize(14.0)));
+        a.setFont(Some(&NSFont::systemFontOfSize(size)));
         a.setFontColor(Some(color));
         a.setColor(&NSColor::clearColor());
         a.setBorder(Some(&border(0.0)));
@@ -194,6 +206,7 @@ pub struct TextEdit {
 pub struct CanvasIvars {
     pub tab: Cell<Id>,
     pub tool: Cell<Tool>,
+    pub text_size: Cell<f64>,
     pub colors: Cell<[usize; 8]>,
     drag: RefCell<Option<Drag>>,
     pub selected: RefCell<Option<(Retained<PDFAnnotation>, Retained<PDFPage>)>>,
@@ -236,7 +249,14 @@ define_class!(
                 }
                 Tool::Text => {
                     self.deselect();
-                    let a = free_text(NSRect::new(NSPoint::new(pp.x, pp.y - 22.0), NSSize::new(200.0, 22.0)), &swatch(self.color_for(Tool::Text), 1.0));
+                    if let Some(existing) = unsafe { page.annotationAtPoint(pp) }.filter(|a| is_free_text(a)) {
+                        self.set_tool(Tool::Select);
+                        self.begin_edit(&existing, &page, false);
+                        return;
+                    }
+                    let size = self.ivars().text_size.get();
+                    let h = text_size("", size).height;
+                    let a = free_text(NSRect::new(NSPoint::new(pp.x, pp.y - h / 2.0), NSSize::new(160.0, h)), &swatch(self.color_for(Tool::Text), 1.0), size);
                     unsafe { page.addAnnotation(&a) };
                     self.set_tool(Tool::Select);
                     self.begin_edit(&a, &page, true);
@@ -375,9 +395,20 @@ define_class!(
     }
 );
 
-fn text_size(text: &str) -> NSSize {
+pub fn swatch_index(a: &PDFAnnotation) -> Option<usize> {
+    let c = unsafe { if is_free_text(a) { a.fontColor()? } else { a.color() } };
+    let c = c.colorUsingColorSpace(&objc2_app_kit::NSColorSpace::sRGBColorSpace())?;
+    let (r, g, b) = (c.redComponent(), c.greenComponent(), c.blueComponent());
+    SWATCHES.iter().position(|(sr, sg, sb)| (sr - r).abs() < 0.03 && (sg - g).abs() < 0.03 && (sb - b).abs() < 0.03)
+}
+
+pub fn font_size_of(a: &PDFAnnotation) -> f64 {
+    unsafe { a.font() }.map(|f| f.pointSize()).unwrap_or(DEFAULT_TEXT_SIZE)
+}
+
+pub fn text_size(text: &str, size: f64) -> NSSize {
     use objc2_app_kit::NSStringDrawing;
-    let font = NSFont::systemFontOfSize(14.0);
+    let font = NSFont::systemFontOfSize(size);
     let keys = [unsafe { objc2_app_kit::NSFontAttributeName }];
     let vals: [&AnyObject; 1] = [font.as_ref()];
     let attrs = objc2_foundation::NSDictionary::from_slices(&keys, &vals);
@@ -389,7 +420,7 @@ fn text_size(text: &str) -> NSSize {
         lines += 1.0;
     }
     let lh = font.ascender() - font.descender() + font.leading();
-    NSSize::new((w + 14.0).ceil().max(40.0), (lh * lines + 6.0).ceil().max(20.0))
+    NSSize::new((w + size).ceil().max(size * 3.0), (lh * lines + size * 0.4).ceil())
 }
 
 fn resized(orig: NSRect, dx: f64, dy: f64, keep_aspect: bool) -> NSRect {
@@ -409,6 +440,7 @@ impl Canvas {
         let ivars = CanvasIvars {
             tab: Cell::new(tab),
             tool: Cell::new(Tool::Select),
+            text_size: Cell::new(DEFAULT_TEXT_SIZE),
             colors: Cell::new([0, 0, 2, 1, 4, 4, 0, 4]),
             drag: RefCell::new(None),
             selected: RefCell::new(None),
@@ -423,10 +455,17 @@ impl Canvas {
     }
 
     pub fn set_color(&self, index: usize) {
-        let tool = self.ivars().tool.get();
+        let editing = self.ivars().edit.borrow().as_ref().filter(|e| is_free_text(&e.annot)).map(|e| (e.view.clone(), e.annot.clone()));
+        let tool = if editing.is_some() { Tool::Text } else { self.ivars().tool.get() };
         let mut c = self.ivars().colors.get();
         c[tool as usize] = index;
         self.ivars().colors.set(c);
+        if let Some((tv, a)) = editing {
+            let color = swatch(index, 1.0);
+            tv.setTextColor(Some(&color));
+            unsafe { a.setFontColor(Some(&color)) };
+            return;
+        }
         let selected = self.ivars().selected.borrow().clone();
         if let Some((a, _)) = selected {
             let alpha = if kind(&a) == "Highlight" { 1.0 } else { 1.0 };
@@ -435,6 +474,50 @@ impl Canvas {
             crate::pdfedit::apply_color(&a, &new);
             crate::pdfedit::record(self.ivars().tab.get(), Op::Color(a.clone(), old, new));
         }
+    }
+
+    pub fn text_size_now(&self) -> Option<f64> {
+        if let Some(e) = self.ivars().edit.borrow().as_ref().filter(|e| is_free_text(&e.annot)) {
+            return Some(font_size_of(&e.annot));
+        }
+        if let Some((a, _)) = self.ivars().selected.borrow().as_ref().filter(|(a, _)| is_free_text(a)) {
+            return Some(font_size_of(a));
+        }
+        (self.ivars().tool.get() == Tool::Text).then(|| self.ivars().text_size.get())
+    }
+
+    fn screen_font(&self, size: f64) -> Retained<NSFont> {
+        let scale = unsafe { self.scaleFactor() };
+        let zoom = unsafe { self.documentView() }.map(|d| d.convertSize_toView(NSSize::new(1.0, 1.0), Some(self)).width).filter(|z| *z > 0.01).unwrap_or(1.0);
+        NSFont::systemFontOfSize(size * scale / zoom)
+    }
+
+    pub fn set_text_size(&self, size: f64) {
+        self.ivars().text_size.set(size);
+        let editing = self.ivars().edit.borrow().as_ref().filter(|e| is_free_text(&e.annot)).map(|e| (e.view.clone(), e.annot.clone()));
+        if let Some((tv, a)) = editing {
+            unsafe { a.setFont(Some(&NSFont::systemFontOfSize(size))) };
+            tv.setFont(Some(&self.screen_font(size)));
+            tv.sizeToFit();
+            return;
+        }
+        let selected = self.ivars().selected.borrow().clone();
+        let Some((a, page)) = selected.filter(|(a, _)| is_free_text(a)) else { return };
+        let old = font_size_of(&a);
+        if (old - size).abs() < 0.01 {
+            return;
+        }
+        let before = unsafe { a.bounds() };
+        let text = unsafe { a.contents() }.map(|c| c.to_string()).unwrap_or_default();
+        let fit = text_size(&text, size);
+        let top = before.origin.y + before.size.height;
+        let after = NSRect::new(NSPoint::new(before.origin.x, top - fit.height), fit);
+        unsafe {
+            a.setFont(Some(&NSFont::systemFontOfSize(size)));
+            a.setBounds(after);
+        }
+        crate::pdfedit::record(self.ivars().tab.get(), Op::Font(a.clone(), (old, before), (size, after)));
+        self.select(&a, &page);
     }
 
     pub fn set_tool(&self, tool: Tool) {
@@ -516,12 +599,14 @@ impl Canvas {
     pub fn select(&self, a: &PDFAnnotation, page: &PDFPage) {
         *self.ivars().selected.borrow_mut() = Some((a.retain(), page.retain()));
         self.refresh_selbox(None);
+        crate::pdfedit::sync_bar(self.ivars().tab.get());
     }
 
     pub fn deselect(&self) {
         let had = self.ivars().selected.borrow_mut().take().is_some();
         if had {
             self.refresh_selbox(None);
+            crate::pdfedit::sync_bar(self.ivars().tab.get());
         }
     }
 
@@ -598,15 +683,15 @@ impl Canvas {
         let frame = if note {
             NSRect::new(NSPoint::new(r.origin.x + r.size.width + 6.0, r.origin.y), NSSize::new(240.0, 110.0))
         } else {
-            NSRect::new(r.origin, NSSize::new(r.size.width.max(160.0 * scale), r.size.height.max(22.0 * scale)))
+            NSRect::new(r.origin, NSSize::new(r.size.width.max(120.0 * scale), r.size.height))
         };
         let tv = NSTextView::initWithFrame(NSTextView::alloc(mtm), frame);
         let text = unsafe { a.contents() }.map(|c| c.to_string()).unwrap_or_default();
         tv.setString(&ns(&text));
         tv.setRichText(false);
         tv.setAllowsUndo(true);
-        let font_size = if note { 13.0 } else { 14.0 * scale };
-        tv.setFont(Some(&NSFont::systemFontOfSize(font_size)));
+        let font = if note { NSFont::systemFontOfSize(13.0) } else { self.screen_font(font_size_of(a)) };
+        tv.setFont(Some(&font));
         let color = unsafe { if note { NSColor::labelColor() } else { a.fontColor().unwrap_or_else(NSColor::blackColor) } };
         tv.setTextColor(Some(&color));
         tv.setInsertionPointColor(Some(&accent()));
@@ -639,6 +724,7 @@ impl Canvas {
         }
         unsafe { tv.selectAll(None) };
         *self.ivars().edit.borrow_mut() = Some(TextEdit { view: tv, annot: a.retain(), page: page.retain(), fresh, before: (text, unsafe { a.bounds() }), _delegate: delegate });
+        crate::pdfedit::sync_bar(self.ivars().tab.get());
     }
 
     pub fn commit_edit(&self) {
@@ -647,9 +733,11 @@ impl Canvas {
         let note = is_note(&e.annot);
         let mut bounds = e.before.1;
         if !note {
-            let size = text_size(&text);
-            let top = bounds.origin.y + bounds.size.height;
-            bounds = NSRect::new(NSPoint::new(bounds.origin.x, top - size.height), size);
+            let size = text_size(&text, font_size_of(&e.annot));
+            let shown = unsafe { self.documentView() }.map(|d| unsafe { self.convertRect_toPage(d.convertRect_toView(e.view.frame(), Some(self)), &e.page) });
+            let pt = font_size_of(&e.annot);
+            let (left, top) = shown.map_or((bounds.origin.x, bounds.origin.y + bounds.size.height), |r| (r.origin.x - 1.0, r.origin.y + r.size.height + 2.3 + pt * 0.08));
+            bounds = NSRect::new(NSPoint::new(left, top - size.height), size);
         }
         e.view.removeFromSuperview();
         unsafe { e.annot.setShouldDisplay(true) };
@@ -674,6 +762,7 @@ impl Canvas {
         if let Some(w) = self.window() {
             w.makeFirstResponder(Some(self));
         }
+        crate::pdfedit::sync_bar(tab);
     }
 }
 
@@ -906,8 +995,8 @@ pub fn set_title_color(b: &NSButton, title: &str, color: &NSColor) {
 }
 
 pub struct SwatchIvars {
-    index: Cell<usize>,
-    pub on: Cell<bool>,
+    pub value: Cell<usize>,
+    pub sizes: Cell<bool>,
     tab: Cell<Id>,
 }
 
@@ -921,23 +1010,71 @@ define_class!(
     impl Swatch {
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, _dirty: NSRect) {
+            use objc2_app_kit::NSStringDrawing;
             let b = self.bounds();
-            let d = 14.0;
-            let r = NSRect::new(NSPoint::new((b.size.width - d) / 2.0, (b.size.height - d) / 2.0), NSSize::new(d, d));
-            if self.ivars().on.get() {
-                let ring = NSBezierPath::bezierPathWithOvalInRect(NSRect::new(NSPoint::new(r.origin.x - 3.0, r.origin.y - 3.0), NSSize::new(d + 6.0, d + 6.0)));
-                ring.setLineWidth(1.5);
-                NSColor::secondaryLabelColor().setStroke();
-                ring.stroke();
+            let chevron_x = b.size.width - 13.0;
+            if self.ivars().sizes.get() {
+                let keys = [unsafe { objc2_app_kit::NSFontAttributeName }, unsafe { objc2_app_kit::NSForegroundColorAttributeName }];
+                let font = NSFont::monospacedDigitSystemFontOfSize_weight(12.0, unsafe { NSFontWeightMedium });
+                let color = NSColor::labelColor();
+                let vals: [&AnyObject; 2] = [font.as_ref(), color.as_ref()];
+                let attrs = objc2_foundation::NSDictionary::from_slices(&keys, &vals);
+                let text = ns(&format!("{} pt", self.ivars().value.get()));
+                let size = unsafe { text.sizeWithAttributes(Some(&attrs)) };
+                unsafe { text.drawAtPoint_withAttributes(NSPoint::new(8.0, ((b.size.height - size.height) / 2.0).round()), Some(&attrs)) };
+            } else {
+                let d = 16.0;
+                let r = NSRect::new(NSPoint::new(7.0, (b.size.height - d) / 2.0), NSSize::new(d, d));
+                swatch(self.ivars().value.get(), 1.0).setFill();
+                let dot = NSBezierPath::bezierPathWithOvalInRect(r);
+                dot.fill();
+                NSColor::tertiaryLabelColor().setStroke();
+                dot.setLineWidth(1.0);
+                dot.stroke();
             }
-            swatch(self.ivars().index.get(), 1.0).setFill();
-            NSBezierPath::bezierPathWithOvalInRect(r).fill();
+            let cy = b.size.height / 2.0;
+            let flip = if self.isFlipped() { 1.0 } else { -1.0 };
+            let path = NSBezierPath::bezierPath();
+            path.moveToPoint(NSPoint::new(chevron_x, cy - 1.5 * flip));
+            path.lineToPoint(NSPoint::new(chevron_x + 3.5, cy + 2.0 * flip));
+            path.lineToPoint(NSPoint::new(chevron_x + 7.0, cy - 1.5 * flip));
+            path.setLineWidth(1.4);
+            NSColor::secondaryLabelColor().setStroke();
+            path.stroke();
         }
 
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, _event: &NSEvent) {
-            let (tab, index) = (self.ivars().tab.get(), self.ivars().index.get());
-            dispatch(Event::Async(Box::new(move |app| crate::pdfedit::action(app, tab, 10 + index as isize))));
+            let menu = objc2_app_kit::NSMenu::new(self.mtm());
+            if self.ivars().sizes.get() {
+                for size in TEXT_SIZES {
+                    let item = unsafe { objc2_app_kit::NSMenuItem::initWithTitle_action_keyEquivalent(objc2_app_kit::NSMenuItem::alloc(self.mtm()), &ns(&format!("{size} pt")), Some(sel!(pick:)), &ns("")) };
+                    item.setTag(100 + size as isize);
+                    unsafe { item.setTarget(Some(self)) };
+                    item.setState(if size == self.ivars().value.get() { objc2_app_kit::NSControlStateValueOn } else { objc2_app_kit::NSControlStateValueOff });
+                    menu.addItem(&item);
+                }
+            } else {
+                for (i, name) in SWATCH_NAMES.iter().enumerate() {
+                    let item = unsafe { objc2_app_kit::NSMenuItem::initWithTitle_action_keyEquivalent(objc2_app_kit::NSMenuItem::alloc(self.mtm()), &ns(name), Some(sel!(pick:)), &ns("")) };
+                    item.setTag(10 + i as isize);
+                    unsafe { item.setTarget(Some(self)) };
+                    let config = NSImageSymbolConfiguration::configurationWithPaletteColors(&objc2_foundation::NSArray::from_retained_slice(&[swatch(i, 1.0)]));
+                    if let Some(img) = NSImage::imageWithSystemSymbolName_accessibilityDescription(&ns("circle.fill"), Some(&ns(name))).and_then(|im| im.imageWithSymbolConfiguration(&config)) {
+                        item.setImage(Some(&img));
+                    }
+                    item.setState(if i == self.ivars().value.get() { objc2_app_kit::NSControlStateValueOn } else { objc2_app_kit::NSControlStateValueOff });
+                    menu.addItem(&item);
+                }
+            }
+            let below = if self.isFlipped() { self.bounds().size.height + 4.0 } else { -4.0 };
+            menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(0.0, below), Some(self));
+        }
+
+        #[unsafe(method(pick:))]
+        fn pick(&self, sender: &objc2_app_kit::NSMenuItem) {
+            let (tab, tag) = (self.ivars().tab.get(), sender.tag());
+            dispatch(Event::Async(Box::new(move |app| crate::pdfedit::action(app, tab, tag))));
         }
 
         #[unsafe(method(acceptsFirstMouse:))]
@@ -948,10 +1085,10 @@ define_class!(
 );
 
 impl Swatch {
-    pub fn new(tab: Id, index: usize, mtm: MainThreadMarker) -> Retained<Self> {
-        let v: Retained<Self> =
-            unsafe { msg_send![super(Self::alloc(mtm).set_ivars(SwatchIvars { index: Cell::new(index), on: Cell::new(false), tab: Cell::new(tab) })), initWithFrame: NSRect::ZERO] };
-        v.setToolTip(Some(&ns(["Yellow", "Red", "Blue", "Green", "Black"][index])));
+    pub fn new(tab: Id, sizes: bool, mtm: MainThreadMarker) -> Retained<Self> {
+        let ivars = SwatchIvars { value: Cell::new(if sizes { DEFAULT_TEXT_SIZE as usize } else { 0 }), sizes: Cell::new(sizes), tab: Cell::new(tab) };
+        let v: Retained<Self> = unsafe { msg_send![super(Self::alloc(mtm).set_ivars(ivars)), initWithFrame: NSRect::ZERO] };
+        v.setToolTip(Some(&ns(if sizes { "Text size" } else { "Color" })));
         v
     }
 }

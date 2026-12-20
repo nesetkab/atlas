@@ -43,7 +43,8 @@ pub struct Bar {
     pub view: Retained<NSView>,
     line: Retained<NSView>,
     pub tools: Vec<Retained<NSButton>>,
-    pub swatches: Vec<Retained<Swatch>>,
+    pub color: Retained<Swatch>,
+    pub size: Retained<Swatch>,
     pub thumbs: Retained<NSButton>,
     pub page: Retained<NSTextField>,
     pub pages: Retained<NSTextField>,
@@ -76,10 +77,10 @@ pub fn build(tab: Id, target: &Target, panel: &NSColor, web: bool, mtm: MainThre
     for b in &tools {
         view.addSubview(b);
     }
-    let swatches: Vec<Retained<Swatch>> = (0..view::SWATCHES.len()).map(|i| Swatch::new(tab, i, mtm)).collect();
-    for s in &swatches {
-        view.addSubview(s);
-    }
+    let color = Swatch::new(tab, false, mtm);
+    let size = Swatch::new(tab, true, mtm);
+    view.addSubview(&color);
+    view.addSubview(&size);
     let thumbs = view::icon_button("sidebar.left", "Page thumbnails", THUMBS_TOGGLE, target, mtm);
     view.addSubview(&thumbs);
     let page = NSTextField::new(mtm);
@@ -133,7 +134,7 @@ pub fn build(tab: Id, target: &Target, panel: &NSColor, web: bool, mtm: MainThre
     for i in &right {
         view.addSubview(&i.view);
     }
-    Bar { view, line, tools, swatches, thumbs, page, pages, zoom, undo, redo, find, layout, save, right }
+    Bar { view, line, tools, color, size, thumbs, page, pages, zoom, undo, redo, find, layout, save, right }
 }
 
 pub fn place(bar: &Bar, w: f64) {
@@ -146,7 +147,7 @@ pub fn place(bar: &Bar, w: f64) {
     let ph = bar.pages.fittingSize().height.ceil();
     bar.pages.setFrame(NSRect::new(NSPoint::new(88.0, ((BAR - ph) / 2.0).floor()), NSSize::new(56.0, ph)));
     let left_end = 140.0;
-    let tools_w = bar.tools.len() as f64 * 30.0 + 10.0 + bar.swatches.len() as f64 * 22.0;
+    let tools_w = bar.tools.len() as f64 * 30.0 + 10.0 + 36.0 + 4.0 + 58.0;
     let room = w - left_end - tools_w - 30.0;
     let mut hidden = [false; 16];
     let total = |hidden: &[bool]| bar.right.iter().enumerate().filter(|(i, _)| !hidden[*i]).map(|(_, it)| it.width + it.gap).sum::<f64>();
@@ -179,9 +180,8 @@ pub fn place(bar: &Bar, w: f64) {
         b.setFrame(NSRect::new(NSPoint::new(cx + i as f64 * 30.0, y), NSSize::new(28.0, 28.0)));
     }
     let sx = cx + bar.tools.len() as f64 * 30.0 + 10.0;
-    for (i, s) in bar.swatches.iter().enumerate() {
-        s.setFrame(NSRect::new(NSPoint::new(sx + i as f64 * 22.0, y + 3.0), NSSize::new(22.0, 22.0)));
-    }
+    bar.color.setFrame(NSRect::new(NSPoint::new(sx, y), NSSize::new(36.0, 28.0)));
+    bar.size.setFrame(NSRect::new(NSPoint::new(sx + 40.0, y), NSSize::new(58.0, 28.0)));
 }
 
 pub fn set_on(b: &NSButton, on: bool) {

@@ -56,6 +56,7 @@ pub enum Op {
     Replace(Retained<PDFPage>, Retained<PDFAnnotation>, Retained<PDFAnnotation>),
     Text(Retained<PDFAnnotation>, (String, NSRect), (String, NSRect)),
     Color(Retained<PDFAnnotation>, Retained<NSColor>, Retained<NSColor>),
+    Font(Retained<PDFAnnotation>, (f64, NSRect), (f64, NSRect)),
     Rotate(Retained<PDFPage>, isize),
     DeletePage(Retained<PDFPage>, usize),
     Group(Vec<Op>),
@@ -607,12 +608,19 @@ fn sync_bar(tab: Id) {
         for (i, b) in e.bar.tools.iter().enumerate() {
             bar::set_on(b, i == tool as usize);
         }
-        let show = bar::tool_shows_colors(tool) || e.canvas.ivars().selected.borrow().is_some();
-        for (i, s) in e.bar.swatches.iter().enumerate() {
-            s.ivars().on.set(i == color);
-            s.setHidden(!show);
-            s.setNeedsDisplay(true);
+        let editing = e.canvas.ivars().edit.borrow().as_ref().is_some_and(|x| view::is_free_text(&x.annot));
+        let picked = e.canvas.ivars().selected.borrow().as_ref().and_then(|(a, _)| view::swatch_index(a));
+        let color = if editing { e.canvas.color_for(Tool::Text) } else { picked.unwrap_or(color) };
+        let show = editing || bar::tool_shows_colors(tool) || e.canvas.ivars().selected.borrow().is_some();
+        e.bar.color.ivars().value.set(color);
+        e.bar.color.setHidden(!show);
+        e.bar.color.setNeedsDisplay(true);
+        let size = e.canvas.text_size_now();
+        e.bar.size.setHidden(size.is_none());
+        if let Some(sz) = size {
+            e.bar.size.ivars().value.set(sz.round() as usize);
         }
+        e.bar.size.setNeedsDisplay(true);
         e.bar.undo.setEnabled(!e.undo.is_empty());
         e.bar.redo.setEnabled(!e.redo.is_empty());
         bar::set_on(&e.bar.thumbs, e.show_thumbs);
@@ -706,6 +714,11 @@ fn apply(doc: &PDFDocument, op: &Op, forward: bool) {
                 a.setBounds(*r);
             }
             Op::Color(a, before, after) => apply_color(a, if forward { after } else { before }),
+            Op::Font(a, before, after) => {
+                let (size, r) = if forward { after } else { before };
+                a.setFont(Some(&objc2_app_kit::NSFont::systemFontOfSize(*size)));
+                a.setBounds(*r);
+            }
             Op::Rotate(p, d) => p.setRotation((p.rotation() + if forward { *d } else { -*d }).rem_euclid(360)),
             Op::DeletePage(p, i) => {
                 if forward {
@@ -768,8 +781,12 @@ pub fn action(app: &mut App, tab: Id, tag: isize) {
                 toast(app, tab, "Click where your signature should go. Click Sign again to redraw it.");
             }
         }
-        10..=14 => {
+        10..=17 => {
             c.set_color((tag - 10) as usize);
+            sync_bar(tab);
+        }
+        101..=199 => {
+            c.set_text_size((tag - 100) as f64);
             sync_bar(tab);
         }
         bar::ROTATE => {
