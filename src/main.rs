@@ -32,6 +32,7 @@ mod source;
 mod sidebar;
 mod state;
 mod tab;
+mod topurl;
 mod tabstate;
 mod util;
 mod trust;

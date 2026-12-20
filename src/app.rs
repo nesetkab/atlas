@@ -242,7 +242,24 @@ impl App {
         self.dirty_tabs.insert(tab);
     }
 
+    fn sync_top(&self) {
+        let (sw, right) = (self.session.settings.sidebar_width, self.session.settings.sidebar_right);
+        for w in &self.windows {
+            let Some(top) = &w.top else { continue };
+            let tab = w.active.and_then(|t| self.session.tabs.get(&t));
+            let strip = w.top_strip(sw, right).filter(|_| tab.is_some());
+            let (url, title) = tab.map_or(("", ""), |d| (d.url.as_str(), d.title.as_str()));
+            let progress = w.active.and_then(|t| self.runtime.get(&t)).filter(|r| r.loading).map(|r| r.progress);
+            top.update(strip, url, title, progress, w.backdrop.tone());
+        }
+    }
+
     fn flush(&mut self) {
+        self.flush_chrome();
+        self.sync_top();
+    }
+
+    fn flush_chrome(&mut self) {
         crate::extensions::sync(self);
         if self.dirty_full {
             self.dirty_full = false;

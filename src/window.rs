@@ -281,6 +281,7 @@ pub struct BrowserWindow {
     pub peek_sidebar: bool,
     lights_observer: Option<Retained<AnyObject>>,
     pub mounted: Vec<(Id, Retained<WKWebView>)>,
+    pub top: Option<crate::topurl::TopUrl>,
 }
 
 impl BrowserWindow {
@@ -337,6 +338,7 @@ impl BrowserWindow {
             unsafe { msg_send![super(WindowDelegate::alloc(mtm).set_ivars(WindowDelegateIvars { window: Cell::new(id) })), init] };
         window.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         let lights_observer = observe_lights(&window, id);
+        let top = (kind == WindowKind::Normal).then(|| crate::topurl::TopUrl::new(&root, &backdrop.view, mtm));
         BrowserWindow {
             id,
             kind,
@@ -361,6 +363,7 @@ impl BrowserWindow {
             peek_sidebar: false,
             lights_observer,
             mounted: Vec::new(),
+            top,
         }
     }
 
@@ -370,6 +373,14 @@ impl BrowserWindow {
 
     pub fn content_rect(&self, sidebar_width: f64, sidebar_right: bool) -> NSRect {
         content_rect_in(self.kind, self.root.bounds(), self.sidebar_visible, sidebar_width, sidebar_right)
+    }
+
+    pub fn top_strip(&self, sidebar_width: f64, sidebar_right: bool) -> Option<NSRect> {
+        if self.kind != WindowKind::Normal || !self.sidebar_visible {
+            return None;
+        }
+        let c = self.content_rect(sidebar_width, sidebar_right);
+        Some(NSRect::new(NSPoint::new(c.origin.x, 0.0), NSSize::new(c.size.width, c.origin.y)))
     }
 
     pub fn is_split(&self) -> bool {
@@ -768,6 +779,7 @@ pub fn content_rect_in(kind: WindowKind, b: NSRect, sidebar_visible: bool, sideb
     }
     let top = match kind {
         WindowKind::Little => LITTLE_BAR,
+        _ if sidebar_visible => TOPBAR,
         _ => MARGIN,
     };
     let side = if sidebar_visible { sidebar_width } else { MARGIN };
