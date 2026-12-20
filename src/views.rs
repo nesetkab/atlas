@@ -195,6 +195,7 @@ impl Peek {
             layer.setCornerRadius(0.0);
         }
         webview.removeFromSuperview();
+        crate::window::follow_system(&webview);
         clip.addSubview(&webview);
         Peek { tab, webview, backdrop, card, clip, header, label, open, close }
     }

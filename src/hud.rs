@@ -60,7 +60,7 @@ define_class!(
                 Style::Panel => 10.0,
             };
             let (fill, stroke) = match (style, dark) {
-                (Style::Toast, false) => (rgb(0.11, 0.12, 0.14, 0.96), NSColor::colorWithWhite_alpha(0.0, 0.0)),
+                (Style::Toast, false) => (rgb(0.13, 0.067, 0.227, 0.96), NSColor::colorWithWhite_alpha(0.0, 0.0)),
                 (Style::Toast, true) => (rgb(0.23, 0.24, 0.27, 0.97), NSColor::colorWithWhite_alpha(1.0, 0.1)),
                 (_, false) => (NSColor::colorWithWhite_alpha(1.0, 1.0), NSColor::colorWithWhite_alpha(0.0, 0.13)),
                 (_, true) => (rgb(0.165, 0.17, 0.185, 1.0), NSColor::colorWithWhite_alpha(1.0, 0.12)),

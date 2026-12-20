@@ -22,7 +22,6 @@
   letter-spacing: -0.01em;
   pointer-events: none;
 }
-:root[data-dark] .ext-badge { background: #e9eaee; color: #16171a; }
 .ext-more.offer { color: var(--fg); }
 .ext-more.offer::after { content: ""; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 3px; background: var(--accent); }
 

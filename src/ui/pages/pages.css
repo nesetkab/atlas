@@ -12,8 +12,8 @@
   --field: rgba(0, 0, 0, 0.045);
   --ink: #1b1c1f;
   --ink-fg: #ffffff;
-  --accent: #3e63dd;
-  --accent-soft: rgba(62, 99, 221, 0.12);
+  --accent: #6e39c1;
+  --accent-soft: rgba(110, 57, 193, 0.12);
   --danger: #d1383d;
   --shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 8px 28px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
   --radius: 8px;
@@ -35,8 +35,8 @@
     --field: rgba(255, 255, 255, 0.065);
     --ink: #ececee;
     --ink-fg: #1b1c1f;
-    --accent: #7d97f2;
-    --accent-soft: rgba(125, 151, 242, 0.16);
+    --accent: #b79ce0;
+    --accent-soft: rgba(183, 156, 224, 0.18);
     --danger: #f07174;
     --shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 10px 30px rgba(0, 0, 0, 0.45);
   }

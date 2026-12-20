@@ -242,7 +242,6 @@ function render() {
   body.classList.toggle('fullscreen', !!S.win.fullscreen);
   body.classList.toggle('right', !!S.data.settings.sidebarRight);
   body.classList.toggle('has-tab', S.win.active != null);
-  applyAppearance();
   layoutFrame();
   renderTop();
 

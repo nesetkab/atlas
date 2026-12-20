@@ -8,7 +8,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{define_class, msg_send, AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAnimatablePropertyContainer, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath, NSButton, NSColor, NSCursor, NSEvent,
+    NSAnimatablePropertyContainer, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSApplication, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath, NSButton, NSColor, NSCursor, NSEvent,
     NSTrackingArea, NSTrackingAreaOptions, NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowDelegate, NSWindowButton, NSWindowOrderingMode, NSWindowStyleMask,
     NSWindowTitleVisibility,
 };
@@ -310,7 +310,11 @@ impl BrowserWindow {
             WindowKind::Little | WindowKind::Popup => NSSize::new(320.0, 280.0),
             _ => NSSize::new(480.0, 360.0),
         });
-        window.setBackgroundColor(Some(&NSColor::windowBackgroundColor()));
+        if let Some(light) = NSAppearance::appearanceNamed(unsafe { NSAppearanceNameAqua }) {
+            window.setAppearance(Some(&light));
+        }
+        let [r, g, b] = crate::backdrop::palette::BASE[0];
+        window.setBackgroundColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(r / 255.0, g / 255.0, b / 255.0, 1.0)));
         match frame {
             Some(f) => window.setFrame_display(f, false),
             None => window.center(),
@@ -327,11 +331,6 @@ impl BrowserWindow {
         root.addSubview(&backdrop.view);
         show(&window, &backdrop, root.bounds());
         let chrome = ChromeView::new(id, mtm, hash);
-        if let Some(light) = objc2_app_kit::NSAppearance::appearanceNamed(unsafe { objc2_app_kit::NSAppearanceNameAqua }) {
-            use objc2_app_kit::NSAppearanceCustomization;
-            chrome.setAppearance(Some(&light));
-            backdrop.view.setAppearance(Some(&light));
-        }
         chrome.setFrame(root.bounds());
         chrome.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
         root.addSubview(&chrome);
@@ -476,6 +475,7 @@ impl BrowserWindow {
             if !attached {
                 self.root.addSubview_positioned_relativeTo(wv, NSWindowOrderingMode::Above, Some(&self.chrome));
             }
+            follow_system(wv);
             if !self.mounted.iter().any(|(m, _)| m == id) {
                 self.mounted.push((*id, wv.clone()));
             }
@@ -685,6 +685,22 @@ impl BrowserWindow {
 
     pub fn is_key(&self) -> bool {
         self.window.isKeyWindow()
+    }
+
+    pub fn sync_content_appearance(&self) {
+        for (_, wv) in &self.mounted {
+            follow_system(wv);
+        }
+        if let Some(peek) = &self.peek {
+            follow_system(&peek.webview);
+        }
+    }
+}
+
+pub fn follow_system(view: &NSView) {
+    let look = NSApplication::sharedApplication(view.mtm()).effectiveAppearance();
+    if view.appearance().is_none_or(|a| a.name() != look.name()) {
+        view.setAppearance(Some(&look));
     }
 }
 
