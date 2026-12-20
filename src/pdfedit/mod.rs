@@ -198,7 +198,8 @@ fn looks_pdf(url: &str) -> bool {
 }
 
 pub fn is_pdf(app: &App, tab: Id) -> bool {
-    PDF_TABS.with(|p| p.borrow().contains(&tab)) || app.session.tabs.get(&tab).is_some_and(|t| looks_pdf(&t.url) && (t.url.starts_with("file://") || t.url.starts_with("http")))
+    let failed = app.runtime.get(&tab).is_some_and(|r| r.error.is_some());
+    !failed && (PDF_TABS.with(|p| p.borrow().contains(&tab)) || app.session.tabs.get(&tab).is_some_and(|t| looks_pdf(&t.url) && file_path(&t.url).is_some_and(|p| p.exists())))
 }
 
 pub fn note_response(webview: &WKWebView, mime: Option<String>) {
@@ -1077,6 +1078,16 @@ pub fn dev(app: &mut App, v: &serde_json::Value) {
     }
     if op == "action" {
         action(app, tab, v["arg"].as_i64().unwrap_or(0) as isize);
+        return;
+    }
+    if op == "offer" {
+        crate::docedit::offer(app, v["path"].as_str().unwrap_or(""));
+        return;
+    }
+    if op == "openIn" {
+        if let Some(w) = win {
+            crate::docedit::open_in_atlas(app, w, v["path"].as_str().unwrap_or(""));
+        }
         return;
     }
     if op == "pad" {

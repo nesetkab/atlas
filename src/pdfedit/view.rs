@@ -768,7 +768,7 @@ define_class!(
         fn perform_key(&self, event: &NSEvent) -> bool {
             let mods = event.modifierFlags() & NSEventModifierFlags::DeviceIndependentFlagsMask;
             let key = event.charactersIgnoringModifiers().map(|s| s.to_string().to_lowercase()).unwrap_or_default();
-            let visible = self.window().is_some_and(|w| w.isKeyWindow()) && !self.isHiddenOrHasHiddenAncestor();
+            let visible = self.window().is_some() && !self.isHiddenOrHasHiddenAncestor();
             if visible && mods == NSEventModifierFlags::Command && key == "s" {
                 let tab = self.ivars().tab.get();
                 dispatch(Event::Async(Box::new(move |app| crate::pdfedit::save(app, tab, None))));

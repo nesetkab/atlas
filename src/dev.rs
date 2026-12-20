@@ -86,6 +86,46 @@ fn process_map(app: &App) -> String {
     out + &crate::bench::report()
 }
 
+fn find_button(view: &objc2_app_kit::NSView, title: &str) -> Option<objc2::rc::Retained<objc2_app_kit::NSButton>> {
+    for sub in view.subviews().to_vec() {
+        if let Some(b) = sub.downcast_ref::<objc2_app_kit::NSButton>() {
+            if b.title().to_string() == title {
+                return Some(objc2::Message::retain(b));
+            }
+        }
+        if let Some(found) = find_button(&sub, title) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn press_sheet_button(app: &App, title: &str) {
+    for w in &app.windows {
+        let Some(sheet) = w.window.attachedSheet() else { continue };
+        if let Some(b) = sheet.contentView().and_then(|v| find_button(&v, title)) {
+            unsafe { b.performClick(None) };
+            return;
+        }
+    }
+}
+
+fn key_equivalent(app: &App, key: &str, shift: bool) {
+    let Some(w) = app.windows.iter().find(|w| w.is_key()).or(app.windows.first()) else { return };
+    let mut flags = NSEventModifierFlags::Command;
+    if shift {
+        flags |= NSEventModifierFlags::Shift;
+    }
+    let chars = crate::util::ns(key);
+    let Some(ev) = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+        NSEventType::KeyDown, NSPoint::new(0.0, 0.0), flags, 0.0, w.window.windowNumber(), None, &chars, &chars, false, 0,
+    ) else {
+        return;
+    };
+    let handled = w.window.performKeyEquivalent(&ev) || NSApplication::sharedApplication(app.mtm).mainMenu().is_some_and(|m| m.performKeyEquivalent(&ev));
+    eprintln!("dev: keyEquiv {key} handled={handled}");
+}
+
 pub fn background() -> bool {
     std::env::var("ATLAS_BACKGROUND").is_ok()
 }
@@ -145,6 +185,15 @@ pub fn poll(app: &mut App) {
         } else if let Some(out) = v["lights"].as_str() {
             let rows: Vec<Value> = app.windows.iter().map(|w| w.lights_debug()).collect();
             let _ = std::fs::write(out, Value::Array(rows).to_string());
+        } else if let Some(key) = v["keyEquiv"].as_str() {
+            key_equivalent(app, key, v["shift"].as_bool().unwrap_or(false));
+        } else if let Some(action) = v["sendAction"].as_str() {
+            if let Some(r) = app.windows.iter().find(|w| w.is_key()).or(app.windows.first()).and_then(|w| w.window.firstResponder()) {
+                let sel = objc2::runtime::Sel::register(&std::ffi::CString::new(action).unwrap_or_default());
+                eprintln!("dev: sendAction {action} handled={}", unsafe { r.tryToPerform_with(sel, None) });
+            }
+        } else if let Some(title) = v["sheet"].as_str() {
+            press_sheet_button(app, title);
         } else if v.get("pdf").is_some() {
             crate::pdfedit::dev(app, &v);
         } else if let Some(out) = v["dumpState"].as_str() {
