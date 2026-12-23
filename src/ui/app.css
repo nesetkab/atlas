@@ -6,7 +6,7 @@
   --lavender: #ac8adf;
   --pink: #e787de;
   --denim: 133, 166, 223;
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.6 -0.55'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  --grain: url(grain-light.png) 0 0 / 80px 80px;
   --side-bg: linear-gradient(180deg, rgba(var(--denim), 0) 18%, rgba(var(--denim), 0.32) 62%, rgba(var(--denim), 0.72) 100%), linear-gradient(104deg, var(--lavender), var(--pink));
   --fg: #21113a;
   --fg-2: rgba(33, 17, 58, 0.6);
@@ -36,6 +36,7 @@
   --lavender: #3a2666;
   --pink: #5e285a;
   --denim: 34, 50, 100;
+  --grain: url(grain-dark.png) 0 0 / 80px 80px;
   --fg: #f2ecfa;
   --fg-2: rgba(242, 236, 250, 0.62);
   --fg-3: rgba(242, 236, 250, 0.36);

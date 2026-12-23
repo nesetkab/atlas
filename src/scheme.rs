@@ -27,6 +27,8 @@ pub fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "ui/passwords.css" => (include_bytes!("ui/passwords.css"), "text/css"),
         "ui/library.js" => (include_bytes!("ui/library.js"), "text/javascript"),
         "ui/library.css" => (include_bytes!("ui/library.css"), "text/css"),
+        "ui/grain-light.png" => (include_bytes!("ui/grain-light.png"), "image/png"),
+        "ui/grain-dark.png" => (include_bytes!("ui/grain-dark.png"), "image/png"),
         p => return crate::pages::asset(p),
     })
 }
