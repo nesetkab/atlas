@@ -335,6 +335,12 @@ $('#import-search').onclick = () => {
   send('command', { name: 'importSearch' });
 };
 
+on('imported', (m) => {
+  $('#search-desc').textContent = m.text;
+  $('#import-search').textContent = 'Done';
+  $('#import-search').disabled = true;
+});
+
 $('#import-arc').onclick = () => {
   $('#import-arc').disabled = true;
   send('command', { name: 'importArc' });
@@ -410,7 +416,7 @@ on('settings', (m) => {
   if (md) md.onclick = () => send('command', { name: 'setDefaultBrowser' });
   $('#import-arc').disabled = !m.arc;
   $('#arc-desc').textContent = m.arc ? 'Brings over your pinned tabs, folders and favorites.' : "Arc's sidebar data wasn't found on this Mac.";
-  $('#import-search').disabled = !m.searchApp;
+  if ($('#import-search').textContent !== 'Done') $('#import-search').disabled = !m.searchApp;
   $('#search-desc').textContent = m.searchApp ? 'Brings over your logins, cookies, history, pinned tabs and folders.' : "Search's data wasn't found on this Mac.";
   $('#version').textContent = `Version ${m.version}`;
   filter();

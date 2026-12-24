@@ -292,14 +292,18 @@ pub fn import(app: &mut App) -> Result<Summary, String> {
     Ok(Summary { tabs, history, cookies })
 }
 
+pub fn run(app: &mut App) -> String {
+    match import(app) {
+        Ok(s) => format!("Imported {} tabs, {} history items and {} cookies. Restart Atlas to finish bringing over site logins.", s.tabs, s.history, s.cookies),
+        Err(e) => e,
+    }
+}
+
 pub fn command(app: &mut App, win: Option<Id>, name: &str) -> bool {
     if name != "importSearch" {
         return false;
     }
-    let text = match import(app) {
-        Ok(s) => format!("Imported {} tabs, {} history items and {} cookies from Search. Restart Atlas to finish bringing over site logins.", s.tabs, s.history, s.cookies),
-        Err(e) => e,
-    };
+    let text = run(app);
     if let Some(w) = win {
         app.send_to(w, serde_json::json!({ "type": "toast", "text": text }));
     }

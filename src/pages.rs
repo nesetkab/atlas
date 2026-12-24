@@ -180,11 +180,16 @@ fn settings_op(app: &mut App, tab: Id, op: &str, p: &Value) {
                 broadcast(app, "atlas://settings", settings_state(app));
             }
         }
+        "command" if p["name"].as_str() == Some("importSearch") => {
+            let text = crate::searchimport::run(app);
+            send(app, tab, settings_state(app));
+            send(app, tab, json!({ "type": "imported", "text": text }));
+        }
         "command" => {
             let name = p["name"].as_str().unwrap_or("").to_string();
             let win = window_of(app, tab);
             app.command(win, &name, &p["arg"]);
-            if name == "importArc" || name == "importSearch" {
+            if name == "importArc" {
                 if let Some(w) = win {
                     app.select_tab(w, tab);
                 }
