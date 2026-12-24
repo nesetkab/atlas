@@ -1224,6 +1224,9 @@ impl App {
             "copyText" => {
                 if let Some(text) = msg["text"].as_str() {
                     self.copy_text(text);
+                    if let Some(note) = msg["toast"].as_str() {
+                        crate::hud::toast(self, win, note);
+                    }
                 }
             }
             _ => crate::features::on_ui(self, win, t, &msg),

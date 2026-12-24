@@ -478,9 +478,8 @@ function runResult(r, alt) {
     return;
   }
   if (r.kind === 'calc') {
-    post({ t: 'copyText', text: r.value });
+    post({ t: 'copyText', text: r.value, toast: `Copied ${r.value}` });
     closePalette();
-    toast(`Copied ${r.value}`);
     return;
   }
   closePalette();
