@@ -604,6 +604,14 @@ impl BrowserWindow {
         }
         let moving = matches!(self.fullscreen, Fullscreen::Entering | Fullscreen::Exiting);
         let container = unsafe { buttons[0].superview() }.and_then(|bar| unsafe { bar.superview() });
+        if let Some(c) = &container {
+            let full = moving || self.fullscreen == Fullscreen::On;
+            for sub in c.subviews().to_vec() {
+                if sub.class().name().to_string_lossy().contains("TitlebarDecoration") && sub.isHidden() == full {
+                    sub.setHidden(!full);
+                }
+            }
+        }
         if moving || self.fullscreen == Fullscreen::On {
             if let Some(c) = &container {
                 if let Some(width) = unsafe { c.superview() }.map(|p| p.bounds().size.width) {

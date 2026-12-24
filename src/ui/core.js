@@ -64,7 +64,7 @@ function tabTitle(t) {
 function faviconHTML(t, cls = 'favicon') {
   if (!t) return `<span class="${cls} letter">?</span>`;
   if (t.private) return `<span class="${cls} private-ico" title="Private tab">${ICONS.private}</span>`;
-  const letter = esc((hostOf(t.url)[0] || '•').toUpperCase());
+  const letter = esc(((t.url?.startsWith('atlas:') && t.title) || hostOf(t.url))[0]?.toUpperCase() || '•');
   if (t.favicon) return `<img class="${cls}" src="${esc(t.favicon)}" data-letter="${letter}" onerror="this.outerHTML='<span class=&quot;${cls} letter&quot;>${letter}</span>'">`;
   if (t.url && t.url.startsWith('http')) return `<img class="${cls}" src="${esc(new URL(t.url).origin)}/favicon.ico" onerror="this.outerHTML='<span class=&quot;${cls} letter&quot;>${letter}</span>'">`;
   return `<span class="${cls} letter">${letter}</span>`;

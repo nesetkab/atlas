@@ -267,6 +267,7 @@ body.fullscreen .lights { width: 0; }
 .folder.open > .folder-head .ico .f-closed { display: none; }
 .folder-head .count { color: var(--fg-3); font-size: 11.5px; padding-right: 8px; opacity: 0; transition: opacity 0.12s; }
 .folder:not(.open) > .folder-head:hover .count { opacity: 1; }
+.folder-head input ~ .count { display: none; }
 .folder-head input, .space-head input {
   font: inherit;
   color: var(--fg);

@@ -74,7 +74,7 @@
       `<button class="vbtn" data-vcmd="back" title="Back (⌘[)"${t.back ? '' : ' disabled'}>${VI.back}</button>` +
       `<button class="vbtn" data-vcmd="forward" title="Forward (⌘])"${t.forward ? '' : ' disabled'}>${VI.forward}</button>` +
       `<div class="vbar-grow" data-drag></div>` +
-      `<button class="vbar-host" data-vcmd="openLocation" title="${esc(t.url || '')}">${secure ? VI.lock : ''}<span>${esc(h || 'Search or enter URL')}</span></button>` +
+      `<button class="vbar-host" data-vcmd="openLocation" title="${esc(t.url || '')}">${secure ? VI.lock : ''}<span>${esc(h || 'Search or Enter URL')}</span></button>` +
       `<div class="vbar-grow" data-drag></div>` +
       `<button class="vbar-open" data-vui="littleToMain" title="Move to the main window (⌘O)"${t.url ? '' : ' disabled'}>${VI.expand}<span>Open in Atlas</span></button>` +
       `<button class="vbtn" data-vcmd="closeWindow" title="Close (⌘W)">${VI.close}</button>` +

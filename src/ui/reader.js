@@ -129,7 +129,8 @@
       }
     }
     for (const n of [...el.querySelectorAll('div, section, span, li, ul, ol, p')]) {
-      if (!n.textContent.trim() && !n.querySelector('img, picture, video, iframe')) n.remove();
+      const text = n.tagName === 'SPAN' ? n.textContent : n.textContent.trim();
+      if (!text && !n.querySelector('img, picture, video, iframe')) n.remove();
     }
     return el;
   };
