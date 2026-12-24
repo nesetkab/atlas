@@ -31,10 +31,12 @@ extern "C" fn on_pressure(source: *mut c_void) {
     if level & (WARN | CRITICAL) == 0 {
         return;
     }
+    let critical = level & CRITICAL != 0;
     dispatch(Event::Async(Box::new(move |app: &mut App| {
-        app.hibernate_background();
+        let (idle, keep) = if critical { (120, 3) } else { (600, 6) };
+        let n = app.hibernate_idle(std::time::Duration::from_secs(idle), keep);
         relieve();
-        eprintln!("memory pressure {}: hibernated background tabs", if level & CRITICAL != 0 { "critical" } else { "warn" });
+        eprintln!("memory pressure {}: hibernated {n} idle tabs", if critical { "critical" } else { "warn" });
     })));
 }
 

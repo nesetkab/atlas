@@ -1430,6 +1430,9 @@ impl App {
             if let Some(d) = self.session.tabs.get_mut(t) {
                 d.last_active = now;
             }
+            if let Some(rt) = self.runtime.get_mut(t) {
+                rt.last_shown = Some(Instant::now());
+            }
         }
         if settings.archive_after_hours > 0.0 {
             let cutoff = now.saturating_sub((settings.archive_after_hours * 3_600_000.0) as u64);
@@ -1486,6 +1489,22 @@ impl App {
             }
         }
         out.into_iter().map(|(id, _)| id).collect()
+    }
+
+    pub fn hibernate_idle(&mut self, idle: std::time::Duration, keep: usize) -> usize {
+        let visible: HashSet<Id> = self.windows.iter().flat_map(|w| w.shown_tabs()).collect();
+        let mut loaded: Vec<(Id, Instant)> = self
+            .runtime
+            .iter()
+            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio && !rt.dirty)
+            .map(|(id, rt)| (*id, rt.last_shown.unwrap_or_else(Instant::now)))
+            .collect();
+        loaded.sort_by_key(|(_, shown)| std::cmp::Reverse(*shown));
+        let out: Vec<Id> = loaded.into_iter().skip(keep).filter(|(_, shown)| shown.elapsed() > idle).map(|(id, _)| id).collect();
+        for &t in &out {
+            self.unload_tab(t);
+        }
+        out.len()
     }
 
     pub fn hibernate_background(&mut self) {
