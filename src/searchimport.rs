@@ -31,7 +31,7 @@ pub struct Summary {
     pub cookies: usize,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Cookie {
     pub domain: String,
     pub name: String,
@@ -121,7 +121,7 @@ fn session_cookies(v: &Value) -> Vec<Cookie> {
         .unwrap_or_default()
 }
 
-fn ns_cookie(c: &Cookie) -> Option<Retained<NSHTTPCookie>> {
+pub fn ns_cookie(c: &Cookie) -> Option<Retained<NSHTTPCookie>> {
     let mut keys: Vec<Retained<NSString>> = Vec::new();
     let mut vals: Vec<Retained<AnyObject>> = Vec::new();
     let mut put = |k: &str, v: Retained<AnyObject>| {

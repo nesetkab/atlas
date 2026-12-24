@@ -33,6 +33,7 @@ mod quit;
 mod scheme;
 mod search;
 mod searchimport;
+mod sessioncookies;
 mod source;
 mod sidebar;
 mod state;

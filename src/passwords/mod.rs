@@ -59,7 +59,15 @@ fn load_key() -> [u8; 32] {
     key
 }
 
-fn set_owner_only(path: &std::path::Path) {
+pub fn seal(plain: &[u8]) -> Option<Vec<u8>> {
+    crypto::encrypt(&load_key(), plain)
+}
+
+pub fn unseal(blob: &[u8]) -> Option<Vec<u8>> {
+    crypto::decrypt(&load_key(), blob)
+}
+
+pub fn set_owner_only(path: &std::path::Path) {
     use std::os::unix::fs::PermissionsExt;
     let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
 }

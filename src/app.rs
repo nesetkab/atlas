@@ -167,6 +167,7 @@ impl App {
     fn handle(&mut self, ev: Event) {
         match ev {
             Event::Launched => {
+                crate::sessioncookies::restore(self.mtm);
                 let args: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
                 let pending: Vec<String> = LAUNCH_URLS.with(|l| std::mem::take(&mut *l.borrow_mut()));
                 let w = match crate::views::restore_windows(self) {
@@ -226,6 +227,7 @@ impl App {
                 }
             }
             Event::Terminate => {
+                crate::sessioncookies::snapshot(self.mtm);
                 crate::tabstate::save(self);
                 self.save_now();
             }
@@ -1453,6 +1455,9 @@ impl App {
             self.unload_tab(t);
         }
         self.ticks += 1;
+        if self.ticks % 30 == 10 {
+            crate::sessioncookies::snapshot(self.mtm);
+        }
         if self.ticks == 15 {
             crate::memory::relieve();
         }
