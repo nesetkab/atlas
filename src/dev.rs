@@ -110,6 +110,7 @@ fn press_sheet_button(app: &App, title: &str) {
             return;
         }
     }
+    eprintln!("dev: no sheet button {title}");
 }
 
 fn key_equivalent(app: &App, key: &str, shift: bool) {
@@ -132,8 +133,57 @@ pub fn background() -> bool {
     std::env::var("ATLAS_BACKGROUND").is_ok()
 }
 
+thread_local! {
+    static SHOOTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn hide(window: &objc2_app_kit::NSWindow) {
+    window.setAlphaValue(0.0);
+    window.setIgnoresMouseEvents(true);
+    if !window.isSheet() && window.parentWindow().is_none() {
+        window.setFrameOrigin(NSPoint::new(-20000.0, -20000.0));
+    }
+}
+
+fn hide_all(app: &App) {
+    for w in NSApplication::sharedApplication(app.mtm).windows().iter() {
+        if w.alphaValue() > 0.0 {
+            hide(&w);
+        }
+    }
+}
+
+fn shot(app: &App, v: &Value, out: &str) {
+    let w = match v["kind"].as_str() {
+        Some(kind) => app.windows.iter().rev().find(|w| w.kind.name() == kind),
+        None => app.windows.iter().find(|w| w.is_key()).or(app.windows.first()),
+    };
+    let Some(w) = w else { return };
+    let num = w.window.windowNumber().to_string();
+    if background() {
+        SHOOTING.with(|s| s.set(true));
+        for win in NSApplication::sharedApplication(app.mtm).windows().iter() {
+            win.setAlphaValue(1.0);
+        }
+    }
+    let out = out.to_string();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(900));
+        let _ = std::process::Command::new("screencapture").args(["-x", "-o", "-l", &num, &out]).status();
+        crate::search::on_main(Box::new(|| {
+            crate::app::dispatch(crate::app::Event::Async(Box::new(|app| {
+                SHOOTING.with(|s| s.set(false));
+                if background() {
+                    hide_all(app);
+                }
+            })))
+        }));
+    });
+}
+
 pub fn front(window: &objc2_app_kit::NSWindow) {
     if background() {
+        hide(window);
         window.orderBack(None);
     } else {
         window.makeKeyAndOrderFront(None);
@@ -142,6 +192,9 @@ pub fn front(window: &objc2_app_kit::NSWindow) {
 
 pub fn poll(app: &mut App) {
     let Ok(path) = std::env::var("ATLAS_DEV") else { return };
+    if background() && !SHOOTING.with(|s| s.get()) {
+        hide_all(app);
+    }
     let Ok(text) = std::fs::read_to_string(&path) else { return };
     if text.trim().is_empty() {
         return;
@@ -173,6 +226,10 @@ pub fn poll(app: &mut App) {
                 None => win.and_then(|w| app.window(w)).map(|w| w.window.windowNumber()).unwrap_or(0),
             };
             let _ = std::fs::write(out, id.to_string());
+        } else if v["quit"].as_bool() == Some(true) {
+            NSApplication::sharedApplication(app.mtm).terminate(None);
+        } else if let Some(out) = v["shot"].as_str() {
+            shot(app, &v, out);
         } else if let Some(out) = v["hit"].as_str() {
             if let Some(w) = app.windows.first() {
                 let p = w.root.convertPoint_toView(NSPoint::new(v["x"].as_f64().unwrap_or(0.0), v["y"].as_f64().unwrap_or(0.0)), None);

@@ -77,6 +77,15 @@ pub fn intercept(app: &mut App, win: Option<Id>, name: &str) -> bool {
     crate::pdfedit::intercept(app, win, name) || crate::docedit::intercept(app, win, name)
 }
 
+pub fn unsaved(app: &App) -> Vec<Id> {
+    let mut tabs = crate::pdfedit::unsaved();
+    tabs.extend(crate::docedit::unsaved());
+    tabs.retain(|t| app.session.tabs.contains_key(t));
+    tabs.sort_unstable();
+    tabs.dedup();
+    tabs
+}
+
 pub fn guard_close(app: &mut App, tab: Id) -> bool {
     crate::pdfedit::guard_close(app, tab) || crate::docedit::guard_close(app, tab)
 }

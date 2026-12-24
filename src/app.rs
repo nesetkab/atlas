@@ -5,7 +5,7 @@ use crate::window::{BrowserWindow, WindowKind};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{define_class, msg_send, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSPasteboard, NSPasteboardTypeString};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSApplicationTerminateReply, NSPasteboard, NSPasteboardTypeString};
 use objc2_foundation::{NSArray, NSNotification, NSObject, NSObjectProtocol, NSRect, NSURL};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 use serde_json::{json, Value};
@@ -1537,6 +1537,15 @@ define_class!(
                 app.activateIgnoringOtherApps(true);
             }
             crate::bench::mark("launch-done");
+        }
+
+        #[unsafe(method(applicationShouldTerminate:))]
+        fn should_terminate(&self, _app: &NSApplication) -> NSApplicationTerminateReply {
+            if crate::quit::allowed() {
+                return NSApplicationTerminateReply::TerminateNow;
+            }
+            crate::quit::request();
+            NSApplicationTerminateReply::TerminateCancel
         }
 
         #[unsafe(method(applicationShouldTerminateAfterLastWindowClosed:))]
