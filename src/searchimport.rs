@@ -304,8 +304,8 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str) -> bool {
         return false;
     }
     let text = run(app);
-    if let Some(w) = win {
-        app.send_to(w, serde_json::json!({ "type": "toast", "text": text }));
+    if let Some(w) = win.or(app.target_window()) {
+        crate::hud::toast(app, w, &text);
     }
     true
 }
