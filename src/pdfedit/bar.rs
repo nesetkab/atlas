@@ -137,6 +137,29 @@ pub fn build(tab: Id, target: &Target, panel: &NSColor, web: bool, mtm: MainThre
     Bar { view, line, tools, color, size, thumbs, page, pages, zoom, undo, redo, find, layout, save, right }
 }
 
+fn well(dark: bool) -> Retained<NSColor> {
+    NSColor::colorWithWhite_alpha(if dark { 1.0 } else { 0.0 }, if dark { 0.07 } else { 0.05 })
+}
+
+pub fn paint(bar: &Bar, find: &FindBar, panel: &NSColor, dark: bool) {
+    if let Some(l) = bar.view.layer() {
+        l.setBackgroundColor(Some(&panel.CGColor()));
+    }
+    if let Some(l) = bar.page.layer() {
+        l.setBackgroundColor(Some(&well(dark).CGColor()));
+    }
+    if let Some(l) = find.view.layer() {
+        let tint = if dark { NSColor::whiteColor() } else { NSColor::blackColor() };
+        l.setBackgroundColor(Some(&panel.blendedColorWithFraction_ofColor(0.03, &tint).unwrap_or_else(|| objc2::Message::retain(panel)).CGColor()));
+        l.setBorderColor(Some(&NSColor::colorWithWhite_alpha(if dark { 1.0 } else { 0.0 }, 0.14).CGColor()));
+    }
+    if let Some(l) = bar.line.layer() {
+        l.setBackgroundColor(Some(&NSColor::colorWithWhite_alpha(if dark { 1.0 } else { 0.0 }, 0.1).CGColor()));
+    }
+    bar.color.setNeedsDisplay(true);
+    bar.size.setNeedsDisplay(true);
+}
+
 pub fn place(bar: &Bar, w: f64) {
     let y = (BAR - 28.0) / 2.0;
     bar.view.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(w, BAR)));
@@ -194,10 +217,14 @@ pub fn set_on(b: &NSButton, on: bool) {
 
 pub fn set_primary(b: &NSButton, title: &str, primary: bool) {
     if let Some(l) = b.layer() {
-        let bg = if primary { view::accent() } else { NSColor::colorWithWhite_alpha(0.0, 0.06) };
+        let bg = if primary { view::accent() } else { well(view::app_dark()) };
         l.setBackgroundColor(Some(&bg.CGColor()));
     }
-    let fg = if primary { NSColor::whiteColor() } else { NSColor::labelColor() };
+    let fg = match (primary, view::app_dark()) {
+        (true, true) => NSColor::colorWithSRGBRed_green_blue_alpha(0.106, 0.086, 0.149, 1.0),
+        (true, false) => NSColor::whiteColor(),
+        _ => NSColor::labelColor(),
+    };
     view::set_title_color(b, title, &fg);
 }
 

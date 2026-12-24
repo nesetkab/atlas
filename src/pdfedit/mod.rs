@@ -493,16 +493,8 @@ fn start(app: &mut App, tab: Id, doc: Retained<PDFDocument>, path: Option<PathBu
     }
     let name = file_name(app, tab, path.as_deref());
     let root = EditorRoot::new(tab, mtm);
-    let dark = app.windows.first().is_some_and(|w| crate::hud::is_dark(&w.backdrop.view));
-    if let Some(look) = objc2_app_kit::NSAppearance::appearanceNamed(unsafe { if dark { objc2_app_kit::NSAppearanceNameDarkAqua } else { objc2_app_kit::NSAppearanceNameAqua } }) {
-        use objc2_app_kit::NSAppearanceCustomization;
-        root.setAppearance(Some(&look));
-    }
-    let bg = if dark { NSColor::colorWithSRGBRed_green_blue_alpha(0.094, 0.078, 0.125, 1.0) } else { NSColor::colorWithSRGBRed_green_blue_alpha(0.95, 0.94, 0.97, 1.0) };
-    let panel = if dark { NSColor::colorWithSRGBRed_green_blue_alpha(0.133, 0.102, 0.18, 1.0) } else { NSColor::whiteColor() };
-    if let Some(l) = root.layer() {
-        l.setBackgroundColor(Some(&panel.CGColor()));
-    }
+    let dark = is_dark(app);
+    let (bg, panel) = colors(dark);
     let canvas = Canvas::new(tab, NSRect::new(NSPoint::new(0.0, BAR), NSSize::new(600.0, 600.0)), mtm);
     let links: Retained<LinkDelegate> = unsafe { msg_send![super(LinkDelegate::alloc(mtm).set_ivars(LinkIvars { tab: Cell::new(tab) })), init] };
     unsafe {
@@ -549,6 +541,7 @@ fn start(app: &mut App, tab: Id, doc: Retained<PDFDocument>, path: Option<PathBu
         observers,
         placed: Cell::new(false),
     };
+    paint(&editor, dark);
     EDITORS.with(|e| e.borrow_mut().insert(tab, editor));
     PENDING.with(|p| p.borrow_mut().remove(&tab));
     let wins: Vec<Id> = app.windows.iter().filter(|w| w.visible_tabs().contains(&tab)).map(|w| w.id).collect();
@@ -598,6 +591,48 @@ fn scroll_top(c: &Canvas) {
         let y = if doc.isFlipped() { 0.0 } else { (doc.frame().size.height - b.size.height).max(0.0) };
         clip.scrollToPoint(NSPoint::new(b.origin.x, y));
         scroll.reflectScrolledClipView(&clip);
+    }
+}
+
+fn is_dark(app: &App) -> bool {
+    app.windows.first().is_some_and(|w| crate::hud::is_dark(&w.backdrop.view))
+}
+
+fn colors(dark: bool) -> (Retained<NSColor>, Retained<NSColor>) {
+    if dark {
+        (NSColor::colorWithSRGBRed_green_blue_alpha(0.094, 0.078, 0.125, 1.0), NSColor::colorWithSRGBRed_green_blue_alpha(0.133, 0.102, 0.18, 1.0))
+    } else {
+        (NSColor::colorWithSRGBRed_green_blue_alpha(0.95, 0.94, 0.97, 1.0), NSColor::whiteColor())
+    }
+}
+
+fn paint(e: &Editor, dark: bool) {
+    use objc2_app_kit::NSAppearanceCustomization;
+    let look = objc2_app_kit::NSAppearance::appearanceNamed(unsafe { if dark { objc2_app_kit::NSAppearanceNameDarkAqua } else { objc2_app_kit::NSAppearanceNameAqua } });
+    e.root.setAppearance(look.as_deref());
+    let (_, panel) = colors(dark);
+    if let Some(l) = e.root.layer() {
+        l.setBackgroundColor(Some(&panel.CGColor()));
+    }
+    unsafe { e.canvas.setBackgroundColor(&e.bg) };
+    if let Some(t) = &e.thumbs {
+        unsafe { t.setBackgroundColor(Some(&e.bg)) };
+    }
+    bar::paint(&e.bar, &e.find, &panel, dark);
+}
+
+pub fn restyle(app: &App) {
+    let dark = is_dark(app);
+    let tabs: Vec<Id> = EDITORS.with(|eds| {
+        let mut eds = eds.borrow_mut();
+        for e in eds.values_mut() {
+            e.bg = colors(dark).0;
+            paint(e, dark);
+        }
+        eds.keys().copied().collect()
+    });
+    for t in tabs {
+        sync_bar(t);
     }
 }
 

@@ -50,6 +50,7 @@ define_class!(
                 for w in &app.windows {
                     w.sync_appearance();
                 }
+                crate::pdfedit::restyle(app);
             })));
         }
     }
