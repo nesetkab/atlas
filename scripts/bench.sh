@@ -44,7 +44,7 @@ LOG="$WORK/log"
 now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time*1000'; }
 
 START=$(now_ms)
-ATLAS_BENCH=1 ATLAS_DATA_DIR="$WORK/data" ATLAS_DEV="$DEV" target/bench-resp exec "$ROOT/target/release/atlas" "${URLS[0]}" > "$LOG" 2>&1 &
+ATLAS_BACKGROUND=1 ATLAS_BENCH=1 ATLAS_DATA_DIR="$WORK/data" ATLAS_DEV="$DEV" target/bench-resp exec "$ROOT/target/release/atlas" "${URLS[0]}" > "$LOG" 2>&1 &
 PID=$!
 
 cleanup() {
