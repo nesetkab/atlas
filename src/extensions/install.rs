@@ -165,6 +165,19 @@ fn discard(dir: &Path, source: &str) {
     }
 }
 
+pub fn import_copy(src: &Path, id: &str) -> bool {
+    if record(id).is_some() || with(|s| s.installing.contains(id)) {
+        return false;
+    }
+    let dest = extensions_dir().join(id);
+    if crate::searchimport::copy_dir(src, &dest).is_err() {
+        let _ = std::fs::remove_dir_all(&dest);
+        return false;
+    }
+    install_dir(dest, "store".into(), id.to_string(), true);
+    true
+}
+
 fn install_dir(dir: PathBuf, source: String, id: String, trust: bool) {
     if record(&id).is_some() {
         ui::toast("This extension is already in Atlas");

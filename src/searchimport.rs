@@ -29,6 +29,26 @@ pub struct Summary {
     pub tabs: usize,
     pub history: usize,
     pub cookies: usize,
+    pub extensions: usize,
+}
+
+const SKIP_EXTENSIONS: [&str; 1] = ["claude4arc"];
+
+fn import_extensions() -> usize {
+    let dir = support().join("Extensions");
+    let list = std::fs::read(dir.join("installed.json")).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).unwrap_or(Value::Null);
+    let mut n = 0;
+    for e in list.as_array().into_iter().flatten() {
+        let (Some(id), name) = (e["id"].as_str(), e["name"].as_str().unwrap_or("")) else { continue };
+        if e["enabled"].as_bool() == Some(false) || SKIP_EXTENSIONS.contains(&name) || !id.chars().all(|c| c.is_ascii_lowercase()) {
+            continue;
+        }
+        let src = dir.join(id);
+        if src.join("manifest.json").exists() && crate::extensions::install::import_copy(&src, id) {
+            n += 1;
+        }
+    }
+    n
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -284,17 +304,21 @@ pub fn import(app: &mut App) -> Result<Summary, String> {
     let tabs = import_tabs(&mut app.session, &read_json("pins.json"), &read_json("pin-folders.json"), &read_json("session.json"));
     let history = crate::history::import(&history_entries(&read_json("history.json")));
     let cookies = import_cookies(app.mtm);
+    let extensions = import_extensions();
     let src = home().join(format!("Library/WebKit/{BUNDLE}/WebsiteData/Default"));
     if src.join("salt").exists() {
         let _ = std::fs::write(crate::util::data_dir().join(PENDING), src.to_string_lossy().as_bytes());
     }
     app.mark_full();
-    Ok(Summary { tabs, history, cookies })
+    Ok(Summary { tabs, history, cookies, extensions })
 }
 
 pub fn run(app: &mut App) -> String {
     match import(app) {
-        Ok(s) => format!("Imported {} tabs, {} history items and {} cookies. Restart Atlas to finish bringing over site logins.", s.tabs, s.history, s.cookies),
+        Ok(s) => format!(
+            "Imported {} tabs, {} history items, {} cookies and {} extensions. Restart Atlas to finish bringing over site logins.",
+            s.tabs, s.history, s.cookies, s.extensions
+        ),
         Err(e) => e,
     }
 }
@@ -380,7 +404,7 @@ pub fn parse_origin_file(b: &[u8]) -> Option<(String, String)> {
     (i == b.len()).then_some((top, client))
 }
 
-fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+pub fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;

@@ -1,6 +1,6 @@
 mod bridge;
 mod crypto;
-mod install;
+pub mod install;
 mod prompts;
 mod ui;
 
