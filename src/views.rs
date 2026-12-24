@@ -736,10 +736,20 @@ pub fn route_select(app: &mut App, win: Id, tab: Id) -> Id {
             if let Some(w) = app.window(t) {
                 w.window.makeKeyAndOrderFront(None);
             }
+            if kind == Some(WindowKind::Little) && little_is_empty(app, win) {
+                if let Some(w) = app.window(win) {
+                    w.window.close();
+                }
+            }
             t
         }
         _ => win,
     }
+}
+
+fn little_is_empty(app: &App, win: Id) -> bool {
+    let Some(tab) = app.window(win).and_then(|w| w.active) else { return true };
+    app.session.tabs.get(&tab).is_none_or(|t| t.url.is_empty() || t.url == "about:blank" || t.url.starts_with("atlas://newtab"))
 }
 
 pub fn before_select(app: &mut App, win: Id, tab: Id) {
