@@ -233,6 +233,10 @@ kbd + kbd { margin-left: 4px; }
             <div class="text"><div class="label">Import from Arc</div><div class="desc" id="arc-desc">Brings over your pinned tabs, folders and favorites.</div></div>
             <button class="btn" id="import-arc">Import</button>
           </div>
+          <div class="item" data-k="import search browser cookies logins history tabs">
+            <div class="text"><div class="label">Import from Search</div><div class="desc" id="search-desc">Brings over your logins, cookies, history, pinned tabs and folders.</div></div>
+            <button class="btn" id="import-search">Import</button>
+          </div>
         </div>
       </section>
 
@@ -326,6 +330,11 @@ on('cleared', () => {
   toast('Browsing data cleared');
 });
 
+$('#import-search').onclick = () => {
+  $('#import-search').disabled = true;
+  send('command', { name: 'importSearch' });
+};
+
 $('#import-arc').onclick = () => {
   $('#import-arc').disabled = true;
   send('command', { name: 'importArc' });
@@ -401,6 +410,8 @@ on('settings', (m) => {
   if (md) md.onclick = () => send('command', { name: 'setDefaultBrowser' });
   $('#import-arc').disabled = !m.arc;
   $('#arc-desc').textContent = m.arc ? 'Brings over your pinned tabs, folders and favorites.' : "Arc's sidebar data wasn't found on this Mac.";
+  $('#import-search').disabled = !m.searchApp;
+  $('#search-desc').textContent = m.searchApp ? 'Brings over your logins, cookies, history, pinned tabs and folders.' : "Search's data wasn't found on this Mac.";
   $('#version').textContent = `Version ${m.version}`;
   filter();
   if (!st.ready) {

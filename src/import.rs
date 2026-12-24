@@ -201,6 +201,9 @@ pub fn import_arc(app: &mut App) -> Result<Summary, String> {
 }
 
 pub fn command(app: &mut App, win: Option<Id>, name: &str, _arg: &Value) -> bool {
+    if crate::searchimport::command(app, win, name) {
+        return true;
+    }
     if name != "importArc" {
         return false;
     }

@@ -157,6 +157,7 @@ pub fn settings_state(app: &App) -> Value {
         "version": env!("CARGO_PKG_VERSION"),
         "isDefault": is_default_browser(),
         "arc": crate::import::arc_sidebar_path().exists(),
+        "searchApp": crate::searchimport::available(),
     })
 }
 
@@ -183,7 +184,7 @@ fn settings_op(app: &mut App, tab: Id, op: &str, p: &Value) {
             let name = p["name"].as_str().unwrap_or("").to_string();
             let win = window_of(app, tab);
             app.command(win, &name, &p["arg"]);
-            if name == "importArc" {
+            if name == "importArc" || name == "importSearch" {
                 if let Some(w) = win {
                     app.select_tab(w, tab);
                 }

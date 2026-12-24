@@ -72,6 +72,10 @@ pub fn record(url: &str, title: &str) {
     with(|s| s.record(url, title, crate::util::now_ms()))
 }
 
+pub fn import(visits: &[crate::searchimport::Visit]) -> usize {
+    with(|s| s.import(visits))
+}
+
 pub fn update_title(url: &str, title: &str) {
     with(|s| s.update_title(url, title))
 }
@@ -308,6 +312,38 @@ impl Store {
             db.prepare_cached("INSERT INTO visits (url_id, time, typed) VALUES (?1, ?2, ?3)")?
                 .execute(params![id, now as i64, typed as i64])?;
             Ok(())
+        })
+    }
+
+    pub fn import(&self, visits: &[crate::searchimport::Visit]) -> rusqlite::Result<usize> {
+        self.atomic(|db| {
+            let mut n = 0;
+            for v in visits.iter().filter(|v| recordable(&v.url)) {
+                let score = visit_score(v.last_ms, false) + (v.count as f64).ln();
+                let existing: Option<(i64, f64)> = db
+                    .prepare_cached("SELECT id, frecency FROM urls WHERE url = ?1")?
+                    .query_row([&v.url], |r| Ok((r.get(0)?, r.get(1)?)))
+                    .optional()?;
+                match existing {
+                    Some((id, f)) => {
+                        db.prepare_cached(
+                            "UPDATE urls SET visit_count = MAX(visit_count, ?2), last_visit = MAX(last_visit, ?3), frecency = ?4,
+                             title = CASE WHEN title = '' THEN ?5 ELSE title END WHERE id = ?1",
+                        )?
+                        .execute(params![id, v.count as i64, v.last_ms as i64, f.max(score), v.title])?;
+                    }
+                    None => {
+                        db.prepare_cached(
+                            "INSERT INTO urls (url, bare, title, visit_count, typed_count, last_visit, frecency) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6)",
+                        )?
+                        .execute(params![v.url, bare(&v.url), v.title, v.count as i64, v.last_ms as i64, score])?;
+                        db.prepare_cached("INSERT INTO visits (url_id, time, typed) VALUES (?1, ?2, 0)")?
+                            .execute(params![db.last_insert_rowid(), v.last_ms as i64])?;
+                        n += 1;
+                    }
+                }
+            }
+            Ok(n)
         })
     }
 

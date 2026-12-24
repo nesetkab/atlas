@@ -184,6 +184,7 @@ pub fn install(mtm: MainThreadMarker) {
             Cmd("Print…", "print", "p", CMD),
             Sep,
             Cmd("Import from Arc…", "importArc", "", 0),
+            Cmd("Import from Search…", "importSearch", "", 0),
         ],
     );
     add_submenu(mtm, &bar, &file);

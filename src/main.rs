@@ -32,6 +32,7 @@ mod prompt;
 mod quit;
 mod scheme;
 mod search;
+mod searchimport;
 mod source;
 mod sidebar;
 mod state;
@@ -45,5 +46,6 @@ mod window;
 
 fn main() {
     bench::mark("main");
+    searchimport::finish_pending();
     app::run();
 }
