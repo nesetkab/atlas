@@ -820,6 +820,11 @@ impl App {
         if self.is_private(tab) && !matches!(to, Location::Unpinned { .. }) {
             return;
         }
+        if let Location::Unpinned { space, .. } | Location::Pinned { space, .. } = to {
+            if self.session.space(space).is_none() {
+                return;
+            }
+        }
         let pinned_before = self.session.is_pinned(tab);
         let Some(from) = self.session.detach(tab) else { return };
         let mut to = to;
