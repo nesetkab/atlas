@@ -29,6 +29,7 @@ mod pages;
 mod passwords;
 mod pdfedit;
 mod prompt;
+mod quit;
 mod scheme;
 mod search;
 mod source;

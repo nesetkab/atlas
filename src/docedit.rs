@@ -217,6 +217,10 @@ pub fn tick(app: &App) {
     NEW_PATHS.with(|n| n.borrow_mut().retain(|t, _| app.session.tabs.contains_key(t)));
 }
 
+pub fn unsaved() -> Vec<Id> {
+    DIRTY.with(|d| d.borrow().iter().copied().collect())
+}
+
 pub fn guard_close(app: &mut App, tab: Id) -> bool {
     if !DIRTY.with(|d| d.borrow().contains(&tab)) {
         return false;

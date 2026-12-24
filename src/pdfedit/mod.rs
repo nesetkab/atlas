@@ -1044,6 +1044,16 @@ pub fn save(app: &mut App, tab: Id, then_close: bool) {
     }
 }
 
+pub fn unsaved() -> Vec<Id> {
+    let tabs: Vec<Id> = EDITORS.with(|e| e.borrow().keys().copied().collect());
+    for t in &tabs {
+        if let Some(c) = canvas(*t) {
+            c.commit_edit();
+        }
+    }
+    tabs.into_iter().filter(|t| with(*t, |e| e.dirty).unwrap_or(false)).collect()
+}
+
 pub fn guard_close(app: &mut App, tab: Id) -> bool {
     if let Some(c) = canvas(tab) {
         c.commit_edit();
