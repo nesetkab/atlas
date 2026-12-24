@@ -237,7 +237,12 @@ fn clear_data(app: &mut App, tab: Id, p: &Value) {
         let block = RcBlock::new(move || {
             pending.set(pending.get() - 1);
             if pending.get() == 0 {
-                dispatch(Event::Async(Box::new(move |app: &mut App| send(app, tab, json!({ "type": "cleared" })))));
+                dispatch(Event::Async(Box::new(move |app: &mut App| {
+                    if site {
+                        crate::sessioncookies::snapshot(app.mtm);
+                    }
+                    send(app, tab, json!({ "type": "cleared" }));
+                })));
             }
         });
         unsafe { ds.removeDataOfTypes_modifiedSince_completionHandler(&set, &date, &block) };
