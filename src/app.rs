@@ -394,6 +394,7 @@ impl App {
             "active": w.active,
             "split": w.split,
             "sidebarVisible": w.sidebar_visible,
+            "onTop": w.window.level() > 0,
             "overlay": w.overlay,
             "fullscreen": w.is_fullscreen(),
             "lights": w.lights_width(),

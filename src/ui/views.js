@@ -7,6 +7,7 @@
     lock: '<svg viewBox="0 0 16 16" class="vlock"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>',
     expand: '<svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></svg>',
     close: '<svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg>',
+    pin: '<svg viewBox="0 0 16 16"><path d="M6 2.5h4l-.5 4 2 2v1h-7v-1l2-2z"/><path d="M8 9.5V14"/></svg>',
   };
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -60,7 +61,8 @@
     const secure = (t.url || '').startsWith('https:');
     const loading = !!t.loading;
     const progress = loading ? Math.max(8, (t.progress || 0) * 100) : 0;
-    const sig = [k, h, secure, t.back, t.forward, loading, Math.round(progress)].join('|');
+    const onTop = !!S.win.onTop;
+    const sig = [k, h, secure, t.back, t.forward, loading, Math.round(progress), onTop].join('|');
     if (sig === barSig) return;
     barSig = sig;
     if (k === 'popup') {
@@ -76,6 +78,7 @@
       `<div class="vbar-grow" data-drag></div>` +
       `<button class="vbar-host" data-vcmd="openLocation" title="${esc(t.url || '')}">${secure ? VI.lock : ''}<span>${esc(h || 'Search or Enter URL')}</span></button>` +
       `<div class="vbar-grow" data-drag></div>` +
+      `<button class="vbtn${onTop ? ' on' : ''}" data-vcmd="toggleOnTop" title="${onTop ? 'Stop keeping on top' : 'Keep on top of other windows'}">${VI.pin}</button>` +
       `<button class="vbar-open" data-vui="littleToMain" title="Move to the main window (⌘O)"${t.url ? '' : ' disabled'}>${VI.expand}<span>Open in Atlas</span></button>` +
       `<button class="vbtn" data-vcmd="closeWindow" title="Close (⌘W)">${VI.close}</button>` +
       `<div class="vbar-progress${loading ? ' on' : ''}" style="width:${progress}%"></div>`;

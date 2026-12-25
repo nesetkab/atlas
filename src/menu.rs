@@ -32,7 +32,12 @@ define_class!(
 
         #[unsafe(method(validateMenuItem:))]
         fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
-            let open_file = item.representedObject().and_then(|o| o.downcast_ref::<NSString>().map(|s| s.to_string())).is_some_and(|s| s == "openFile");
+            let command = item.representedObject().and_then(|o| o.downcast_ref::<NSString>().map(|s| s.to_string())).unwrap_or_default();
+            if command == "toggleOnTop" {
+                let on = NSApplication::sharedApplication(self.mtm()).keyWindow().is_some_and(|w| w.level() > 0);
+                item.setState(if on { 1 } else { 0 });
+            }
+            let open_file = command == "openFile";
             if open_file {
                 let little = crate::app::key_window_kind() == Some(crate::window::WindowKind::Little);
                 item.setTitle(&ns(if little { "Open in Atlas" } else { "Open File…" }));
@@ -412,6 +417,7 @@ pub fn install(mtm: MainThreadMarker) {
             Sys("Minimize", sel!(performMiniaturize:), "m", CMD),
             Sys("Zoom", sel!(performZoom:), "", 0),
             Sep,
+            Cmd("Keep Window on Top", "toggleOnTop", "", 0),
             Cmd("Show or Hide Little Atlas", "toggleLittle", "", 0),
             Sep,
             Sys("Bring All to Front", sel!(arrangeInFront:), "", 0),

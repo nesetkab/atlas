@@ -5,6 +5,7 @@ const COMMANDS = [
   { name: 'New Private Tab', cmd: 'newPrivateTab', k: '⇧⌘N' },
   { name: 'New Little Atlas', cmd: 'littleArc', k: '⌥⌘N' },
   { name: 'Show or Hide Little Atlas', cmd: 'toggleLittle' },
+  { name: 'Keep Window on Top', cmd: 'toggleOnTop' },
   { name: 'Copy URL', cmd: 'copyUrl', k: '⇧⌘C' },
   { name: 'Toggle Sidebar', cmd: 'toggleSidebar', k: '⌘S' },
   { name: 'Pin / Unpin Tab', cmd: 'togglePin', k: '⌘D' },

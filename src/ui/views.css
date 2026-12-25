@@ -50,6 +50,7 @@ body.vk-popup .sidebar, body.vk-popup .peekzone { display: none !important; }
 .vbtn { width: 28px; color: var(--fg-2, rgba(29, 31, 36, 0.62)); }
 .vbtn:hover:not([disabled]), .vbar-host:hover, .vbar-open:hover:not([disabled]) { background: var(--hover, rgba(255, 255, 255, 0.38)); color: var(--fg, #1d1f24); }
 .vbtn[disabled] { opacity: 0.35; }
+.vbtn.on { color: var(--accent, #7c5cff); }
 .vbar svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .vbar svg.vlock { width: 12px; height: 12px; stroke-width: 1.5; opacity: 0.7; }
 

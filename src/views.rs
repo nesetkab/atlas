@@ -313,6 +313,16 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
             toggle_little(app);
             return true;
         }
+        "toggleOnTop" => {
+            if let Some(w) = win.and_then(|w| app.window(w)) {
+                let on = w.window.level() == 0;
+                w.window.setLevel(if on { 3 } else { 0 });
+                let id = w.id;
+                crate::hud::toast(app, id, if on { "Window stays on top" } else { "Window no longer on top" });
+                app.mark_full();
+            }
+            return true;
+        }
         "openFile" => {
             match win.filter(|w| app.window(*w).is_some_and(|w| w.kind == WindowKind::Little)) {
                 Some(w) => little_to_main(app, w),
@@ -822,7 +832,8 @@ pub fn saved_little(app: &App) -> Vec<SavedLittle> {
             }
             let f = w.window.frame();
             let hidden = !w.window.isVisible() || w.window.isMiniaturized();
-            Some(SavedLittle { frame: [f.origin.x, f.origin.y, f.size.width, f.size.height], tab: t.clone(), hidden })
+            let on_top = w.window.level() > 0;
+            Some(SavedLittle { frame: [f.origin.x, f.origin.y, f.size.width, f.size.height], tab: t.clone(), hidden, on_top })
         })
         .collect()
 }
@@ -844,8 +855,11 @@ pub fn restore_little(app: &mut App) {
             w.active = Some(id);
         }
         app.layout(win);
-        if saved.hidden {
-            if let Some(w) = app.window(win) {
+        if let Some(w) = app.window(win) {
+            if saved.on_top {
+                w.window.setLevel(3);
+            }
+            if saved.hidden {
                 w.window.orderOut(None);
             }
         }

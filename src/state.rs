@@ -138,6 +138,7 @@ pub struct SavedLittle {
     pub frame: [f64; 4],
     pub tab: TabData,
     pub hidden: bool,
+    pub on_top: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
