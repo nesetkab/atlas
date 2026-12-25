@@ -104,7 +104,7 @@ pub fn show(app: &mut App, win: Id, tab: Id, spec: Spec, on: impl FnOnce(&mut Ap
     let t = target(mtm);
     let mut x = WIDTH - PAD;
     let bh = 24.0;
-    for (i, name) in spec.buttons.iter().enumerate().rev() {
+    for (i, name) in spec.buttons.iter().enumerate() {
         let b = unsafe { NSButton::buttonWithTitle_target_action(&ns(name), Some(&t as &AnyObject), Some(sel!(promptChoose:)), mtm) };
         b.setBezelStyle(NSBezelStyle::Push);
         b.setControlSize(NSControlSize::Small);
