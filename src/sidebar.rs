@@ -36,6 +36,7 @@ thread_local! {
 
 enum M {
     Item(String, &'static str, Value),
+    Sub(String, Vec<M>),
     Sep,
 }
 
@@ -50,6 +51,12 @@ fn build_menu(mtm: MainThreadMarker, items: &[M]) -> Retained<NSMenu> {
     for it in items {
         let mi = match it {
             M::Sep => NSMenuItem::separatorItem(mtm),
+            M::Sub(label, items) => {
+                let mi = NSMenuItem::new(mtm);
+                mi.setTitle(&ns(label));
+                mi.setSubmenu(Some(&build_menu(mtm, items)));
+                mi
+            }
             M::Item(label, name, arg) => {
                 let mi = unsafe {
                     NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(mtm), &ns(label), Some(sel!(atlasContext:)), &ns(""))
@@ -94,6 +101,12 @@ fn tab_menu(app: &App, tab: Id) -> Vec<M> {
         }
     }
     out.push(item("Duplicate", "duplicateTab", json!(tab)));
+    if t.url.starts_with("http") {
+        let browsers: Vec<M> = crate::otherbrowsers::installed().into_iter().map(|(name, id)| item(name, "openInBrowser", json!({ "tab": tab, "bundle": id }))).collect();
+        if !browsers.is_empty() {
+            out.push(M::Sub("Open in".into(), browsers));
+        }
+    }
     if (pinned || fav) && loaded && !shown {
         out.push(item("Unload", "unloadTab", json!(tab)));
     }
@@ -336,6 +349,12 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
         "renameFolder" => {
             if let Some(id) = arg.as_u64() {
                 tell(app, win, "renameFolder", json!(id));
+            }
+        }
+        "openInBrowser" => {
+            let url = arg["tab"].as_u64().and_then(|t| app.session.tabs.get(&t)).map(|t| t.url.clone());
+            if let (Some(url), Some(bundle)) = (url, arg["bundle"].as_str()) {
+                crate::otherbrowsers::open(&url, bundle);
             }
         }
         "toggleAwake" => {

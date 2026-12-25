@@ -31,6 +31,7 @@ mod minip;
 mod notify;
 mod mru;
 mod onboard;
+mod otherbrowsers;
 mod pages;
 mod passwords;
 mod pdfedit;
