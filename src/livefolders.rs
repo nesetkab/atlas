@@ -88,6 +88,19 @@ fn atom_link(block: &str) -> Option<String> {
     best
 }
 
+pub fn parse_json(text: &str) -> Vec<Item> {
+    let Ok(serde_json::Value::Array(list)) = serde_json::from_str::<serde_json::Value>(text) else { return Vec::new() };
+    list.iter()
+        .filter_map(|v| {
+            let link = v["html_url"].as_str().or(v["url"].as_str())?.to_string();
+            let title = v["title"].as_str().unwrap_or("").to_string();
+            let number = v["number"].as_u64().map(|n| format!("#{n} ")).unwrap_or_default();
+            link.starts_with("http").then(|| Item { title: format!("{number}{title}"), link })
+        })
+        .take(MAX_ITEMS)
+        .collect()
+}
+
 pub fn parse(xml: &str) -> Vec<Item> {
     let (open, close) = if xml.contains("<entry") { ("<entry", "</entry>") } else { ("<item", "</item>") };
     let mut items = Vec::new();
@@ -109,7 +122,22 @@ pub fn parse(xml: &str) -> Vec<Item> {
     items
 }
 
+pub fn github_repo(url: &str) -> Option<(String, String)> {
+    let rest = url.strip_prefix("https://github.com/")?;
+    let mut parts = rest.split(['/', '?', '#']).filter(|p| !p.is_empty());
+    let (owner, repo) = (parts.next()?, parts.next()?);
+    let reserved = ["settings", "orgs", "marketplace", "explore", "topics", "notifications", "login", "search", "pulls", "issues", "sponsors", "features"];
+    (!reserved.contains(&owner)).then(|| (owner.to_string(), repo.trim_end_matches(".git").to_string()))
+}
+
 pub fn create_from_tab(app: &mut App, win: Id, tab: Id) {
+    let page = app.session.tabs.get(&tab).map(|t| t.url.clone()).unwrap_or_default();
+    if let Some((owner, repo)) = github_repo(&page) {
+        let icon = app.session.tabs.get(&tab).and_then(|t| t.favicon.clone());
+        let feed = format!("https://api.github.com/repos/{owner}/{repo}/pulls?state=open&per_page={MAX_ITEMS}");
+        add(app, win, format!("{repo} pull requests"), feed, icon);
+        return;
+    }
     let Some(wv) = app.runtime.get(&tab).and_then(|r| r.webview.clone()) else {
         crate::hud::toast(app, win, "Open the site first");
         return;
@@ -198,7 +226,10 @@ fn fetch(folder: Id, feed: String) {
         let status = unsafe { resp.as_ref() }.and_then(|r| r.downcast_ref::<NSHTTPURLResponse>()).map_or(0, |r| r.statusCode());
         let items = unsafe { data.as_ref() }
             .filter(|_| err.is_null() && (200..300).contains(&status))
-            .map(|d| parse(&String::from_utf8_lossy(&d.to_vec())))
+            .map(|d| {
+                let text = String::from_utf8_lossy(&d.to_vec()).into_owned();
+                if text.trim_start().starts_with('[') { parse_json(&text) } else { parse(&text) }
+            })
             .unwrap_or_default();
         let items: Vec<(String, String)> = items.into_iter().map(|i| (i.title, i.link)).collect();
         on_main(Box::new(move || dispatch(Event::Async(Box::new(move |app: &mut App| apply(app, folder, items))))));
@@ -276,6 +307,12 @@ mod tests {
         assert_eq!(items[0].link, "https://yt.com/watch?v=1&x=2");
         assert_eq!(items[1].link, "https://yt.com/2");
         assert_eq!(site_name("Daily Notes | Blog"), "Daily Notes");
+        assert_eq!(github_repo("https://github.com/rust-lang/rust/pulls"), Some(("rust-lang".into(), "rust".into())));
+        assert_eq!(github_repo("https://github.com/settings/profile"), None);
+        assert_eq!(github_repo("https://github.com/nesetkab"), None);
+        let prs = parse_json(r#"[{"number":7,"title":"Fix it","html_url":"https://github.com/a/b/pull/7"}]"#);
+        assert_eq!(prs[0].title, "#7 Fix it");
+        assert_eq!(prs[0].link, "https://github.com/a/b/pull/7");
         assert_eq!(site_name("The Verge"), "The Verge");
     }
 }
