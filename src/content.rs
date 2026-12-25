@@ -4,9 +4,9 @@ use crate::util::{host_of, ns, nsurl};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObjectProtocol};
-use objc2::{msg_send, sel, MainThreadMarker};
-use objc2_app_kit::{NSPrintInfo, NSPrintingPaginationMode};
-use objc2_foundation::{NSError, NSNumber, NSString};
+use objc2::{msg_send, sel, AnyThread, MainThreadMarker};
+use objc2_app_kit::{NSPrintInfo, NSPrintingPaginationMode, NSSharingServicePicker};
+use objc2_foundation::{NSArray, NSError, NSNumber, NSPoint, NSRect, NSRectEdge, NSSize, NSString};
 use objc2_web_kit::{WKContentWorld, WKWebView};
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -149,6 +149,11 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
                 print(app, win, t);
             }
         }
+        "share" => {
+            if let Some(t) = active {
+                share(app, win, t);
+            }
+        }
         "save" => {
             let web = |t: &Id| app.session.tabs.get(t).is_some_and(|d| d.url.starts_with("http") || d.url.starts_with("file:"));
             if let Some(t) = active.filter(web) {
@@ -260,6 +265,26 @@ fn print(app: &App, win: Id, tab: Id) {
         }
         op.runOperationModalForWindow_delegate_didRunSelector_contextInfo(&w.window, None, None, std::ptr::null_mut());
     }
+}
+
+fn share(app: &App, win: Id, tab: Id) {
+    let (Some(w), Some(data)) = (app.window(win), app.session.tabs.get(&tab)) else { return };
+    if !data.url.starts_with("http") {
+        return;
+    }
+    let Some(url) = nsurl(&data.url) else { return };
+    let items = NSArray::from_retained_slice(&[Retained::into_super(Retained::into_super(url))]);
+    let picker = unsafe { NSSharingServicePicker::initWithItems(NSSharingServicePicker::alloc(), &items) };
+    let bounds = w.root.bounds();
+    let (sw, right) = (app.session.settings.sidebar_width, app.session.settings.sidebar_right);
+    let rect = if w.kind == crate::window::WindowKind::Normal && w.sidebar_visible {
+        let x = if right { bounds.size.width - sw } else { 0.0 };
+        NSRect::new(NSPoint::new(x + 12.0, 44.0), NSSize::new(sw - 24.0, 32.0))
+    } else {
+        let c = w.content_rect(sw, right);
+        NSRect::new(NSPoint::new(c.origin.x + c.size.width / 2.0 - 20.0, c.origin.y), NSSize::new(40.0, 1.0))
+    };
+    picker.showRelativeToRect_ofView_preferredEdge(rect, &w.root, NSRectEdge::MaxY);
 }
 
 fn inspector(wv: &WKWebView) {
