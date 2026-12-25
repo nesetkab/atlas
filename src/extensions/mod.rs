@@ -33,6 +33,7 @@ pub struct Record {
     pub granted_patterns: Vec<String>,
     pub denied: Vec<String>,
     pub denied_patterns: Vec<String>,
+    pub held: String,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -324,6 +325,11 @@ fn unload(id: &str) {
         let _ = unsafe { c.unloadExtensionContext_error(&ctx) };
     }
     ui::invalidate(id);
+}
+
+fn background_failed(id: &str) -> bool {
+    let failed = format!("WKWebExtensionContextErrorDomain Code={}", WKWebExtensionContextError::BackgroundContentFailedToLoad.0);
+    context(id).is_some_and(|c| unsafe { c.errors() }.iter().any(|e| describe(&e).contains(&failed)))
 }
 
 fn refresh() {
