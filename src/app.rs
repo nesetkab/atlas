@@ -1261,6 +1261,9 @@ impl App {
                 self.set_overlay(w, true);
             } else if name == "littleArc" || name == "openFile" {
                 crate::features::command(self, None, name, arg);
+            } else if matches!(name, "reopenClosed" | "settings" | "shortcuts" | "history" | "downloads" | "archive" | "newNote") {
+                let w = self.open_window(WindowKind::Normal, self.session.main_space());
+                self.command(Some(w), name, arg);
             }
             return;
         };
