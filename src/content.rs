@@ -149,6 +149,12 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
                 print(app, win, t);
             }
         }
+        "save" => {
+            let web = |t: &Id| app.session.tabs.get(t).is_some_and(|d| d.url.starts_with("http") || d.url.starts_with("file:"));
+            if let Some(t) = active.filter(web) {
+                crate::savepage::save(app, win, t);
+            }
+        }
         "inspector" => {
             if let Some(wv) = active.and_then(|t| webview(app, t)) {
                 inspector(&wv);

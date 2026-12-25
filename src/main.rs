@@ -33,6 +33,7 @@ mod passwords;
 mod pdfedit;
 mod prompt;
 mod quit;
+mod savepage;
 mod scheme;
 mod search;
 mod searchimport;
