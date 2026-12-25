@@ -262,7 +262,7 @@ define_class!(
                         return;
                     }
                     let size = self.ivars().text_size.get();
-                    let empty = text_size("", size);
+                    let empty = text_size("", size, None);
                     let a = free_text(NSRect::new(NSPoint::new(pp.x, pp.y - empty.height / 2.0), empty), &swatch(self.color_for(Tool::Text), 1.0), size);
                     unsafe { page.addAnnotation(&a) };
                     self.set_tool(Tool::Select);
@@ -335,7 +335,7 @@ define_class!(
                         let scale = (r.size.height / d.orig.size.height.max(1.0)).max(r.size.width / d.orig.size.width.max(1.0));
                         let size = (d.font * scale).clamp(6.0, 96.0).round();
                         let content = unsafe { d.annot.contents() }.map(|c| c.to_string()).unwrap_or_default();
-                        let fit = text_size(&content, size);
+                        let fit = text_size(&content, size, Some(wrap_limit(&d.annot, &d.page)));
                         let top = d.orig.origin.y + d.orig.size.height;
                         unsafe {
                             d.annot.setFont(Some(&NSFont::systemFontOfSize(size)));
@@ -432,21 +432,61 @@ pub fn font_size_of(a: &PDFAnnotation) -> f64 {
     unsafe { a.font() }.map(|f| f.pointSize()).unwrap_or(DEFAULT_TEXT_SIZE)
 }
 
-fn measure(text: &str, size: f64) -> (f64, f64) {
-    use objc2_app_kit::NSStringDrawing;
+const WRAP_INSET: f64 = 4.0;
+const LINE_PITCH: f64 = 1.25;
+const PAGE_MARGIN: f64 = 8.0;
+
+fn measure(text: &str, size: f64, wrap: Option<f64>) -> (f64, f64) {
+    use objc2_app_kit::{NSStringDrawing, NSStringDrawingOptions, NSStringNSExtendedStringDrawing};
     let font = NSFont::systemFontOfSize(size);
     let keys = [unsafe { objc2_app_kit::NSFontAttributeName }];
     let vals: [&AnyObject; 1] = [font.as_ref()];
     let attrs = objc2_foundation::NSDictionary::from_slices(&keys, &vals);
+    let one = unsafe { ns("X").boundingRectWithSize_options_attributes_context(NSSize::new(1.0e6, 1.0e6), NSStringDrawingOptions::UsesLineFragmentOrigin, Some(&attrs), None) }.size.height.max(1.0);
     let mut w: f64 = 0.0;
     let mut lines = 0.0;
     for line in text.split('\n') {
-        let s = unsafe { ns(if line.is_empty() { " " } else { line }).sizeWithAttributes(Some(&attrs)) };
-        w = w.max(s.width);
-        lines += 1.0;
+        let line = ns(if line.is_empty() { " " } else { line });
+        let s = unsafe { line.sizeWithAttributes(Some(&attrs)) };
+        match wrap.filter(|lim| s.width > *lim) {
+            Some(lim) => {
+                let r = unsafe { line.boundingRectWithSize_options_attributes_context(NSSize::new(lim, 1.0e6), NSStringDrawingOptions::UsesLineFragmentOrigin, Some(&attrs), None) };
+                w = w.max(r.size.width.min(lim));
+                lines += (r.size.height / one).round().max(1.0);
+            }
+            None => {
+                w = w.max(s.width);
+                lines += 1.0;
+            }
+        }
     }
-    let lh = font.ascender() - font.descender() + font.leading();
-    (w, lh * lines)
+    (w, line_height(&font) + (lines - 1.0).max(0.0) * size * LINE_PITCH)
+}
+
+fn line_height(font: &NSFont) -> f64 {
+    font.ascender() - font.descender() + font.leading()
+}
+
+fn match_pitch(tv: &NSTextView, font: &NSFont) {
+    let natural = unsafe { tv.layoutManager() }.map(|m| m.defaultLineHeightForFont(font)).unwrap_or_else(|| line_height(font));
+    let spacing = (font.pointSize() * LINE_PITCH - natural).max(0.0);
+    let style = objc2_app_kit::NSMutableParagraphStyle::new();
+    style.setLineSpacing(spacing);
+    tv.setDefaultParagraphStyle(Some(&style));
+    if let Some(storage) = unsafe { tv.textStorage() } {
+        let range = objc2_foundation::NSRange::new(0, storage.length());
+        unsafe { storage.addAttribute_value_range(objc2_app_kit::NSParagraphStyleAttributeName, &style, range) };
+    }
+    let color = tv.textColor().unwrap_or_else(NSColor::clearColor);
+    let keys = [unsafe { objc2_app_kit::NSFontAttributeName }, unsafe { objc2_app_kit::NSParagraphStyleAttributeName }, unsafe { objc2_app_kit::NSForegroundColorAttributeName }];
+    let vals: [&AnyObject; 3] = [font.as_ref(), style.as_ref(), color.as_ref()];
+    unsafe { tv.setTypingAttributes(&objc2_foundation::NSDictionary::from_slices(&keys, &vals)) };
+}
+
+pub fn wrap_limit(a: &PDFAnnotation, page: &PDFPage) -> f64 {
+    let pb = unsafe { page.boundsForBox(objc2_pdf_kit::PDFDisplayBox::CropBox) };
+    let left = unsafe { a.bounds() }.origin.x;
+    (pb.origin.x + pb.size.width - PAGE_MARGIN - left - WRAP_INSET).max(font_size_of(a) * 3.0)
 }
 
 pub fn visible_rect(a: &PDFAnnotation) -> NSRect {
@@ -456,14 +496,16 @@ pub fn visible_rect(a: &PDFAnnotation) -> NSRect {
     }
     let pt = font_size_of(a);
     let text = unsafe { a.contents() }.map(|c| c.to_string()).unwrap_or_default();
-    let (w, h) = measure(&text, pt);
+    let (w, h) = measure(&text, pt, Some(b.size.width - WRAP_INSET));
     let top = b.origin.y + b.size.height - (2.86 + pt * 0.08);
     NSRect::new(NSPoint::new(b.origin.x + 1.85, top - h), NSSize::new(w, h))
 }
 
-pub fn text_size(text: &str, size: f64) -> NSSize {
-    let (w, h) = measure(text, size);
-    NSSize::new((w + size).ceil().max(size * 3.0), (h + size * 0.4).ceil())
+pub fn text_size(text: &str, size: f64, limit: Option<f64>) -> NSSize {
+    let (w, h) = measure(text, size, limit);
+    let width = (w + size).ceil().max(size * 3.0);
+    let width = limit.map_or(width, |lim| width.min(lim + WRAP_INSET));
+    NSSize::new(width, (h + size * 0.4).ceil())
 }
 
 fn resized(orig: NSRect, dx: f64, dy: f64, keep_aspect: bool) -> NSRect {
@@ -539,7 +581,9 @@ impl Canvas {
         let editing = self.ivars().edit.borrow().as_ref().filter(|e| is_free_text(&e.annot)).map(|e| (e.view.clone(), e.annot.clone()));
         if let Some((tv, a)) = editing {
             unsafe { a.setFont(Some(&NSFont::systemFontOfSize(size))) };
-            tv.setFont(Some(&self.screen_font(size)));
+            let font = self.screen_font(size);
+            tv.setFont(Some(&font));
+            match_pitch(&tv, &font);
             self.fit_edit();
             return;
         }
@@ -551,7 +595,7 @@ impl Canvas {
         }
         let before = unsafe { a.bounds() };
         let text = unsafe { a.contents() }.map(|c| c.to_string()).unwrap_or_default();
-        let fit = text_size(&text, size);
+        let fit = text_size(&text, size, Some(wrap_limit(&a, &page)));
         let top = before.origin.y + before.size.height;
         let after = NSRect::new(NSPoint::new(before.origin.x, top - fit.height), fit);
         unsafe {
@@ -793,6 +837,7 @@ impl Canvas {
         } else {
             tv.setDrawsBackground(false);
             tv.setTextContainerInset(NSSize::new(EDIT_PAD.0, EDIT_PAD.1));
+            match_pitch(&tv, &font);
             if let Some(c) = unsafe { tv.textContainer() } {
                 c.setLineFragmentPadding(0.0);
                 c.setWidthTracksTextView(false);
@@ -822,7 +867,7 @@ impl Canvas {
 
     fn live_bounds(&self, tv: &NSTextView, a: &PDFAnnotation, page: &PDFPage, text: &str) -> NSRect {
         let pt = font_size_of(a);
-        let size = text_size(text, pt);
+        let size = text_size(text, pt, Some(wrap_limit(a, page)));
         let f = tv.frame();
         let inner = NSRect::new(NSPoint::new(f.origin.x + EDIT_PAD.0, f.origin.y + EDIT_PAD.1), NSSize::new(f.size.width - EDIT_PAD.0 * 2.0, f.size.height - EDIT_PAD.1 * 2.0));
         let fallback = unsafe { a.bounds() };
@@ -843,13 +888,24 @@ impl Canvas {
     }
 
     pub fn fit_edit(&self) {
-        let Some((tv, a)) = self.ivars().edit.borrow().as_ref().filter(|e| !is_note(&e.annot)).map(|e| (e.view.clone(), e.annot.clone())) else { return };
+        let Some((tv, a, page)) = self.ivars().edit.borrow().as_ref().filter(|e| !is_note(&e.annot)).map(|e| (e.view.clone(), e.annot.clone(), e.page.clone())) else { return };
         let Some(doc_view) = (unsafe { self.documentView() }) else { return };
         let zoom = doc_view.convertSize_toView(NSSize::new(1.0, 1.0), Some(self)).width.max(0.01);
         let k = unsafe { self.scaleFactor() } / zoom;
         let pt = font_size_of(&a);
-        let (w, h) = measure(&tv.string().to_string(), pt);
-        let size = NSSize::new((w.max(pt * 2.0) * k).ceil() + EDIT_PAD.0 * 2.0 - 2.0, (h * k).ceil() + EDIT_PAD.1 * 2.0);
+        let text = tv.string().to_string();
+        let lim = wrap_limit(&a, &page);
+        let natural = measure(&text, pt, None).0;
+        let wrapped = natural > lim;
+        let (w, h) = measure(&text, pt, Some(lim));
+        if let Some(c) = unsafe { tv.textContainer() } {
+            let width = if wrapped { lim * k } else { 1.0e6 };
+            if (c.containerSize().width - width).abs() > 0.5 {
+                c.setContainerSize(NSSize::new(width, 1.0e6));
+            }
+        }
+        let shown = if wrapped { lim } else { w.max(pt * 2.0) };
+        let size = NSSize::new((shown * k).ceil() + EDIT_PAD.0 * 2.0 - 2.0, (h * k).ceil() + EDIT_PAD.1 * 2.0);
         let f = tv.frame();
         let y = if doc_view.isFlipped() { f.origin.y } else { f.origin.y + f.size.height - size.height };
         let next = NSRect::new(NSPoint::new(f.origin.x, y), size);
