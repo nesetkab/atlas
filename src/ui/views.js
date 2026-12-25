@@ -125,5 +125,9 @@
   atlasExt.splitPick = () => {
     const input = document.getElementById('pinput');
     if (input) input.placeholder = 'Add a tab to Split View…';
+    if (S.palette) {
+      S.palette.pick = true;
+      renderResults();
+    }
   };
 })();
