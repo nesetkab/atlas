@@ -324,11 +324,14 @@ function startTabRename(id) {
   const holder = row?.querySelector('.title');
   const t = S.data.tabs[id];
   if (!holder || !t) return;
+  const peeked = S.win?.kind === 'normal' && !S.win.sidebarVisible && !document.body.classList.contains('peek');
+  if (peeked) sidebarShowPeek();
   beginRename(holder, tabTitle(t), (name) => {
     post({ t: 'setTabName', id, name });
     row._sig = '';
     return !!name;
   });
+  if (peeked) UI.renaming.after = hidePeek;
 }
 
 function beginRename(holder, value, save) {
@@ -361,6 +364,7 @@ function finishRename(commit) {
   r.input.remove();
   r.holder.style.display = '';
   releaseOverlay();
+  if (r.after) r.after();
 }
 
 function sidebarMessage(msg) {
@@ -448,7 +452,7 @@ function hidePeek() {
   releaseOverlay(240);
 }
 
-$('peekzone').addEventListener('mouseenter', () => {
+function sidebarShowPeek() {
   clearTimeout(UI.peekOut);
   if (document.body.classList.contains('peek')) return;
   clearTimeout(UI.peekCard);
@@ -457,7 +461,9 @@ $('peekzone').addEventListener('mouseenter', () => {
   document.body.offsetWidth;
   document.body.classList.add('peek');
   peekLights(true);
-});
+}
+
+$('peekzone').addEventListener('mouseenter', sidebarShowPeek);
 $('sidebar').addEventListener('mouseenter', () => clearTimeout(UI.peekOut));
 document.addEventListener('pointerdown', (e) => {
   if (document.body.classList.contains('peek') && !e.target.closest('#sidebar, #peekzone, #lib')) hidePeek();
