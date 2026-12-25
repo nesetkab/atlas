@@ -153,15 +153,17 @@ define_class!(
         }
 
         #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
-        fn action_download(&self, _webview: &WKWebView, _action: &WKNavigationAction, download: &WKDownload) {
+        fn action_download(&self, webview: &WKWebView, _action: &WKNavigationAction, download: &WKDownload) {
             crate::downloads::begin(download);
             dispatch(Event::DownloadsChanged);
+            close_if_blank(webview);
         }
 
         #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
-        fn response_download(&self, _webview: &WKWebView, _response: &WKNavigationResponse, download: &WKDownload) {
+        fn response_download(&self, webview: &WKWebView, _response: &WKNavigationResponse, download: &WKDownload) {
             crate::downloads::begin(download);
             dispatch(Event::DownloadsChanged);
+            close_if_blank(webview);
         }
 
         #[unsafe(method(webView:didFinishNavigation:))]
@@ -372,6 +374,28 @@ thread_local! {
 
 fn key(webview: &WKWebView) -> usize {
     webview as *const WKWebView as usize
+}
+
+fn close_if_blank(webview: &WKWebView) {
+    let Some(tab) = tab_for(webview) else { return };
+    if unsafe { webview.backForwardList().currentItem() }.is_some() {
+        return;
+    }
+    dispatch(Event::Async(Box::new(move |app| {
+        let opener = match app.session.locate(tab) {
+            Some(crate::state::Location::Unpinned { space, index }) if index > 0 => app.session.space(space).and_then(|s| s.unpinned.get(index - 1).copied()),
+            _ => None,
+        };
+        let shown: Vec<Id> = app.windows.iter().filter(|w| w.active == Some(tab)).map(|w| w.id).collect();
+        app.close_tab(tab);
+        app.session.closed.retain(|(d, _)| d.id != tab);
+        app.session.archived.retain(|t| t.id != tab);
+        if let Some(p) = opener {
+            for w in shown {
+                app.select_tab(w, p);
+            }
+        }
+    })));
 }
 
 pub fn tab_for(webview: &WKWebView) -> Option<Id> {
