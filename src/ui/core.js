@@ -60,6 +60,19 @@ function isBlankTab(t) {
   return !t.url || t.url === 'about:blank';
 }
 
+const PAGE_ICONS = {
+  settings: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><path d="M8 1.8v1.7M8 12.5v1.7M14.2 8h-1.7M3.5 8H1.8M12.4 3.6l-1.2 1.2M4.8 11.2l-1.2 1.2M12.4 12.4l-1.2-1.2M4.8 4.8 3.6 3.6"/><circle cx="8" cy="8" r="4.5"/></svg>',
+  library: '<svg viewBox="0 0 16 16"><path d="M8 2.5v7m-3-3 3 3 3-3"/><path d="M2.5 10v1.5A1.5 1.5 0 0 0 4 13h8a1.5 1.5 0 0 0 1.5-1.5V10"/></svg>',
+  note: '<svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12M6 8h4M6 10.5h3"/></svg>',
+};
+
+function internalIcon(url) {
+  const m = /^atlas:\/\/([a-z]+)/.exec(url || '');
+  if (!m) return '';
+  if (m[1] === 'history') return ICONS.clock;
+  return PAGE_ICONS[m[1]] || '';
+}
+
 function tabTitle(t) {
   if (!t) return '';
   if (isBlankTab(t) && (!t.title || t.title === 'blank')) return 'New Tab';
@@ -70,6 +83,8 @@ function faviconHTML(t, cls = 'favicon') {
   if (!t) return `<span class="${cls} letter">?</span>`;
   if (t.private) return `<span class="${cls} private-ico" title="Private tab">${ICONS.private}</span>`;
   if (isBlankTab(t)) return `<span class="${cls} blank-ico">${ICONS.globe}</span>`;
+  const page = internalIcon(t.url);
+  if (page) return `<span class="${cls} blank-ico">${page}</span>`;
   const letter = esc(((t.url?.startsWith('atlas:') && t.title?.replace(/^[•\s]+/, '')) || hostOf(t.url))[0]?.toUpperCase() || '•');
   if (t.favicon) return `<img class="${cls}" src="${esc(t.favicon)}" data-letter="${letter}" onerror="this.outerHTML='<span class=&quot;${cls} letter&quot;>${letter}</span>'">`;
   if (t.url && t.url.startsWith('http')) return `<img class="${cls}" src="${esc(new URL(t.url).origin)}/favicon.ico" onerror="this.outerHTML='<span class=&quot;${cls} letter&quot;>${letter}</span>'">`;
