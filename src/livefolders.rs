@@ -224,25 +224,23 @@ fn fetch(folder: Id, feed: String) {
     request.setTimeoutInterval(20.0);
     let handler = RcBlock::new(move |data: *mut NSData, resp: *mut NSURLResponse, err: *mut NSError| {
         let status = unsafe { resp.as_ref() }.and_then(|r| r.downcast_ref::<NSHTTPURLResponse>()).map_or(0, |r| r.statusCode());
-        let items = unsafe { data.as_ref() }
-            .filter(|_| err.is_null() && (200..300).contains(&status))
-            .map(|d| {
-                let text = String::from_utf8_lossy(&d.to_vec()).into_owned();
-                if text.trim_start().starts_with('[') { parse_json(&text) } else { parse(&text) }
-            })
-            .unwrap_or_default();
+        let body = unsafe { data.as_ref() }.filter(|_| err.is_null() && (200..300).contains(&status)).map(|d| String::from_utf8_lossy(&d.to_vec()).into_owned());
+        let Some(text) = body else { return };
+        let mirror = text.trim_start().starts_with('[');
+        let items = Some(if mirror { parse_json(&text) } else { parse(&text) });
+        let Some(items) = items else { return };
         let items: Vec<(String, String)> = items.into_iter().map(|i| (i.title, i.link)).collect();
-        on_main(Box::new(move || dispatch(Event::Async(Box::new(move |app: &mut App| apply(app, folder, items))))));
+        on_main(Box::new(move || dispatch(Event::Async(Box::new(move |app: &mut App| apply(app, folder, items, mirror))))));
     });
     let task = unsafe { NSURLSession::sharedSession().dataTaskWithRequest_completionHandler(&request, &handler) };
     task.resume();
 }
 
-fn apply(app: &mut App, folder: Id, items: Vec<(String, String)>) {
+fn apply(app: &mut App, folder: Id, items: Vec<(String, String)>, mirror: bool) {
     let Some(space) = app.session.space_of_folder(folder) else { return };
     let existing: Vec<(Id, String)> = {
         let Some(f) = app.session.space(space).and_then(|s| find_folder(&s.pinned, folder)) else { return };
-        f.children.iter().filter_map(|n| if let Node::Tab { id } = n { Some(*id) } else { None }).filter_map(|id| Some((id, app.session.tabs.get(&id)?.url.clone()))).collect()
+        f.children.iter().filter_map(|n| if let Node::Tab { id } = n { Some(*id) } else { None }).filter_map(|id| app.session.tabs.get(&id).map(|t| (id, t.pinned_url.clone().unwrap_or_else(|| t.url.clone())))).collect()
     };
     let (seen, icon) = {
         let f = app.session.space(space).and_then(|s| find_folder(&s.pinned, folder));
@@ -277,6 +275,14 @@ fn apply(app: &mut App, folder: Id, items: Vec<(String, String)>) {
     let tabs: Vec<Id> = f.children.iter().filter_map(|n| if let Node::Tab { id } = n { Some(*id) } else { None }).collect();
     for id in tabs.iter().skip(MAX_ITEMS).filter(|id| !busy.contains(id)) {
         dropped.push(*id);
+    }
+    if mirror {
+        let live: Vec<&String> = items.iter().map(|(_, link)| link).collect();
+        for (id, url) in &existing {
+            if !live.contains(&url) && !busy.contains(id) && !dropped.contains(id) {
+                dropped.push(*id);
+            }
+        }
     }
     f.children.retain(|n| !matches!(n, Node::Tab { id } if dropped.contains(id)));
     for id in dropped {
