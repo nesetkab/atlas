@@ -135,6 +135,22 @@ fn build(mtm: MainThreadMarker, title: &str, items: &[Item]) -> Retained<NSMenu>
     menu
 }
 
+pub fn dump(mtm: MainThreadMarker) -> serde_json::Value {
+    fn walk(menu: &NSMenu) -> serde_json::Value {
+        let items: Vec<serde_json::Value> = menu
+            .itemArray()
+            .iter()
+            .map(|i| match i.submenu() {
+                Some(sub) => serde_json::json!({ "title": i.title().to_string(), "items": walk(&sub) }),
+                None if i.isSeparatorItem() => serde_json::json!("-"),
+                None => serde_json::json!(i.title().to_string()),
+            })
+            .collect();
+        serde_json::Value::Array(items)
+    }
+    NSApplication::sharedApplication(mtm).mainMenu().map(|m| walk(&m)).unwrap_or_default()
+}
+
 pub fn set_key(command: &str, key: &str, mods: u8) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let Some(bar) = NSApplication::sharedApplication(mtm).mainMenu() else { return };
@@ -237,6 +253,49 @@ pub fn install(mtm: MainThreadMarker) {
             Sys("Emoji & Symbols", sel!(orderFrontCharacterPalette:), " ", CMD | CTRL),
         ],
     );
+    let spelling = build(
+        mtm,
+        "Spelling and Grammar",
+        &[
+            Sys("Show Spelling and Grammar", sel!(showGuessPanel:), ":", CMD),
+            Sys("Check Document Now", sel!(checkSpelling:), ";", CMD),
+            Sep,
+            Sys("Check Spelling While Typing", sel!(toggleContinuousSpellChecking:), "", 0),
+            Sys("Check Grammar With Spelling", sel!(toggleGrammarChecking:), "", 0),
+            Sys("Correct Spelling Automatically", sel!(toggleAutomaticSpellingCorrection:), "", 0),
+        ],
+    );
+    let substitutions = build(
+        mtm,
+        "Substitutions",
+        &[
+            Sys("Show Substitutions", sel!(orderFrontSubstitutionsPanel:), "", 0),
+            Sep,
+            Sys("Smart Copy/Paste", sel!(toggleSmartInsertDelete:), "", 0),
+            Sys("Smart Quotes", sel!(toggleAutomaticQuoteSubstitution:), "", 0),
+            Sys("Smart Dashes", sel!(toggleAutomaticDashSubstitution:), "", 0),
+            Sys("Smart Links", sel!(toggleAutomaticLinkDetection:), "", 0),
+            Sys("Text Replacement", sel!(toggleAutomaticTextReplacement:), "", 0),
+        ],
+    );
+    let transformations = build(
+        mtm,
+        "Transformations",
+        &[
+            Sys("Make Upper Case", sel!(uppercaseWord:), "", 0),
+            Sys("Make Lower Case", sel!(lowercaseWord:), "", 0),
+            Sys("Capitalize", sel!(capitalizeWord:), "", 0),
+        ],
+    );
+    let speech = build(mtm, "Speech", &[Sys("Start Speaking", sel!(startSpeaking:), "", 0), Sys("Stop Speaking", sel!(stopSpeaking:), "", 0)]);
+    let at = edit.indexOfItemWithTitle(&ns("Emoji & Symbols"));
+    for sub in [&spelling, &substitutions, &transformations, &speech].into_iter().rev() {
+        let item = NSMenuItem::new(mtm);
+        item.setTitle(&sub.title());
+        item.setSubmenu(Some(sub));
+        edit.insertItem_atIndex(&item, at);
+    }
+    edit.insertItem_atIndex(&NSMenuItem::separatorItem(mtm), at + 4);
     add_submenu(mtm, &bar, &edit);
 
     let view = build(
