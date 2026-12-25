@@ -249,9 +249,44 @@ pub fn step(app: &mut App, win: Id, dir: i32) {
     run(app, win, format!("atlasFind.go({}, {dir})", json!(q)));
 }
 
+fn showing_pdf(wv: &objc2_web_kit::WKWebView) -> bool {
+    if !wv.respondsToSelector(objc2::sel!(_isDisplayingPDF)) {
+        return false;
+    }
+    let on: objc2::runtime::Bool = unsafe { objc2::msg_send![wv, _isDisplayingPDF] };
+    on.as_bool()
+}
+
+fn native_find(wv: &objc2_web_kit::WKWebView, win: Id, q: &str, backwards: bool) {
+    let mtm = MainThreadMarker::new().unwrap();
+    let config = unsafe { objc2_web_kit::WKFindConfiguration::new(mtm) };
+    unsafe {
+        config.setBackwards(backwards);
+        config.setWraps(true);
+        config.setCaseSensitive(false);
+    }
+    let block = block2::RcBlock::new(move |result: std::ptr::NonNull<objc2_web_kit::WKFindResult>| {
+        let found = unsafe { result.as_ref().matchFound() };
+        with_bar(win, |b| {
+            let empty = b.field.stringValue().to_string().is_empty();
+            b.count.setStringValue(&ns(if empty { "" } else if found { "Found" } else { "No matches" }));
+            let color = if !found && !empty { NSColor::systemRedColor() } else { NSColor::tertiaryLabelColor() };
+            b.count.setTextColor(Some(&color));
+        });
+    });
+    unsafe { wv.findString_withConfiguration_completionHandler(&ns(q), Some(&config), &block) };
+}
+
 fn run(app: &App, win: Id, call: String) {
     let Some(tab) = with_bar(win, |b| b.tab).flatten() else { return };
     let Some(wv) = app.runtime.get(&tab).and_then(|r| r.webview.clone()) else { return };
+    if showing_pdf(&wv) {
+        let q = with_bar(win, |b| b.field.stringValue().to_string()).unwrap_or_default();
+        if !q.is_empty() {
+            native_find(&wv, win, &q, call.contains(", -1)"));
+        }
+        return;
+    }
     let Some(seq) = with_bar(win, |b| {
         b.seq += 1;
         b.seq
