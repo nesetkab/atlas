@@ -226,6 +226,7 @@ fn apply(app: &mut App, folder: Id, items: Vec<(String, String)>) {
         if let Some(t) = app.session.tabs.get_mut(&id) {
             t.title = title.clone();
             t.favicon = icon.clone();
+            t.unread = !existing.is_empty() || !seen.is_empty();
             t.pinned_url = Some(link.clone());
         }
         fresh.push((id, link.clone()));

@@ -42,7 +42,7 @@ function tabRow(id, opts = {}) {
   const split = (S.win?.split || []).length > 1 && S.win.split.includes(id);
   const drifted = pinned && t.pinnedUrl && t.url && hostOf(t.pinnedUrl) !== hostOf(t.url);
   const keep = ['enter'].filter((c) => el.classList.contains(c)).map((c) => ' ' + c).join('');
-  el.className = 'tab' + (active ? ' active' : '') + (t.loaded ? '' : ' unloaded') + (t.audio ? ' playing' : '') + (t.muted ? ' muted' : '') + (split ? ' split-member' : '') + (drifted ? ' drifted' : '') + (t.private ? ' private' : '') + keep;
+  el.className = 'tab' + (active ? ' active' : '') + (t.loaded ? '' : ' unloaded') + (t.audio ? ' playing' : '') + (t.muted ? ' muted' : '') + (split ? ' split-member' : '') + (drifted ? ' drifted' : '') + (t.private ? ' private' : '') + (t.unread ? ' unread' : '') + keep;
   const icon = tabIcon(t);
   const title = tabTitle(t);
   const capture = t.camera || t.mic;
@@ -114,13 +114,15 @@ function folderFor(n, spaceId, skip, seen) {
   const active = S.win.active;
   const hold = skip == null && !n.open && ids.includes(active) ? active : null;
   f.name = n.name || 'Untitled';
-  const sig = f.name + '|' + ids.length + '|' + !!n.feed;
+  const unread = n.feed ? ids.filter((id) => S.data.tabs[id]?.unread).length : 0;
+  const sig = f.name + '|' + ids.length + '|' + !!n.feed + '|' + unread;
   if (f.head._sig !== sig && !(UI.renaming && UI.renaming.id === n.id)) {
     f.head._sig = sig;
     const icon = n.feed ? ICONS.live : ICONS.folder.replace('<svg', '<svg class="f-closed"') + ICONS.folderOpen.replace('<svg', '<svg class="f-open"');
-    f.head.innerHTML = `<span class="ico">${icon}</span><span class="title">${esc(f.name)}</span><span class="count">${ids.length || ''}</span>`;
+    f.head.innerHTML = `<span class="ico">${icon}</span><span class="title">${esc(f.name)}</span><span class="count">${n.feed ? unread || '' : ids.length || ''}</span>`;
   }
   f.head.classList.toggle('live', !!n.feed);
+  f.head.classList.toggle('has-unread', unread > 0);
   f.head.title = f.name;
   sync(f.kids, buildNodes(n.children, spaceId, hold ?? skip, seen));
   const peekRow = hold != null ? tabRow(hold, { pinned: true }) : null;

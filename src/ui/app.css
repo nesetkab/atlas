@@ -271,6 +271,9 @@ body.fullscreen .lights { width: 0; }
 .folder-head .count { color: var(--fg-3); font-size: 11.5px; padding-right: 8px; opacity: 0; transition: opacity 0.12s; }
 .folder:not(.open) > .folder-head:hover .count { opacity: 1; }
 .folder-head input ~ .count { display: none; }
+.folder-head.has-unread .count { opacity: 1; color: var(--accent); font-weight: 600; }
+.tab.unread .title { font-weight: 600; }
+.tab.unread .ico::after { content: ''; position: absolute; left: -7px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--accent); }
 .folder-head input, .space-head input {
   font: inherit;
   color: var(--fg);

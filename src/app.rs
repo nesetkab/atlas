@@ -322,6 +322,7 @@ impl App {
             "favicon": t.favicon,
             "pinnedUrl": t.pinned_url,
             "name": t.name,
+            "unread": t.unread,
             "loading": rt.is_some_and(|r| r.loading),
             "progress": rt.map_or(0.0, |r| r.progress),
             "back": rt.is_some_and(|r| r.back),
@@ -612,6 +613,7 @@ impl App {
             }
         }
         if let Some(t) = self.session.tabs.get_mut(&tab) {
+            t.unread = false;
             t.last_active = now_ms();
         }
         let prev = self.window(win).and_then(|w| w.active);

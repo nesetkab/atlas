@@ -17,6 +17,8 @@ pub struct TabData {
     pub pinned_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unread: bool,
     pub last_active: u64,
     pub created: u64,
     #[serde(skip)]
