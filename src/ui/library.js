@@ -143,7 +143,8 @@
       sig = 's|' + L.shots.map((s) => s.path + s.mtime).join(',');
       if (!force && sig === L.sig) { refreshCaptions(); return; }
       html = L.shots.length ? `<div class="lib-grid">${L.shots.map(shotTile).join('')}</div>` : empty('No screenshots', `Screenshots saved to ${folderName()} will show up here.`, LI.shot);
-      note.textContent = L.shots.length ? `From ${folderName()}` : '';
+      const dirs = new Set(L.shots.map((s) => s.path.slice(0, s.path.lastIndexOf('/'))));
+      note.textContent = !L.shots.length ? '' : dirs.size > 1 ? `From ${folderName()} and Downloads` : `From ${[...dirs][0].split('/').pop()}`;
     }
     const switched = L.lastSec !== L.sec;
     L.sig = sig;
