@@ -133,9 +133,13 @@ pub fn clean_url(url: &str) -> String {
         Some((b, f)) => (b, Some(f)),
         None => (url, None),
     };
-    let Some((path, query)) = base.split_once('?') else { return url.to_string() };
+    let Some((path, query)) = base.split_once('?').filter(|_| url.starts_with("http")) else { return url.to_string() };
     let host = host_of(path);
-    let kept: Vec<&str> = query.split('&').filter(|p| !p.is_empty() && !tracking_param(host, p.split('=').next().unwrap_or(""))).collect();
+    let params: Vec<&str> = query.split('&').collect();
+    let kept: Vec<&str> = params.iter().copied().filter(|p| !p.is_empty() && !tracking_param(host, p.split('=').next().unwrap_or(""))).collect();
+    if kept.len() == params.iter().filter(|p| !p.is_empty()).count() {
+        return url.to_string();
+    }
     let mut out = path.to_string();
     if !kept.is_empty() {
         out.push('?');
@@ -193,5 +197,8 @@ mod tests {
         assert_eq!(clean_url("https://other.com/?si=keep"), "https://other.com/?si=keep");
         assert_eq!(clean_url("https://a.com/p?utm_medium=z"), "https://a.com/p");
         assert_eq!(clean_url("https://a.com/p"), "https://a.com/p");
+        assert_eq!(clean_url("https://a.com/p?a=1&&b=2&"), "https://a.com/p?a=1&&b=2&");
+        assert_eq!(clean_url("https://a.com/search?q=x&"), "https://a.com/search?q=x&");
+        assert_eq!(clean_url("data:text/html,<a href='?utm_source=1'>x</a>"), "data:text/html,<a href='?utm_source=1'>x</a>");
     }
 }
