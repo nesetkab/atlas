@@ -331,7 +331,15 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
             return true;
         }
         "quit" => {
-            crate::quit::quit(app.mtm);
+            let target = win.or_else(|| app.target_window());
+            let pressed = QUIT_PRESSED.get().is_some_and(|t| t.elapsed().as_secs_f64() < 2.0);
+            match target.filter(|_| app.session.settings.confirm_quit && !pressed) {
+                Some(w) => {
+                    QUIT_PRESSED.set(Some(std::time::Instant::now()));
+                    crate::hud::toast(app, w, "Press \u{2318}Q again to quit");
+                }
+                None => crate::quit::quit(app.mtm),
+            }
             return true;
         }
         "setDefaultBrowser" => {
@@ -896,6 +904,7 @@ pub fn restore_windows(app: &mut App) -> Option<Id> {
 }
 
 thread_local! {
+    static QUIT_PRESSED: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
     static LAST_LITTLE: Cell<Option<Id>> = const { Cell::new(None) };
     static SUMMONED_FROM: RefCell<Option<Retained<objc2_app_kit::NSRunningApplication>>> = const { RefCell::new(None) };
 }

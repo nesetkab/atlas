@@ -123,6 +123,10 @@ kbd + kbd { margin-left: 4px; }
             <div class="text"><div class="label">Default browser</div><div class="desc">Open links from other apps in Atlas.</div></div>
             <span id="default-status"></span>
           </div>
+          <div class="item" data-k="quit confirm cmd q accidental">
+            <div class="text"><div class="label">Press ⌘Q twice to quit</div><div class="desc">Stops a stray ⌘Q from closing everything.</div></div>
+            <input type="checkbox" class="switch" data-set="confirmQuit">
+          </div>
           <div class="item" data-k="email mailto gmail mail links">
             <div class="text"><div class="label">Open email links in</div><div class="desc">Used when you click an email address on a page.</div></div>
             <select class="select" data-set="mailLinks">
