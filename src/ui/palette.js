@@ -344,7 +344,7 @@ function buildResults() {
   if (P.inline) {
     const ib = bareUrl(P.inline.url).toLowerCase();
     const ihost = ib.split(/[/?#]/)[0];
-    const tab = tabs.find((t) => t.url && /^https?:/.test(t.url) && hostOf(t.url).toLowerCase() === ihost && t.id !== active);
+    const tab = tabs.find((t) => t.url && /^https?:/.test(t.url) && bareUrl(t.url).split(/[/?#]/)[0].toLowerCase() === ihost && t.id !== active);
     if (tab && !ib.includes('/')) {
       top.push(paletteTabRow(tab));
       used.add(tab.id);

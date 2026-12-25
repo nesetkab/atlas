@@ -52,7 +52,7 @@ function displayUrl(url) {
   if (url.startsWith('file://')) return decodeURIComponent(url.split('/').pop() || url);
   try {
     const u = new URL(url);
-    return u.hostname.replace(/^www\./, '') + (u.pathname !== '/' ? u.pathname : '');
+    return u.host.replace(/^www\./, '') + (u.pathname !== '/' ? u.pathname : '');
   } catch { return url; }
 }
 
