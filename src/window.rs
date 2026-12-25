@@ -505,6 +505,13 @@ impl BrowserWindow {
             crate::tab::note_content_size(frames[0].1.size);
         }
         for (id, frame, wv) in frames {
+            let elsewhere = wv.window().is_some_and(|w| !w.contentView().is_some_and(|v| v.isKindOfClass(<RootView as objc2::ClassType>::class())));
+            if elsewhere {
+                if !self.mounted.iter().any(|(m, _)| m == id) {
+                    self.mounted.push((*id, wv.clone()));
+                }
+                continue;
+            }
             wv.setFrame(*frame);
             if let Some(layer) = wv.layer() {
                 layer.setCornerRadius(radius);
