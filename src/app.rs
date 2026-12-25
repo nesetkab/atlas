@@ -677,10 +677,8 @@ impl App {
     }
 
     fn open_menu_tab(&mut self, opener: Id, config: &WKWebViewConfiguration, url: String, mode: crate::ctxmenu::OpenIn) -> Option<Retained<WKWebView>> {
-        let win = match self.windows.iter().find(|w| w.shown_tabs().contains(&opener)) {
-            Some(w) if w.kind == WindowKind::Normal => w.id,
-            _ => crate::views::normal_window(self),
-        };
+        let home = self.windows.iter().find(|w| w.shown_tabs().contains(&opener)).filter(|w| w.kind == WindowKind::Normal).map(|w| w.id);
+        let win = home.unwrap_or_else(|| crate::views::normal_window(self));
         let loc = match self.session.locate(opener) {
             Some(Location::Unpinned { space, index }) => Location::Unpinned { space, index: index + 1 },
             _ => Location::Unpinned { space: self.window(win)?.space, index: 0 },
@@ -696,11 +694,17 @@ impl App {
                 let w = self.open_window(WindowKind::Normal, space);
                 self.select_tab(w, id);
             }
-            crate::ctxmenu::OpenIn::Split => {
+            crate::ctxmenu::OpenIn::Split if home.is_some() => {
                 if self.window(win).and_then(|w| w.active) != Some(opener) {
                     self.select_tab(win, opener);
                 }
                 self.command(Some(win), "splitView", &json!(id));
+            }
+            crate::ctxmenu::OpenIn::Split => {
+                self.select_tab(win, id);
+                if let Some(w) = self.window(win) {
+                    w.window.makeKeyAndOrderFront(None);
+                }
             }
             _ => {
                 self.mark_tab(id);
