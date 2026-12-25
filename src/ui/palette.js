@@ -75,6 +75,7 @@ const SITES = [
 ];
 
 const PICONS = {
+  book: '<svg viewBox="0 0 16 16"><path d="M3 3.5A1.5 1.5 0 0 1 4.5 2H13v10.5H4.5A1.5 1.5 0 0 0 3 14z"/><path d="M3 14a1.5 1.5 0 0 1 1.5-1.5H13V14"/></svg>',
   calc: '<svg viewBox="0 0 16 16"><rect x="3" y="2" width="10" height="12" rx="2"/><path d="M5.5 5h5M5.5 8.5h1M9.5 8.5h1M5.5 11h1M9.5 11h1"/></svg>',
   arrow: '<svg viewBox="0 0 16 16" class="parrow"><path d="M3.5 8h9M9 4.5 12.5 8 9 11.5"/></svg>',
   enter: '<svg viewBox="0 0 16 16" class="parrow"><path d="M12.5 3.5v4a2 2 0 0 1-2 2h-7M6 7 3.5 9.5 6 12"/></svg>',
@@ -327,7 +328,7 @@ function acceptInline() {
 
 function onResults(msg) {
   if (!S.palette || msg.seq !== S.seq) return;
-  if (msg.history) P.hist = { q: msg.q, list: msg.history };
+  if (msg.history) P.hist = { q: msg.q, list: msg.history, definition: msg.definition || null };
   if (msg.suggestions) P.sugg = { q: msg.q, list: msg.suggestions };
   if (msg.inline && !P.noComplete && msg.q === P.typed) {
     const prev = P.inline;
@@ -398,6 +399,11 @@ function buildResults() {
   const result = calc(query);
   if (result !== null) {
     top.push({ kind: 'calc', key: 'calc', value: result, title: result, sub: query + ' =', icon: PICONS.calc, act: 'Copy' });
+  }
+  const definition = P.hist && P.hist.q === query ? P.hist.definition : null;
+  if (definition) {
+    const word = query.trim().replace(/^define\s+/i, '');
+    top.push({ kind: 'calc', key: 'define', value: definition, title: word, sub: definition, icon: PICONS.book, act: 'Copy' });
   }
   const converted = result === null ? paletteConvert(query) : null;
   if (converted !== null) {

@@ -82,10 +82,42 @@ pub fn template(setting: &str) -> String {
     }
 }
 
+#[link(name = "CoreServices", kind = "framework")]
+unsafe extern "C" {
+    fn DCSCopyTextDefinition(dictionary: *const std::ffi::c_void, text: *const std::ffi::c_void, range: CFRange) -> *const std::ffi::c_void;
+}
+
+#[repr(C)]
+struct CFRange {
+    location: isize,
+    length: isize,
+}
+
+pub fn define(word: &str) -> Option<String> {
+    let word = word.trim();
+    if word.is_empty() || word.len() > 60 {
+        return None;
+    }
+    let text = crate::util::ns(word);
+    let len = text.length() as isize;
+    let result = unsafe { DCSCopyTextDefinition(std::ptr::null(), objc2::rc::Retained::as_ptr(&text).cast(), CFRange { location: 0, length: len }) };
+    if result.is_null() {
+        return None;
+    }
+    let def: objc2::rc::Retained<objc2_foundation::NSString> = unsafe { objc2::rc::Retained::from_raw(result as *mut objc2_foundation::NSString) }?;
+    let full = def.to_string();
+    let body = full.splitn(3, '|').nth(2).unwrap_or(&full);
+    let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    let short: String = flat.chars().take(220).collect();
+    Some(if flat.chars().count() > 220 { format!("{short}…") } else { short })
+}
+
 pub fn query(app: &mut App, win: Id, q: &str, seq: u64) {
     let hits = crate::history::search(q, 8);
     let inline = crate::history::inline(q.trim_start());
-    app.send_to(win, json!({ "type": "results", "seq": seq, "q": q, "history": hits, "inline": inline }));
+    let lower = q.trim_start().to_lowercase();
+    let definition = lower.strip_prefix("define ").and_then(define);
+    app.send_to(win, json!({ "type": "results", "seq": seq, "q": q, "history": hits, "inline": inline, "definition": definition }));
 }
 
 thread_local! {
@@ -194,6 +226,12 @@ pub fn on_main(job: MainJob) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn defines_words() {
+        assert!(define("serendipity").is_some_and(|d| d.to_lowercase().contains("chance") || d.len() > 20));
+        assert!(define("").is_none());
+    }
 
     #[test]
     fn parses_suggestion_formats() {
