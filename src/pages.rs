@@ -23,6 +23,7 @@ pub fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "library" => (include_bytes!("ui/pages/library.html"), "text/html"),
         "boosts" => (include_bytes!("ui/pages/boosts.html"), "text/html"),
         "atc" => (include_bytes!("ui/pages/atc.html"), "text/html"),
+        "memory" => (include_bytes!("ui/pages/memory.html"), "text/html"),
         "doc" => (include_bytes!("ui/pages/doc.html"), "text/html"),
         "pages/pages.css" => (include_bytes!("ui/pages/pages.css"), "text/css"),
         "pages/pages.js" => (include_bytes!("ui/pages/pages.js"), "text/javascript"),
@@ -116,6 +117,7 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
         },
         "shortcuts" => "atlas://settings#shortcuts".into(),
         "history" => "atlas://history".into(),
+        "tabMemory" => "atlas://memory".into(),
         "downloads" => "atlas://library#downloads".into(),
         "archive" => "atlas://library#archive".into(),
         "newNote" => {
@@ -143,6 +145,7 @@ pub fn handle_internal(app: &mut App, tab: Id, payload: Value) {
         "note" if op == "save" => save_note(&payload),
         "boosts" => crate::boosts::page_op(app, op, &payload),
         "atc" => crate::atc::page_op(app, tab, op, &payload),
+        "memory" => crate::taskmgr::page_op(app, tab, op, &payload),
         "doc" => crate::docedit::page_op(app, tab, op, &payload),
         _ => {}
     }

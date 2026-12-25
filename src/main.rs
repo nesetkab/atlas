@@ -48,6 +48,7 @@ mod source;
 mod sidebar;
 mod state;
 mod tab;
+mod taskmgr;
 mod topurl;
 mod tabstate;
 mod util;

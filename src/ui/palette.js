@@ -15,6 +15,7 @@ const COMMANDS = [
   { name: 'Find in Page', cmd: 'find', k: '⌘F' },
   { name: 'Clear Unpinned Tabs', cmd: 'clearUnpinned', k: '⇧⌘K' },
   { name: 'History', cmd: 'history', k: '⌘Y' },
+  { name: 'Tab Memory', cmd: 'tabMemory' },
   { name: 'Downloads', cmd: 'downloads', k: '⇧⌘J' },
   { name: 'Archived Tabs', cmd: 'archive' },
   { name: 'Passwords', cmd: 'passwords' },

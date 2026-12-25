@@ -420,6 +420,7 @@ pub fn install(mtm: MainThreadMarker) {
             Sys("Minimize", sel!(performMiniaturize:), "m", CMD),
             Sys("Zoom", sel!(performZoom:), "", 0),
             Sep,
+            Cmd("Tab Memory", "tabMemory", "", 0),
             Cmd("Keep Window on Top", "toggleOnTop", "", 0),
             Cmd("Show or Hide Little Atlas", "toggleLittle", "", 0),
             Sep,

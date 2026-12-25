@@ -53,7 +53,7 @@ function displayUrl(url) {
   }
   if (url.startsWith('atlas://')) {
     const [, page = '', hash = ''] = /^atlas:\/\/([a-z]*)[^#]*#?(.*)$/.exec(url) || [];
-    const names = { settings: 'Settings', history: 'History', note: '', newtab: 'New Tab', boosts: 'Boosts', atc: 'Air Traffic Control', library: { downloads: 'Downloads', archive: 'Archive', '': 'Library' }[hash] || 'Library' };
+    const names = { settings: 'Settings', history: 'History', note: '', newtab: 'New Tab', boosts: 'Boosts', atc: 'Air Traffic Control', memory: 'Tab Memory', library: { downloads: 'Downloads', archive: 'Archive', '': 'Library' }[hash] || 'Library' };
     return page in names ? names[page] : url;
   }
   if (url.startsWith('file://')) return decodeURIComponent(url.split('/').pop() || url);
