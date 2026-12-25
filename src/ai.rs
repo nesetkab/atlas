@@ -370,6 +370,78 @@ fn deliver(win: Id, seq: u64, line: &str) {
     });
 }
 
+fn run_blocking(instructions: &str, prompt: &str) -> Result<String, String> {
+    let path = helper().ok_or("The Atlas AI helper is missing")?;
+    let body = json!({ "instructions": instructions, "prompt": prompt }).to_string();
+    let mut child = Command::new(path).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| "Couldn't start the on-device model".to_string())?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(body.as_bytes());
+    }
+    let mut text = String::new();
+    let mut error = None;
+    if let Some(out) = child.stdout.take() {
+        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+            let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
+            if let Some(d) = msg["delta"].as_str() {
+                text.push_str(d);
+            } else if let Some(r) = msg["replace"].as_str() {
+                text = r.to_string();
+            } else if let Some(e) = msg["error"].as_str() {
+                error = Some(e.to_string());
+            }
+        }
+    }
+    let _ = child.wait();
+    match error {
+        Some(e) => Err(e),
+        None => Ok(text),
+    }
+}
+
+pub fn clean_label(text: &str) -> Option<String> {
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let label = line.trim_matches(['"', '\'', '.', '*']).trim();
+    let words = label.split_whitespace().count();
+    (!label.is_empty() && words <= 5 && label.chars().count() <= 32 && !label.to_lowercase().contains("sorry")).then(|| label.to_string())
+}
+
+pub fn tidy_titles(app: &mut App, win: Id) {
+    let mut ids: Vec<Id> = app.session.all_placed_tabs();
+    ids.retain(|id| app.session.tabs.get(id).is_some_and(|t| t.name.is_none() && !t.private && t.title.chars().count() > 24));
+    ids.truncate(24);
+    if ids.is_empty() {
+        crate::hud::toast(app, win, "Your tab titles are already short");
+        return;
+    }
+    let titles: Vec<String> = ids.iter().map(|id| app.session.tabs[id].title.chars().take(140).collect()).collect();
+    crate::hud::toast_for(app, win, "Tidying tab titles…", 8.0);
+    std::thread::spawn(move || {
+        let instructions = "You write very short labels for browser tabs. Reply with only the label: 1 to 4 words, no quotes, no punctuation at the end. Keep course codes (like EECE 2160) and the product name (like Heroku or Gradescope) when they matter.";
+        let names: Vec<Option<String>> = titles.iter().map(|t| run_blocking(instructions, &format!("Label for a browser tab titled: {t}")).ok().and_then(|r| clean_label(&r))).collect();
+        on_main(Box::new(move || {
+            dispatch(Event::Async(Box::new(move |app: &mut App| {
+                let mut changed = 0;
+                for (id, name) in ids.iter().zip(names) {
+                    if let (Some(name), Some(t)) = (name, app.session.tabs.get_mut(id)) {
+                        if t.name.is_none() {
+                            t.name = Some(name);
+                            changed += 1;
+                        }
+                    }
+                }
+                app.request_save();
+                app.mark_full();
+                let note = match changed {
+                    0 => "Couldn't shorten these titles".to_string(),
+                    1 => "Renamed 1 tab. Right-click › Rename to change it".to_string(),
+                    n => format!("Renamed {n} tabs. Right-click › Rename to change any"),
+                };
+                crate::hud::toast_for(app, win, &note, 3.5);
+            })));
+        }));
+    });
+}
+
 pub fn is_open(win: Id) -> bool {
     with_panel(win, |p| p.open).unwrap_or(false)
 }
@@ -379,5 +451,8 @@ mod tests {
     #[test]
     fn bullets() {
         assert_eq!(super::pretty("- one\n* **two**\nplain"), "•  one\n•  two\nplain");
+        assert_eq!(super::clean_label("\"Heroku Logs.\"\n").as_deref(), Some("Heroku Logs"));
+        assert_eq!(super::clean_label("I'm sorry, I can't"), None);
+        assert_eq!(super::clean_label("one two three four five six seven"), None);
     }
 }

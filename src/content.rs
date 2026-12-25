@@ -150,6 +150,7 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
             }
         }
         "summarizePage" => crate::ai::ask(app, win, None),
+        "tidyTitles" => crate::ai::tidy_titles(app, win),
         "askPage" => crate::ai::ask(app, win, arg.as_str().filter(|q| !q.trim().is_empty()).map(String::from)),
         "muteOthers" => {
             let keep = arg.as_u64().or(active);

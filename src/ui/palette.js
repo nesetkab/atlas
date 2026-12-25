@@ -25,6 +25,7 @@ const COMMANDS = [
   { name: 'Reader Mode', cmd: 'reader' },
   { name: 'Summarize This Page', cmd: 'summarizePage' },
   { name: 'Ask About This Page', cmd: 'askPage' },
+  { name: 'Tidy Tab Titles', cmd: 'tidyTitles' },
   { name: 'Darken This Site', cmd: 'toggleDarken' },
   { name: 'Clear Site Data and Reload', cmd: 'clearSiteData' },
   { name: 'Keep Site Awake', cmd: 'toggleAwake' },
