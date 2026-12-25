@@ -23,6 +23,8 @@ const COMMANDS = [
   { name: 'Settings', cmd: 'settings', k: '⌘,' },
   { name: 'Developer Tools', cmd: 'inspector', k: '⌥⌘I' },
   { name: 'Reader Mode', cmd: 'reader' },
+  { name: 'Summarize This Page', cmd: 'summarizePage' },
+  { name: 'Ask About This Page', cmd: 'askPage' },
   { name: 'Darken This Site', cmd: 'toggleDarken' },
   { name: 'Clear Site Data and Reload', cmd: 'clearSiteData' },
   { name: 'Keep Site Awake', cmd: 'toggleAwake' },

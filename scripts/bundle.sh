@@ -13,8 +13,12 @@ trap 'rm -rf "$WORK"' EXIT
 cargo build --release
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
 cp target/release/atlas "$APP/Contents/MacOS/Atlas"
+if [ ! target/atlas-ai -nt helpers/atlas-ai.swift ]; then
+  swiftc -O helpers/atlas-ai.swift -o target/atlas-ai
+fi
+cp target/atlas-ai "$APP/Contents/Helpers/atlas-ai"
 
 swift scripts/icon.swift "$WORK/icon.png"
 ICONSET="$WORK/AppIcon.iconset"

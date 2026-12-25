@@ -149,6 +149,8 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
                 print(app, win, t);
             }
         }
+        "summarizePage" => crate::ai::ask(app, win, None),
+        "askPage" => crate::ai::ask(app, win, arg.as_str().filter(|q| !q.trim().is_empty()).map(String::from)),
         "muteOthers" => {
             let keep = arg.as_u64().or(active);
             let playing: Vec<Id> = app.runtime.iter().filter(|(t, r)| Some(**t) != keep && r.audio && !r.muted).map(|(t, _)| *t).collect();
@@ -588,6 +590,9 @@ pub fn on_select(app: &mut App, win: Id, prev: Option<Id>, next: Id) {
     if crate::find::is_open(win) {
         crate::find::close(app, win, false);
     }
+    if crate::ai::is_open(win) {
+        crate::ai::close(app, win);
+    }
     crate::prompt::on_select(app, win, next);
     crate::trust::on_select(next);
     crate::hud::hide_hover(app, win);
@@ -614,6 +619,7 @@ pub fn on_select(app: &mut App, win: Id, prev: Option<Id>, next: Id) {
 
 pub fn on_layout(app: &App, win: Id) {
     crate::find::layout(app, win);
+    crate::ai::layout(app, win);
     crate::prompt::layout(app, win);
     crate::pdfedit::layout(app, win);
 }

@@ -405,6 +405,8 @@ pub fn install(mtm: MainThreadMarker) {
             Cmd("Restore Last Zapped Element", "unzap", "", 0),
             Cmd("All Boosts", "boosts", "", 0),
             Sep,
+            Cmd("Summarize Page", "summarizePage", "", 0),
+            Sep,
             Cmd("Capture", "capture", "2", CMD | SHIFT),
             Cmd("Capture Visible Page", "captureVisible", "", 0),
             Sep,
