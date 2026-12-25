@@ -19,6 +19,7 @@ mod extensions;
 mod favicons;
 mod features;
 mod find;
+mod handoff;
 mod history;
 mod hotkey;
 mod import;

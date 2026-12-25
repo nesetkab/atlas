@@ -281,6 +281,7 @@ impl App {
     fn flush(&mut self) {
         self.flush_chrome();
         self.sync_top();
+        crate::handoff::sync(self);
     }
 
     fn flush_chrome(&mut self) {
