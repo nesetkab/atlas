@@ -323,7 +323,11 @@ fn zoom(app: &mut App, win: Id, tab: Id, name: &str) {
         if (next - 1.0).abs() < 0.001 {
             app.session.settings.site_zoom.remove(&host);
         } else {
-            app.session.settings.site_zoom.insert(host, next);
+            app.session.settings.site_zoom.insert(host.clone(), next);
+        }
+        let same: Vec<(Id, String)> = app.session.tabs.iter().filter(|(id, t)| **id != tab && host_of(&t.url) == host).map(|(id, t)| (*id, t.url.clone())).collect();
+        for (t, u) in same {
+            apply_site_zoom(app, t, &u);
         }
         app.mark_full();
     }
