@@ -185,6 +185,7 @@ pub fn present_popup(action: &WKWebExtensionAction) {
     let Some(popover) = (unsafe { action.popupPopover() }) else { return };
     if let Some(wv) = unsafe { action.popupWebView() } {
         let _: () = unsafe { msg_send![&*wv, setValue: &*objc2_foundation::NSNumber::new_bool(true), forKey: &*ns("drawsBackground")] };
+        crate::window::follow_system(&wv);
     }
     let Some((win, r)) = anchor() else { return };
     let Some(chrome) = bridge::chrome_of(win) else { return };
