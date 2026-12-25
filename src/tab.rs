@@ -559,9 +559,20 @@ pub fn wipe_store(key: &str, mtm: MainThreadMarker) {
     }
 }
 
+thread_local! {
+    static BLOCK_AUTOPLAY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn set_block_autoplay(on: bool) {
+    BLOCK_AUTOPLAY.set(on);
+}
+
 pub fn new_configuration(store: &WKWebsiteDataStore, mtm: MainThreadMarker) -> Retained<WKWebViewConfiguration> {
     unsafe {
         let config = WKWebViewConfiguration::new(mtm);
+        if BLOCK_AUTOPLAY.get() {
+            config.setMediaTypesRequiringUserActionForPlayback(WKAudiovisualMediaTypes::Audio);
+        }
         config.setUserContentController(&user_content());
         config.setWebsiteDataStore(store);
         #[allow(deprecated)]

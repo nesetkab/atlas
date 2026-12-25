@@ -180,6 +180,7 @@ impl App {
                 crate::sessioncookies::restore(self.mtm);
                 crate::darken::sync(self);
                 crate::downloads::set_ask(self.session.settings.ask_downloads);
+                crate::tab::set_block_autoplay(self.session.settings.block_autoplay);
                 crate::hotkey::sync(self);
                 crate::applinks::adopt_search_mail(self);
                 crate::mediaperm::import_from_search();
