@@ -74,6 +74,23 @@ fn build_menu(mtm: MainThreadMarker, items: &[M]) -> Retained<NSMenu> {
     menu
 }
 
+fn describe(items: &[M]) -> Value {
+    Value::Array(
+        items
+            .iter()
+            .map(|m| match m {
+                M::Item(label, _, _) => json!(label),
+                M::Sub(label, sub) => json!({ "title": label, "items": describe(sub) }),
+                M::Sep => json!("-"),
+            })
+            .collect(),
+    )
+}
+
+pub fn dev_tab_menu(app: &App, tab: Id) -> Value {
+    describe(&tab_menu(app, tab))
+}
+
 fn tab_menu(app: &App, tab: Id) -> Vec<M> {
     let Some(t) = app.session.tabs.get(&tab) else { return Vec::new() };
     let loc = app.session.locate(tab);

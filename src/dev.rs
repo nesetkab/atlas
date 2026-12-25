@@ -285,6 +285,10 @@ pub fn poll(app: &mut App) {
             use crate::ctxmenu::OpenIn;
             let mode = match mode { "window" => OpenIn::Window, "split" => OpenIn::Split, "little" => OpenIn::Little, "private" => OpenIn::Private, _ => OpenIn::Tab };
             crate::ctxmenu::set_pending(mode);
+        } else if let Some(out) = v["tabMenu"].as_str() {
+            if let Some(t) = v["tab"].as_u64().or(app.active_tab(win)) {
+                let _ = std::fs::write(out, crate::sidebar::dev_tab_menu(app, t).to_string());
+            }
         } else if let Some(out) = v["menus"].as_str() {
             let _ = std::fs::write(out, crate::menu::dump(app.mtm).to_string());
         } else if let Some(out) = v["windows"].as_str() {
