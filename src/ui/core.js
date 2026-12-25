@@ -48,7 +48,11 @@ function displayUrl(url) {
     const path = new URLSearchParams(url.split('?')[1] || '').get('path');
     return path ? path.split('/').pop() : 'New Document';
   }
-  if (url.startsWith('atlas://')) return url;
+  if (url.startsWith('atlas://')) {
+    const [, page = '', hash = ''] = /^atlas:\/\/([a-z]*)[^#]*#?(.*)$/.exec(url) || [];
+    const names = { settings: 'Settings', history: 'History', note: '', newtab: 'New Tab', library: { downloads: 'Downloads', archive: 'Archived Tabs', '': 'Library' }[hash] || 'Library' };
+    return page in names ? names[page] : url;
+  }
   if (url.startsWith('file://')) return decodeURIComponent(url.split('/').pop() || url);
   try {
     const u = new URL(url);
