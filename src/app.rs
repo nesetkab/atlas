@@ -35,6 +35,7 @@ pub enum TabEvent {
     History { back: bool, forward: bool },
     Favicon(String),
     Audio(bool),
+    Capture { camera: u8, mic: u8 },
     Dirty(bool),
     Hover(String),
     Internal(Value),
@@ -53,6 +54,12 @@ pub enum WindowEvent {
     Fullscreen(crate::window::Fullscreen),
 }
 
+impl TabRuntime {
+    pub fn busy(&self) -> bool {
+        self.audio || self.camera > 0 || self.mic > 0
+    }
+}
+
 #[derive(Default)]
 pub struct TabRuntime {
     pub webview: Option<Retained<WKWebView>>,
@@ -61,6 +68,8 @@ pub struct TabRuntime {
     pub back: bool,
     pub forward: bool,
     pub audio: bool,
+    pub camera: u8,
+    pub mic: u8,
     pub muted: bool,
     pub crashed: bool,
     pub error: Option<String>,
@@ -316,6 +325,8 @@ impl App {
             "back": rt.is_some_and(|r| r.back),
             "forward": rt.is_some_and(|r| r.forward),
             "audio": rt.is_some_and(|r| r.audio),
+            "camera": rt.map_or(0, |r| r.camera),
+            "mic": rt.map_or(0, |r| r.mic),
             "muted": rt.is_some_and(|r| r.muted),
             "loaded": rt.is_some_and(|r| r.webview.is_some()),
             "crashed": rt.is_some_and(|r| r.crashed),
@@ -567,6 +578,8 @@ impl App {
             rt.loading = false;
             rt.progress = 0.0;
             rt.audio = false;
+            rt.camera = 0;
+            rt.mic = 0;
             rt.dirty = false;
         }
         self.mark_tab(tab);
@@ -1039,6 +1052,12 @@ impl App {
             TabEvent::Audio(playing) => {
                 if let Some(rt) = self.runtime.get_mut(&tab) {
                     rt.audio = playing;
+                }
+            }
+            TabEvent::Capture { camera, mic } => {
+                if let Some(rt) = self.runtime.get_mut(&tab) {
+                    rt.camera = camera;
+                    rt.mic = mic;
                 }
             }
             TabEvent::Hover(url) => {
@@ -1523,7 +1542,7 @@ impl App {
         let mut idle: Vec<(Id, Instant)> = self
             .runtime
             .iter()
-            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio && !rt.dirty && !self.notifies(id))
+            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.busy() && !rt.dirty && !self.notifies(id))
             .map(|(id, rt)| (*id, rt.last_shown.unwrap_or_else(Instant::now)))
             .collect();
         idle.sort_by_key(|(_, shown)| *shown);
@@ -1554,7 +1573,7 @@ impl App {
         let mut loaded: Vec<(Id, Instant)> = self
             .runtime
             .iter()
-            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio && !rt.dirty && !(spare_notifiers && self.notifies(id)))
+            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.busy() && !rt.dirty && !(spare_notifiers && self.notifies(id)))
             .map(|(id, rt)| (*id, rt.last_shown.unwrap_or_else(Instant::now)))
             .collect();
         loaded.sort_by_key(|(_, shown)| std::cmp::Reverse(*shown));
@@ -1570,7 +1589,7 @@ impl App {
         let idle: Vec<Id> = self
             .runtime
             .iter()
-            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio && !rt.dirty)
+            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.busy() && !rt.dirty)
             .map(|(id, _)| *id)
             .collect();
         for t in idle {

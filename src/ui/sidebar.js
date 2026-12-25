@@ -45,11 +45,16 @@ function tabRow(id, opts = {}) {
   el.className = 'tab' + (active ? ' active' : '') + (t.loaded ? '' : ' unloaded') + (t.audio ? ' playing' : '') + (t.muted ? ' muted' : '') + (split ? ' split-member' : '') + (drifted ? ' drifted' : '') + (t.private ? ' private' : '') + keep;
   const icon = tabIcon(t);
   const title = tabTitle(t);
-  const sig = [icon, title, t.muted, pinned, drifted].join('|');
+  const capture = t.camera || t.mic;
+  const paused = capture && (t.camera || 2) === 2 && (t.mic || 2) === 2;
+  el.classList.toggle('capturing', !!capture);
+  el.classList.toggle('capture-paused', !!paused);
+  const sig = [icon, title, t.muted, pinned, drifted, t.camera, t.mic].join('|');
   if (el._sig !== sig) {
     el._sig = sig;
     el.innerHTML = `<span class="ico">${icon}${drifted ? `<button class="reset" data-act="reset" title="Back to ${esc(displayUrl(t.pinnedUrl))}">${ICONS.undo}</button>` : ''}</span>` +
       `<span class="title">${esc(title)}</span>` +
+      (capture ? `<button class="icon-btn small capture" data-act="capture" title="${paused ? 'Resume' : 'Pause'} ${t.camera ? 'camera' : 'microphone'}">${t.camera ? ICONS.camera : ICONS.mic}</button>` : '') +
       `<button class="icon-btn small audio" data-act="mute" title="${t.muted ? 'Unmute' : 'Mute'} Tab">${t.muted ? ICONS.muted : ICONS.speaker}</button>` +
       `<button class="icon-btn small close" data-act="close" title="${pinned ? 'Unload Tab' : 'Close Tab'}">${pinned ? ICONS.minus : ICONS.close}</button>`;
   }
@@ -389,6 +394,7 @@ document.addEventListener('click', (e) => {
     if (act.dataset.act === 'close') post({ t: 'closeTab', id });
     else if (act.dataset.act === 'mute') cmd('muteTab', id);
     else if (act.dataset.act === 'reset') cmd('resetPinned', id);
+    else if (act.dataset.act === 'capture') cmd('toggleCapture', id);
     return;
   }
   const fhead = e.target.closest('.folder-head');

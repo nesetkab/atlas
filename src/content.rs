@@ -7,7 +7,7 @@ use objc2::runtime::{AnyObject, NSObjectProtocol};
 use objc2::{msg_send, sel, AnyThread, MainThreadMarker};
 use objc2_app_kit::{NSPrintInfo, NSPrintingPaginationMode, NSSharingServicePicker};
 use objc2_foundation::{NSArray, NSError, NSNumber, NSPoint, NSRect, NSRectEdge, NSSize, NSString};
-use objc2_web_kit::{WKContentWorld, WKWebView};
+use objc2_web_kit::{WKContentWorld, WKMediaCaptureState, WKWebView};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -149,6 +149,11 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
                 print(app, win, t);
             }
         }
+        "toggleCapture" => {
+            if let Some(t) = arg.as_u64().or(active) {
+                toggle_capture(app, t);
+            }
+        }
         "share" => {
             if let Some(t) = active {
                 share(app, win, t);
@@ -264,6 +269,21 @@ fn print(app: &App, win: Id, tab: Id) {
             view.setFrame(wv.bounds());
         }
         op.runOperationModalForWindow_delegate_didRunSelector_contextInfo(&w.window, None, None, std::ptr::null_mut());
+    }
+}
+
+fn toggle_capture(app: &App, tab: Id) {
+    let Some(wv) = webview(app, tab) else { return };
+    unsafe {
+        let (camera, mic) = (wv.cameraCaptureState(), wv.microphoneCaptureState());
+        let live = camera == WKMediaCaptureState::Active || mic == WKMediaCaptureState::Active;
+        let next = if live { WKMediaCaptureState::Muted } else { WKMediaCaptureState::Active };
+        if camera != WKMediaCaptureState::None {
+            wv.setCameraCaptureState_completionHandler(next, None);
+        }
+        if mic != WKMediaCaptureState::None {
+            wv.setMicrophoneCaptureState_completionHandler(next, None);
+        }
     }
 }
 

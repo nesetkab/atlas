@@ -14,7 +14,7 @@ use std::ffi::c_void;
 
 pub const PRIVATE_STORE: &str = "private";
 
-const OBSERVED: &[&str] = &["title", "URL", "estimatedProgress", "loading", "canGoBack", "canGoForward"];
+const OBSERVED: &[&str] = &["title", "URL", "estimatedProgress", "loading", "canGoBack", "canGoForward", "cameraCaptureState", "microphoneCaptureState"];
 
 const TAB_SCRIPT: &str = include_str!("ui/tab.js");
 const PW_SCRIPT: &str = include_str!("ui/pw.js");
@@ -84,6 +84,7 @@ define_class!(
                     "URL" => TabEvent::Url(url_string(webview.URL())),
                     "estimatedProgress" => TabEvent::Progress(webview.estimatedProgress()),
                     "loading" => TabEvent::Loading(webview.isLoading()),
+                    "cameraCaptureState" | "microphoneCaptureState" => TabEvent::Capture { camera: webview.cameraCaptureState().0 as u8, mic: webview.microphoneCaptureState().0 as u8 },
                     _ => TabEvent::History { back: webview.canGoBack(), forward: webview.canGoForward() },
                 }
             };
