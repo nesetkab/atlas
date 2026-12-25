@@ -20,29 +20,74 @@
     return v;
   };
 
+  const blockOf = (el, cache) => {
+    const seen = [];
+    let e = el;
+    while (e && e !== document.body) {
+      if (cache.has(e)) break;
+      seen.push(e);
+      const d = getComputedStyle(e).display;
+      if (!d.startsWith('inline') && d !== 'contents') break;
+      e = e.parentElement;
+    }
+    const b = (e && cache.get(e)) || e || document.body;
+    for (const x of seen) cache.set(x, b);
+    return b;
+  };
+
   const collect = (q) => {
     const ranges = [];
-    if (!q || !document.body) return ranges;
-    const needle = q.toLocaleLowerCase();
+    const needle = q.replace(/\s+/g, ' ').toLocaleLowerCase();
+    const scope = (window.atlasReader && atlasReader.root()) || document.body;
+    if (!needle.trim() || !scope) return ranges;
     const cache = new Map();
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+    const blocks = new Map();
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
         const p = n.parentElement;
-        if (!p || SKIP.test(p.tagName.toUpperCase()) || !n.data.trim()) return NodeFilter.FILTER_REJECT;
+        if (!p || SKIP.test(p.tagName.toUpperCase())) return NodeFilter.FILTER_REJECT;
         return visible(p, cache) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
       },
     });
+    const nodes = [];
+    const owner = [];
+    const offset = [];
+    const chars = [];
+    let space = true;
+    let block = null;
     let node;
-    while ((node = walker.nextNode()) && ranges.length < LIMIT) {
-      const hay = node.data.toLocaleLowerCase();
-      let i = hay.indexOf(needle);
-      while (i >= 0 && ranges.length < LIMIT) {
-        const r = new Range();
-        r.setStart(node, i);
-        r.setEnd(node, i + needle.length);
-        ranges.push(r);
-        i = hay.indexOf(needle, i + needle.length);
+    while ((node = walker.nextNode())) {
+      const data = node.data;
+      const b = blockOf(node.parentElement, blocks);
+      if (b !== block && !space) {
+        chars.push(' ');
+        owner.push(owner[owner.length - 1]);
+        offset.push(offset[offset.length - 1]);
+        space = true;
       }
+      block = b;
+      const k = nodes.push(node) - 1;
+      const lower = data.toLocaleLowerCase();
+      const same = lower.length === data.length;
+      for (let i = 0; i < data.length; i++) {
+        const c = data[i];
+        const ws = c === ' ' || c === '\n' || c === '\t' || c === '\r' || c === '\f' || c === '\u00a0';
+        if (ws && space) continue;
+        chars.push(ws ? ' ' : same ? lower[i] : c.toLocaleLowerCase()[0]);
+        owner.push(k);
+        offset.push(i);
+        space = ws;
+      }
+    }
+    const text = chars.join('');
+    let i = text.indexOf(needle);
+    while (i >= 0 && ranges.length < LIMIT) {
+      const last = i + needle.length - 1;
+      const r = new Range();
+      r.setStart(nodes[owner[i]], offset[i]);
+      r.setEnd(nodes[owner[last]], Math.min(offset[last] + 1, nodes[owner[last]].length));
+      ranges.push(r);
+      i = text.indexOf(needle, i + needle.length);
     }
     return ranges;
   };

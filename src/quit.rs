@@ -24,7 +24,8 @@ pub fn quit(mtm: MainThreadMarker) {
         p.iter().filter_map(|s| s.sheetParent().map(|parent| (parent, s.clone()))).collect()
     });
     if open.is_empty() {
-        NSApplication::sharedApplication(mtm).terminate(None);
+        let nsapp = NSApplication::sharedApplication(mtm);
+        let _: () = unsafe { msg_send![&nsapp, performSelector: objc2::sel!(terminate:), withObject: Option::<&objc2::runtime::AnyObject>::None, afterDelay: 0.0f64] };
         return;
     }
     for (parent, sheet) in open {
@@ -52,7 +53,11 @@ fn terminate(app: &App) {
 fn confirm(app: &mut App) {
     let tabs = crate::features::unsaved(app);
     let Some(&first) = tabs.first() else {
-        terminate(app);
+        if crate::downloads::active() {
+            confirm_downloads(app);
+        } else {
+            terminate(app);
+        }
         return;
     };
     let title = match tabs.len() {
@@ -81,8 +86,30 @@ fn confirm(app: &mut App) {
             }
         })));
     });
+    show(app, &alert, &block);
+}
+
+fn confirm_downloads(app: &mut App) {
+    let n = crate::downloads::list().iter().filter(|d| d.state == "starting" || d.state == "downloading").count();
+    let title = if n > 1 { format!("{n} downloads are in progress.") } else { "A download is in progress.".to_string() };
+    let alert = NSAlert::new(app.mtm);
+    alert.setMessageText(&ns(&title));
+    alert.setInformativeText(&ns("If you quit now, unfinished downloads will be cancelled."));
+    alert.addButtonWithTitle(&ns("Quit Anyway"));
+    alert.addButtonWithTitle(&ns("Cancel"));
+    ASKING.with(|a| a.set(true));
+    let block = RcBlock::new(move |resp: isize| {
+        ASKING.with(|a| a.set(false));
+        if resp == NSAlertFirstButtonReturn {
+            dispatch(Event::Async(Box::new(|app| terminate(app))));
+        }
+    });
+    show(app, &alert, &block);
+}
+
+fn show(app: &App, alert: &NSAlert, block: &RcBlock<dyn Fn(isize)>) {
     match app.target_window().and_then(|w| app.window(w)).map(|w| w.window.clone()) {
-        Some(w) => alert.beginSheetModalForWindow_completionHandler(&w, Some(&block)),
+        Some(w) => alert.beginSheetModalForWindow_completionHandler(&w, Some(block)),
         None => {
             let resp = alert.runModal();
             block.call((resp,));

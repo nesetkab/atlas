@@ -178,6 +178,8 @@ h1.title { font-size: 2.05em; line-height: 1.12; letter-spacing: -.015em; font-w
 .content table { border-collapse: collapse; width: 100%; font: 15px/1.45 -apple-system, sans-serif; margin: 1.6em 0; }
 .content td, .content th { border-bottom: 1px solid var(--rule); padding: 8px 10px; text-align: left; vertical-align: top; }
 .content iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 6px; margin: 1.6em 0; }
+::highlight(atlas-find) { background-color: rgba(255,214,10,.45); color: inherit; }
+::highlight(atlas-find-current) { background-color: #ff9f0a; color: #000; }
 `;
 
   const ICON_CLOSE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
@@ -248,6 +250,9 @@ h1.title { font-size: 2.05em; line-height: 1.12; letter-spacing: -.015em; font-w
     },
     active() {
       return !!host;
+    },
+    root() {
+      return shadowWrap;
     },
     scroll(y) {
       const wrap = shadowWrap;

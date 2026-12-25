@@ -395,7 +395,12 @@ impl Store {
         let (_, core) = strip_typed_prefix(q);
         let core = if core.is_empty() { q } else { core };
         let lower = core.to_lowercase();
-        let words: Vec<&str> = lower.split_whitespace().collect();
+        let mut words: Vec<&str> = Vec::new();
+        for w in lower.split_whitespace() {
+            if words.len() < 16 && !words.contains(&w) {
+                words.push(w);
+            }
+        }
         let pool = (limit * 4).max(24) as i64;
         let mut hits = Vec::new();
 
@@ -599,6 +604,8 @@ mod tests {
         assert_eq!(s.search("ithu", 10).unwrap().len(), 2);
         assert_eq!(s.search("hub gi", 10).unwrap().len(), 2);
         assert_eq!(s.search("www.goo", 10).unwrap()[0].url, "https://www.google.com/");
+        assert!(s.search(&"google ".repeat(3000), 10).is_ok());
+        assert!(s.search(&(0..3000).map(|i| format!("w{i}")).collect::<Vec<_>>().join(" "), 10).is_ok());
 
         assert_eq!(s.inline("gith").unwrap(), Some(Inline { text: "github.com".into(), url: "https://github.com/".into() }));
         assert_eq!(s.inline("Goo").unwrap().unwrap().text, "Google.com");
