@@ -39,7 +39,7 @@ pub fn save(app: &App, win: Id, tab: Id) {
     let Some(data) = app.session.tabs.get(&tab) else { return };
     let mtm = app.mtm;
     let panel = NSSavePanel::savePanel(mtm);
-    panel.setNameFieldStringValue(&ns(&file_name(&data.title, &data.url)));
+    panel.setNameFieldStringValue(&ns(&file_name(data.name.as_deref().unwrap_or(&data.title), &data.url)));
     let downloads = crate::util::user_home().join("Downloads");
     panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(&ns(&downloads.to_string_lossy()))));
     panel.setCanCreateDirectories(true);
