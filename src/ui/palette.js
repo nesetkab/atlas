@@ -75,6 +75,7 @@ const SITES = [
 ];
 
 const PICONS = {
+  clock: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.75"/><path d="M8 5v3.25l2 1.25"/></svg>',
   book: '<svg viewBox="0 0 16 16"><path d="M3 3.5A1.5 1.5 0 0 1 4.5 2H13v10.5H4.5A1.5 1.5 0 0 0 3 14z"/><path d="M3 14a1.5 1.5 0 0 1 1.5-1.5H13V14"/></svg>',
   calc: '<svg viewBox="0 0 16 16"><rect x="3" y="2" width="10" height="12" rx="2"/><path d="M5.5 5h5M5.5 8.5h1M9.5 8.5h1M5.5 11h1M9.5 11h1"/></svg>',
   arrow: '<svg viewBox="0 0 16 16" class="parrow"><path d="M3.5 8h9M9 4.5 12.5 8 9 11.5"/></svg>',
@@ -152,6 +153,19 @@ function paletteConvert(src) {
   const out = Number(v.toPrecision(8));
   const label = from.group === 'temp' ? { c: '°C', f: '°F', k: 'K' }[to.factor] : m[3];
   return `${out.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${label}`;
+}
+
+function paletteTime(src) {
+  const m = src.trim().match(/^(?:time|clock)\s+(?:in|at)\s+([a-z .'-]{2,40})$/i);
+  if (!m) return null;
+  const want = m[1].trim().toLowerCase().replace(/\s+/g, '_');
+  const alias = { nyc: 'new_york', 'new_york_city': 'new_york', boston: 'new_york', sf: 'los_angeles', 'san_francisco': 'los_angeles', seattle: 'los_angeles', la: 'los_angeles', london: 'london', uk: 'london', india: 'kolkata', mumbai: 'kolkata', delhi: 'kolkata', beijing: 'shanghai', china: 'shanghai', japan: 'tokyo', korea: 'seoul', turkey: 'istanbul', ankara: 'istanbul', germany: 'berlin', france: 'paris', utc: 'utc' };
+  const city = alias[want] || want;
+  const zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
+  const zone = city === 'utc' ? 'UTC' : zones.find((z) => z.toLowerCase().split('/').pop() === city);
+  if (!zone) return null;
+  const time = new Date().toLocaleTimeString('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', weekday: 'short' });
+  return { time, zone: zone.replace(/_/g, ' ') };
 }
 
 function calc(src) {
@@ -283,7 +297,7 @@ function onQuery() {
   clearTimeout(P.timer);
   if (!query || P.untouched) return;
   post({ t: 'query', q, seq: S.seq });
-  if (/^[a-z]+:\/\//i.test(query) || calc(query) !== null || paletteConvert(query) !== null) return;
+  if (/^[a-z]+:\/\//i.test(query) || calc(query) !== null || paletteConvert(query) !== null || paletteTime(query)) return;
   const seq = S.seq;
   P.timer = setTimeout(() => post({ t: 'suggest', q: query, seq }), 80);
 }
@@ -405,6 +419,8 @@ function buildResults() {
     const word = query.trim().replace(/^define\s+/i, '');
     top.push({ kind: 'calc', key: 'define', value: definition, title: word, sub: definition, icon: PICONS.book, act: 'Copy' });
   }
+  const clock = paletteTime(query);
+  if (clock) top.push({ kind: 'calc', key: 'time', value: clock.time, title: clock.time, sub: clock.zone, icon: PICONS.clock, act: 'Copy' });
   const converted = result === null ? paletteConvert(query) : null;
   if (converted !== null) {
     top.push({ kind: 'calc', key: 'calc', value: converted.replace(/,/g, '').split(' ')[0], title: converted, sub: query.trim() + ' =', icon: PICONS.calc, act: 'Copy' });
