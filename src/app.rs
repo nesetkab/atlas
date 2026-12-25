@@ -1424,7 +1424,7 @@ impl App {
                 }
             }
             "clearUnpinned" => {
-                if let Some(space) = self.window(win).map(|w| w.space) {
+                if let Some(space) = self.window(win).filter(|w| w.kind == WindowKind::Normal).map(|w| w.space) {
                     let tabs = self.session.space(space).map(|s| s.unpinned.clone()).unwrap_or_default();
                     for t in tabs {
                         self.close_tab(t);
