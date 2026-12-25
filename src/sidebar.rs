@@ -344,7 +344,7 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
             }
         }
         "toggleAwake" => {
-            if let Some(t) = arg_tab(app, win, arg) {
+            if let Some(t) = arg_tab(app, win, arg).filter(|t| !app.is_private(*t)) {
                 let host = app.session.tabs.get(&t).map(|d| crate::util::host_of(&d.url).to_string()).unwrap_or_default();
                 if !host.is_empty() {
                     let sites = &mut app.session.settings.awake_sites;
