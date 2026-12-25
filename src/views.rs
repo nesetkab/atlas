@@ -1084,6 +1084,12 @@ pub fn special_window_closed(app: &mut App, w: &BrowserWindow) {
     match w.kind {
         WindowKind::Little | WindowKind::Popup => {
             for t in w.visible_tabs() {
+                let remember = w.kind == WindowKind::Little && !app.is_private(t) && app.session.locate(t).is_none();
+                if let Some(data) = app.session.tabs.get(&t).filter(|d| remember && d.url.starts_with("http")).cloned() {
+                    let space = app.session.main_space();
+                    app.session.closed.insert(0, (data, Location::Unpinned { space, index: 0 }));
+                    app.session.closed.truncate(50);
+                }
                 discard_tab(app, t);
             }
             app.mark_full();
