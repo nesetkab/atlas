@@ -272,3 +272,10 @@ pub fn sites() -> Vec<(String, bool)> {
 pub fn forget(origin: &str, mtm: MainThreadMarker) {
     set_perm(origin, None, mtm);
 }
+
+pub fn allows_url(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once("://") else { return false };
+    let host = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    let host = host.rsplit_once('@').map_or(host, |(_, h)| h);
+    perm(&format!("{scheme}://{host}")) == Some(Perm::Granted)
+}

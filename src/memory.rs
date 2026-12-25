@@ -32,12 +32,14 @@ extern "C" fn on_pressure(source: *mut c_void) {
         return;
     }
     let critical = level & CRITICAL != 0;
-    dispatch(Event::Async(Box::new(move |app: &mut App| {
-        let (idle, keep) = if critical { (120, 3) } else { (600, 6) };
-        let n = app.hibernate_idle(std::time::Duration::from_secs(idle), keep);
-        relieve();
-        eprintln!("memory pressure {}: hibernated {n} idle tabs", if critical { "critical" } else { "warn" });
-    })));
+    dispatch(Event::Async(Box::new(move |app: &mut App| respond(app, critical, None))));
+}
+
+pub fn respond(app: &mut App, critical: bool, idle: Option<u64>) {
+    let (wait, keep) = if critical { (120, 3) } else { (600, 6) };
+    let n = app.hibernate_idle(std::time::Duration::from_secs(idle.unwrap_or(wait)), keep, !critical);
+    relieve();
+    eprintln!("memory pressure {}: hibernated {n} idle tabs", if critical { "critical" } else { "warn" });
 }
 
 pub fn watch() {

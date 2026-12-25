@@ -218,6 +218,8 @@ pub fn poll(app: &mut App) {
             if let Some(bw) = target {
                 bw.chrome.eval_js(js);
             }
+        } else if let Some(level) = v["pressure"].as_str() {
+            crate::memory::respond(app, level == "critical", v["idle"].as_u64());
         } else if let (Some(choice), Some(w)) = (v["promptChoice"].as_u64(), win) {
             crate::prompt::finish(app, w, Some(choice as usize));
         } else if let Some(js) = v["tabEval"].as_str() {

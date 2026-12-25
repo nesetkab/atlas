@@ -1493,11 +1493,15 @@ impl App {
         }
     }
 
+    fn notifies(&self, tab: &Id) -> bool {
+        self.session.tabs.get(tab).is_some_and(|t| crate::notify::allows_url(&t.url))
+    }
+
     fn tabs_to_hibernate(&self, settings: &crate::state::Settings, visible: &HashSet<Id>) -> Vec<Id> {
         let mut idle: Vec<(Id, Instant)> = self
             .runtime
             .iter()
-            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio && !rt.dirty)
+            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio && !rt.dirty && !self.notifies(id))
             .map(|(id, rt)| (*id, rt.last_shown.unwrap_or_else(Instant::now)))
             .collect();
         idle.sort_by_key(|(_, shown)| *shown);
@@ -1523,12 +1527,12 @@ impl App {
         out.into_iter().map(|(id, _)| id).collect()
     }
 
-    pub fn hibernate_idle(&mut self, idle: std::time::Duration, keep: usize) -> usize {
+    pub fn hibernate_idle(&mut self, idle: std::time::Duration, keep: usize, spare_notifiers: bool) -> usize {
         let visible: HashSet<Id> = self.windows.iter().flat_map(|w| w.shown_tabs()).collect();
         let mut loaded: Vec<(Id, Instant)> = self
             .runtime
             .iter()
-            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio && !rt.dirty)
+            .filter(|(id, rt)| rt.webview.is_some() && !visible.contains(id) && !rt.audio && !rt.dirty && !(spare_notifiers && self.notifies(id)))
             .map(|(id, rt)| (*id, rt.last_shown.unwrap_or_else(Instant::now)))
             .collect();
         loaded.sort_by_key(|(_, shown)| std::cmp::Reverse(*shown));
