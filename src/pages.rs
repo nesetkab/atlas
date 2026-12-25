@@ -148,13 +148,24 @@ pub fn handle_internal(app: &mut App, tab: Id, payload: Value) {
     }
 }
 
+fn build_label() -> String {
+    let build = objc2_foundation::NSBundle::mainBundle()
+        .objectForInfoDictionaryKey(&crate::util::ns("CFBundleVersion"))
+        .and_then(|v| v.downcast::<objc2_foundation::NSString>().ok())
+        .map(|v| v.to_string());
+    match build {
+        Some(b) => format!("{} (build {b})", env!("CARGO_PKG_VERSION")),
+        None => env!("CARGO_PKG_VERSION").to_string(),
+    }
+}
+
 pub fn settings_state(app: &App) -> Value {
     json!({
         "type": "settings",
         "settings": app.session.settings,
         "engines": crate::search::ENGINES,
         "shortcuts": shortcuts(app.mtm),
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": build_label(),
         "isDefault": is_default_browser(),
         "arc": crate::import::arc_sidebar_path().exists(),
         "searchApp": crate::searchimport::available(),
