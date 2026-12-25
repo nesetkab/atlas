@@ -489,6 +489,9 @@ impl BrowserWindow {
         });
         let radius = if self.kind == WindowKind::Popup { 0.0 } else { 8.0 };
         let staying = !self.mounted.is_empty();
+        if self.kind == WindowKind::Normal && frames.len() == 1 {
+            crate::tab::note_content_size(frames[0].1.size);
+        }
         for (id, frame, wv) in frames {
             wv.setFrame(*frame);
             if let Some(layer) = wv.layer() {

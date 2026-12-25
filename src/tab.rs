@@ -414,6 +414,7 @@ struct Shared {
 thread_local! {
     static SHARED: OnceCell<Shared> = const { OnceCell::new() };
     static WEBVIEWS: RefCell<HashMap<usize, Id>> = RefCell::new(HashMap::new());
+    static CONTENT_SIZE: std::cell::Cell<(f64, f64)> = const { std::cell::Cell::new((1100.0, 760.0)) };
 }
 
 fn key(webview: &WKWebView) -> usize {
@@ -549,8 +550,15 @@ pub fn new_configuration(store: &WKWebsiteDataStore, mtm: MainThreadMarker) -> R
     }
 }
 
+pub fn note_content_size(size: NSSize) {
+    if size.width >= 320.0 && size.height >= 240.0 {
+        CONTENT_SIZE.with(|c| c.set((size.width, size.height)));
+    }
+}
+
 pub fn make_webview(tab: Id, config: &WKWebViewConfiguration, mtm: MainThreadMarker) -> Retained<WKWebView> {
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(800.0, 600.0));
+    let (w, h) = CONTENT_SIZE.with(|c| c.get());
+    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(w, h));
     let webview: Retained<crate::ctxmenu::TabWebView> = unsafe { msg_send![crate::ctxmenu::TabWebView::alloc(mtm), initWithFrame: frame, configuration: config] };
     let webview = Retained::into_super(webview);
     unsafe {
