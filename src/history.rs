@@ -665,7 +665,8 @@ mod tests {
             let _ = s.inline(q).unwrap();
             let ms = t.elapsed().as_secs_f64() * 1000.0;
             println!("    warm {ms:.2} ms");
-            assert!(ms < 5.0, "{q} took {ms} ms");
+            let limit = if cfg!(debug_assertions) { 30.0 } else { 5.0 };
+            assert!(ms < limit, "{q} took {ms} ms");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
