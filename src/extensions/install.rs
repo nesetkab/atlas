@@ -4,6 +4,7 @@ use crate::state::Id;
 use crate::util::{ns, nsurl};
 use block2::RcBlock;
 use objc2::rc::Retained;
+use objc2::AnyThread;
 use objc2_app_kit::{NSModalResponse, NSModalResponseOK, NSOpenPanel};
 use objc2_foundation::{NSData, NSError, NSHTTPURLResponse, NSURLRequest, NSURLResponse, NSURLSession, NSURL};
 use objc2_web_kit::WKWebExtension;
@@ -28,7 +29,26 @@ pub fn crx_to_zip(b: &[u8]) -> Option<&[u8]> {
     b.get(start..).filter(|z| z.starts_with(b"PK"))
 }
 
+pub fn chrome_id(key: &str) -> Option<String> {
+    let der = NSData::initWithBase64EncodedString_options(NSData::alloc(), &ns(key.trim()), objc2_foundation::NSDataBase64DecodingOptions::IgnoreUnknownCharacters)?.to_vec();
+    let digest = crate::searchimport::sha256(&der);
+    Some(digest[..16].iter().flat_map(|b| [b >> 4, b & 0xf]).map(|n| (b'a' + n) as char).collect())
+}
+
+fn manifest_key(dir: &str) -> Option<String> {
+    let text = std::fs::read_to_string(Path::new(dir).join("manifest.json")).ok()?;
+    let manifest: Value = serde_json::from_str(&text).ok()?;
+    manifest["key"].as_str().map(String::from)
+}
+
 fn unpacked_id(path: &str) -> String {
+    if let Some(id) = manifest_key(path).as_deref().and_then(chrome_id) {
+        return id;
+    }
+    unpacked_hash(path)
+}
+
+fn unpacked_hash(path: &str) -> String {
     use std::hash::{Hash, Hasher};
     let mut out = String::with_capacity(32);
     for seed in 0..2u8 {
@@ -234,6 +254,12 @@ fn finish(rec: Record, ext: &WKWebExtension) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chrome_ids() {
+        let key = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtVt9tTARyz+OoLW9OAZRFWdqNcTTaFGqNd84PFLq0N+HpDEjRc5RHzeBkw1rjSCPL6Wvlm48MgtWSDCWwBtsmvYhCsbAodaEyRBngPGcRYN0j/BK3iaQT9CQu/EuVugSaIehizrp5JdEAyV9FUjlm3N72KnZngxnt6/07/zwI1uSTUgWrUYwgKjStS9UVNGqlGT6TFde25Q1RyysU8AtbW003QqbqsgAhXI+WQ8+OE3F26nQp4aNYk7LUn0iXhRHjKpSaJo3xbC9gHxgzGlkiVpafHdmC5sxH9DVSN45OqaxXTPtzTakoWwkVFl+MKn16t6tzzSoWRZNddyY7CPInwIDAQAB";
+        assert_eq!(chrome_id(key).as_deref(), Some("bfbcdjkeonepklbmjjghoddpahhhnimp"));
+    }
 
     #[test]
     fn strips_crx_headers() {

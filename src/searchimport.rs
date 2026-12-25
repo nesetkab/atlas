@@ -342,6 +342,12 @@ fn webkit_name() -> String {
         .unwrap_or_else(|| "atlas".into())
 }
 
+pub fn sha256(data: &[u8]) -> [u8; 32] {
+    let mut digest = [0u8; 32];
+    unsafe { CC_SHA256(data.as_ptr().cast(), data.len() as u32, digest.as_mut_ptr()) };
+    digest
+}
+
 unsafe extern "C" {
     fn CC_SHA256(data: *const std::ffi::c_void, len: u32, md: *mut u8) -> *mut u8;
 }

@@ -451,6 +451,16 @@ define_class!(
     unsafe impl NSObjectProtocol for ControllerDelegate {}
 
     unsafe impl WKWebExtensionControllerDelegate for ControllerDelegate {
+        #[unsafe(method(webExtensionController:sendMessage:toApplicationWithIdentifier:forExtensionContext:replyHandler:))]
+        fn native_message(&self, _c: &WKWebExtensionController, message: &AnyObject, app_id: Option<&NSString>, ctx: &WKWebExtensionContext, reply: &DynBlock<dyn Fn(*mut AnyObject, *mut NSError)>) {
+            super::native::send_once(app_id, message, ctx, reply);
+        }
+
+        #[unsafe(method(webExtensionController:connectUsingMessagePort:forExtensionContext:completionHandler:))]
+        fn native_connect(&self, _c: &WKWebExtensionController, port: &WKWebExtensionMessagePort, ctx: &WKWebExtensionContext, done: &DynBlock<dyn Fn(*mut NSError)>) {
+            super::native::connect(port, ctx, done);
+        }
+
         #[unsafe(method_id(webExtensionController:openWindowsForExtensionContext:))]
         fn open_windows(&self, _c: &WKWebExtensionController, _ctx: &WKWebExtensionContext) -> Retained<NSArray<ProtocolObject<dyn WKWebExtensionWindow>>> {
             let ids = mirror(|m| {
