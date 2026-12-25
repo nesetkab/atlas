@@ -67,6 +67,11 @@ const SITES = [
   { name: 'Amazon', keys: ['amz'], at: ['amazon'], url: 'https://www.amazon.com/s?k=%s', home: 'https://www.amazon.com/' },
   { name: 'Google', keys: ['g'], at: ['google'], url: 'https://www.google.com/search?q=%s', home: 'https://www.google.com/' },
   { name: 'DuckDuckGo', keys: ['ddg'], at: ['duckduckgo'], url: 'https://duckduckgo.com/?q=%s', home: 'https://duckduckgo.com/' },
+  { name: 'Google Scholar', keys: ['gs', 'scholar'], at: ['scholar'], url: 'https://scholar.google.com/scholar?q=%s', home: 'https://scholar.google.com/' },
+  { name: 'Wolfram Alpha', keys: ['wa'], at: ['wolfram'], url: 'https://www.wolframalpha.com/input?i=%s', home: 'https://www.wolframalpha.com/' },
+  { name: 'Stack Overflow', keys: [], at: ['stackoverflow'], url: 'https://stackoverflow.com/search?q=%s', home: 'https://stackoverflow.com/' },
+  { name: 'MDN', keys: ['mdn'], at: ['mdn'], url: 'https://developer.mozilla.org/en-US/search?q=%s', home: 'https://developer.mozilla.org/' },
+  { name: 'Google Images', keys: ['img'], at: ['images'], url: 'https://www.google.com/search?tbm=isch&q=%s', home: 'https://images.google.com/' },
 ];
 
 const PICONS = {
