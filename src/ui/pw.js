@@ -1,4 +1,5 @@
 (() => {
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
   const pending = new Map();
   let seq = 0;
 
