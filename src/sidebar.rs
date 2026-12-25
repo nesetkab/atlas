@@ -95,19 +95,23 @@ fn tab_menu(app: &App, tab: Id) -> Vec<M> {
     }
     if !t.private {
         out.push(item("Rename…", "renameTab", json!(tab)));
-        if t.url.starts_with("http") {
-            out.push(item(if app.keeps_awake(&t.url) { "Let Site Sleep" } else { "Keep Site Awake" }, "toggleAwake", json!(tab)));
-            out.push(item(if crate::darken::is_dark(app, &t.url) { "Stop Darkening Site" } else { "Darken Site" }, "toggleDarken", json!(tab)));
-            if loaded {
-                out.push(item("Clear Site Data and Reload", "clearSiteData", json!(tab)));
-            }
-        }
     }
     out.push(item("Duplicate", "duplicateTab", json!(tab)));
     if t.url.starts_with("http") {
         let browsers: Vec<M> = crate::otherbrowsers::installed().into_iter().map(|(name, id)| item(name, "openInBrowser", json!({ "tab": tab, "bundle": id }))).collect();
         if !browsers.is_empty() {
             out.push(M::Sub("Open in".into(), browsers));
+        }
+        if !t.private {
+            let mut site = vec![
+                item(if app.keeps_awake(&t.url) { "Let It Sleep" } else { "Keep Awake" }, "toggleAwake", json!(tab)),
+                item(if crate::darken::is_dark(app, &t.url) { "Stop Darkening" } else { "Darken" }, "toggleDarken", json!(tab)),
+            ];
+            if loaded {
+                site.push(M::Sep);
+                site.push(item("Clear Data and Reload", "clearSiteData", json!(tab)));
+            }
+            out.push(M::Sub("This Site".into(), site));
         }
     }
     if (pinned || fav) && loaded && !shown {
