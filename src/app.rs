@@ -946,7 +946,7 @@ impl App {
     }
 
     pub fn copy_text(&self, text: &str) {
-        let pb = NSPasteboard::generalPasteboard();
+        let pb = if crate::dev::background() { NSPasteboard::pasteboardWithName(&crate::util::ns("dev.atlas.test")) } else { NSPasteboard::generalPasteboard() };
         pb.clearContents();
         unsafe { pb.setString_forType(&crate::util::ns(text), NSPasteboardTypeString) };
     }
@@ -1420,7 +1420,7 @@ impl App {
                 self.mark_full();
             }
             "copyUrl" => {
-                if let Some(url) = active.and_then(|t| self.session.tabs.get(&t)).map(|t| t.url.clone()) {
+                if let Some(url) = active.and_then(|t| self.session.tabs.get(&t)).map(|t| crate::util::clean_url(&t.url)) {
                     self.copy_text(&url);
                     crate::hud::toast(self, win, "Copied URL to clipboard");
                 }
@@ -1561,7 +1561,12 @@ impl App {
     }
 
     fn notifies(&self, tab: &Id) -> bool {
-        self.session.tabs.get(tab).is_some_and(|t| crate::notify::allows_url(&t.url))
+        self.session.tabs.get(tab).is_some_and(|t| crate::notify::allows_url(&t.url) || self.keeps_awake(&t.url))
+    }
+
+    pub fn keeps_awake(&self, url: &str) -> bool {
+        let host = host_of(url);
+        !host.is_empty() && self.session.settings.awake_sites.iter().any(|h| h == host)
     }
 
     fn tabs_to_hibernate(&self, settings: &crate::state::Settings, visible: &HashSet<Id>) -> Vec<Id> {

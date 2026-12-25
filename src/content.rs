@@ -179,7 +179,7 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
             if let Some(data) = active.and_then(|t| app.session.tabs.get(&t)) {
                 let title = if data.title.is_empty() { data.url.clone() } else { data.title.clone() };
                 let title = title.replace('[', "\\[").replace(']', "\\]");
-                let url = data.url.replace('(', "%28").replace(')', "%29");
+                let url = crate::util::clean_url(&data.url).replace('(', "%28").replace(')', "%29");
                 app.copy_text(&format!("[{title}]({url})"));
                 toast(app, win, "Copied link as Markdown");
             }

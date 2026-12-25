@@ -181,6 +181,10 @@ kbd + kbd { margin-left: 4px; }
             </select>
           </div>
         </div>
+        <div id="awake-wrap" hidden>
+          <h3 style="margin:22px 0 0;font-size:13px;font-weight:600">Sites kept awake</h3>
+          <div class="group" id="awake-list"></div>
+        </div>
       </section>
 
       <section id="privacy" data-icon="shield" data-name="Privacy">
@@ -462,6 +466,9 @@ on('settings', (m) => {
     const desc = Object.entries(row).map(([k, on]) => `${k} ${on ? 'allowed' : 'blocked'}`).join(' · ');
     return `<div class="item pw-never-row" data-k="camera microphone ${esc(origin)}"><div class="text"><div class="label">${esc(origin.replace(/^https?:\/\//, ''))}</div><div class="desc">${esc(desc)}</div></div><button class="btn ghost" data-media="${esc(origin)}">Remove</button></div>`;
   }).join('');
+  const awake = m.settings.awakeSites || [];
+  $('#awake-wrap').hidden = !awake.length;
+  $('#awake-list').innerHTML = awake.map((h) => `<div class="item pw-never-row" data-k="awake sleep hibernate ${esc(h)}"><div class="text"><div class="label">${esc(h)}</div><div class="desc">Never put to sleep in the background</div></div><button class="btn ghost" data-awake="${esc(h)}">Remove</button></div>`).join('');
   const links = m.settings.appLinks || [];
   $('#applinks-wrap').hidden = !links.length;
   $('#applinks-list').innerHTML = links.map((k) => {
@@ -606,6 +613,11 @@ $('#pw-list').addEventListener('submit', (e) => {
 
 $('#pw-list').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && e.target.closest('.pw-form')) pwClose();
+});
+
+$('#awake-list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-awake]');
+  if (b) set('awakeSites', st.settings.awakeSites.filter((h) => h !== b.dataset.awake));
 });
 
 $('#media-list').addEventListener('click', (e) => {

@@ -88,6 +88,9 @@ fn tab_menu(app: &App, tab: Id) -> Vec<M> {
     }
     if !t.private {
         out.push(item("Rename…", "renameTab", json!(tab)));
+        if t.url.starts_with("http") {
+            out.push(item(if app.keeps_awake(&t.url) { "Let Site Sleep" } else { "Keep Site Awake" }, "toggleAwake", json!(tab)));
+        }
     }
     out.push(item("Duplicate", "duplicateTab", json!(tab)));
     if (pinned || fav) && loaded && !shown {
@@ -334,6 +337,25 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
                 tell(app, win, "renameFolder", json!(id));
             }
         }
+        "toggleAwake" => {
+            if let Some(t) = arg_tab(app, win, arg) {
+                let host = app.session.tabs.get(&t).map(|d| crate::util::host_of(&d.url).to_string()).unwrap_or_default();
+                if !host.is_empty() {
+                    let sites = &mut app.session.settings.awake_sites;
+                    let on = !sites.contains(&host);
+                    if on {
+                        sites.push(host.clone());
+                    } else {
+                        sites.retain(|h| *h != host);
+                    }
+                    app.request_save();
+                    if let Some(w) = win {
+                        let text = if on { format!("{host} stays awake in the background") } else { format!("{host} can sleep again") };
+                        app.send_to(w, json!({ "type": "toast", "text": text }));
+                    }
+                }
+            }
+        }
         "renameTab" => {
             if let Some(t) = arg_tab(app, win, arg) {
                 tell(app, win, "renameTab", json!(t));
@@ -360,7 +382,7 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
             }
         }
         "copyLink" => {
-            if let Some(url) = arg_tab(app, win, arg).and_then(|t| app.session.tabs.get(&t)).map(|t| t.url.clone()) {
+            if let Some(url) = arg_tab(app, win, arg).and_then(|t| app.session.tabs.get(&t)).map(|t| crate::util::clean_url(&t.url)) {
                 app.copy_text(&url);
                 if let Some(w) = win {
                     app.send_to(w, json!({ "type": "toast", "text": "Copied link to clipboard" }));

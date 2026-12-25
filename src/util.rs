@@ -117,6 +117,37 @@ pub fn resolve_input(input: &str, search_template: &str) -> String {
     }
 }
 
+const TRACKERS: [&str; 16] = ["fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "mc_cid", "mc_eid", "igshid", "yclid", "_hsenc", "_hsmi", "mkt_tok", "ref_src", "twclid", "ttclid"];
+
+fn tracking_param(host: &str, key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    if key.starts_with("utm_") || TRACKERS.contains(&key.as_str()) {
+        return true;
+    }
+    let share_si = ["youtube.com", "youtu.be", "open.spotify.com", "music.youtube.com"].iter().any(|h| host == *h || host.ends_with(&format!(".{h}")));
+    share_si && key == "si"
+}
+
+pub fn clean_url(url: &str) -> String {
+    let (base, fragment) = match url.split_once('#') {
+        Some((b, f)) => (b, Some(f)),
+        None => (url, None),
+    };
+    let Some((path, query)) = base.split_once('?') else { return url.to_string() };
+    let host = host_of(path);
+    let kept: Vec<&str> = query.split('&').filter(|p| !p.is_empty() && !tracking_param(host, p.split('=').next().unwrap_or(""))).collect();
+    let mut out = path.to_string();
+    if !kept.is_empty() {
+        out.push('?');
+        out.push_str(&kept.join("&"));
+    }
+    if let Some(f) = fragment {
+        out.push('#');
+        out.push_str(f);
+    }
+    out
+}
+
 #[link(name = "System", kind = "dylib")]
 unsafe extern "C" {
     static _dispatch_main_q: std::ffi::c_void;
@@ -157,5 +188,10 @@ mod tests {
         assert_eq!(resolve_input("rust lang", "https://s/?q=%s"), "https://s/?q=rust+lang");
         assert_eq!(resolve_input("arc.net", "x"), "https://arc.net");
         assert_eq!(host_of("https://www.google.com/search?q=1"), "google.com");
+        assert_eq!(clean_url("https://a.com/p?utm_source=x&id=3&fbclid=y#top"), "https://a.com/p?id=3#top");
+        assert_eq!(clean_url("https://youtu.be/abc?si=xyz&t=10"), "https://youtu.be/abc?t=10");
+        assert_eq!(clean_url("https://other.com/?si=keep"), "https://other.com/?si=keep");
+        assert_eq!(clean_url("https://a.com/p?utm_medium=z"), "https://a.com/p");
+        assert_eq!(clean_url("https://a.com/p"), "https://a.com/p");
     }
 }

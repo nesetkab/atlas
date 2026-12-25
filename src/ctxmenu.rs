@@ -13,6 +13,7 @@ pub enum OpenIn {
     Window,
     Split,
     Little,
+    Private,
 }
 
 pub struct RelayIvars {
@@ -48,6 +49,11 @@ define_class!(
         #[unsafe(method(openInLittle:))]
         fn open_in_little(&self, sender: &NSMenuItem) {
             self.forward(OpenIn::Little, sender);
+        }
+
+        #[unsafe(method(openInPrivate:))]
+        fn open_in_private(&self, sender: &NSMenuItem) {
+            self.forward(OpenIn::Private, sender);
         }
     }
 );
@@ -119,7 +125,7 @@ fn adjust(menu: &NSMenu, mtm: MainThreadMarker) {
         let id = item.identifier().map(|s| s.to_string()).unwrap_or_default();
         match id.as_str() {
             "WKMenuItemIdentifierOpenLinkInNewWindow" => {
-                let extra = [("Open Link in Split View", sel!(openInSplit:)), ("Open Link in Little Atlas", sel!(openInLittle:)), ("Open Link in New Window", sel!(openInWindow:))];
+                let extra = [("Open Link in Split View", sel!(openInSplit:)), ("Open Link in Little Atlas", sel!(openInLittle:)), ("Open Link in Private Tab", sel!(openInPrivate:)), ("Open Link in New Window", sel!(openInWindow:))];
                 let copies: Vec<(Retained<NSMenuItem>, &str, Sel)> = extra.iter().map(|(title, action)| (unsafe { msg_send![&*item, copy] }, *title, *action)).collect();
                 reroute(&item, "Open Link in New Tab", sel!(openInTab:), &relay);
                 let at = menu.indexOfItem(&item);

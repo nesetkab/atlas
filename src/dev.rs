@@ -283,7 +283,7 @@ pub fn poll(app: &mut App) {
             }
         } else if let Some(mode) = v["menuOpen"].as_str() {
             use crate::ctxmenu::OpenIn;
-            let mode = match mode { "window" => OpenIn::Window, "split" => OpenIn::Split, "little" => OpenIn::Little, _ => OpenIn::Tab };
+            let mode = match mode { "window" => OpenIn::Window, "split" => OpenIn::Split, "little" => OpenIn::Little, "private" => OpenIn::Private, _ => OpenIn::Tab };
             crate::ctxmenu::set_pending(mode);
         } else if let Some(out) = v["menus"].as_str() {
             let _ = std::fs::write(out, crate::menu::dump(app.mtm).to_string());

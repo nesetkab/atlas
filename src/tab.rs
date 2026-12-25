@@ -372,6 +372,13 @@ fn create_webview_for(webview: &WKWebView, config: &WKWebViewConfiguration, acti
             })));
             return None;
         }
+        if mode == crate::ctxmenu::OpenIn::Private {
+            dispatch(Event::Async(Box::new(move |app| {
+                let win = crate::views::normal_window(app);
+                app.open_private_tab(win, &url);
+            })));
+            return None;
+        }
         return crate::app::create_menu_tab(opener, config, url, mode);
     }
     if !popup {
