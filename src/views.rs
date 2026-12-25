@@ -467,8 +467,8 @@ fn split_view(app: &mut App, win: Id, with: Option<Id>) {
     let busy: HashSet<Id> = app.windows.iter().filter(|o| o.id != win).flat_map(|o| o.shown_tabs()).collect();
     let next = with.or_else(|| {
         let order = app.session.space_tab_order(w.space);
-        let pos = order.iter().position(|t| *t == *members.last().unwrap_or(&active))?;
-        order.into_iter().skip(pos + 1).find(|t| !members.contains(t) && !busy.contains(t))
+        let start = order.iter().position(|t| *t == *members.last().unwrap_or(&active)).map_or(0, |p| p + 1);
+        order.into_iter().skip(start).find(|t| *t != active && !members.contains(t) && !busy.contains(t))
     });
     match next {
         Some(tab) => split_add(app, win, tab),
@@ -502,11 +502,11 @@ fn split_remove(app: &mut App, win: Id, tab: Id) {
     if w.split_ratios.len() > i {
         w.split_ratios.remove(i);
     }
+    let next = if w.active == Some(tab) { w.split.first().copied() } else { w.active };
     if w.split.len() < 2 {
         w.split.clear();
         w.split_ratios.clear();
     }
-    let next = if w.active == Some(tab) { w.split.first().copied() } else { w.active };
     match next {
         Some(t) => app.select_tab(win, t),
         None => {
