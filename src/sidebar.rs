@@ -395,6 +395,11 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
                 crate::livefolders::create_from_tab(app, w, t);
             }
         }
+        "openInSafari" => {
+            if let Some(url) = arg_tab(app, win, arg).and_then(|t| app.session.tabs.get(&t)).map(|t| t.url.clone()).filter(|u| u.starts_with("http")) {
+                crate::otherbrowsers::open(&url, "com.apple.Safari");
+            }
+        }
         "openInBrowser" => {
             let url = arg["tab"].as_u64().and_then(|t| app.session.tabs.get(&t)).map(|t| t.url.clone());
             if let (Some(url), Some(bundle)) = (url, arg["bundle"].as_str()) {

@@ -23,6 +23,8 @@ const COMMANDS = [
   { name: 'Reader Mode', cmd: 'reader' },
   { name: 'Darken This Site', cmd: 'toggleDarken' },
   { name: 'Clear Site Data and Reload', cmd: 'clearSiteData' },
+  { name: 'Keep Site Awake', cmd: 'toggleAwake' },
+  { name: 'Open in Safari', cmd: 'openInSafari' },
   { name: 'Picture in Picture', cmd: 'pip' },
   { name: 'Mute Tab', cmd: 'muteTab' },
   { name: 'Duplicate Tab', cmd: 'duplicateTab' },
