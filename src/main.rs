@@ -54,5 +54,6 @@ mod window;
 fn main() {
     bench::mark("main");
     searchimport::finish_pending();
+    extensions::reset_background_workers();
     app::run();
 }

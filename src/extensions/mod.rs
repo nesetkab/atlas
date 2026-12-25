@@ -180,6 +180,27 @@ fn schedule_initial_load() {
     crate::hud::after(0.05, move || load_in_turn(ids));
 }
 
+fn website_data_dir() -> Option<std::path::PathBuf> {
+    let home = std::env::var("HOME").ok()?;
+    let name = objc2_foundation::NSBundle::mainBundle().bundleIdentifier().map(|s| s.to_string()).or_else(|| std::env::current_exe().ok()?.file_name().map(|n| n.to_string_lossy().into_owned()))?;
+    Some(std::path::PathBuf::from(home).join("Library/WebKit").join(name).join("WebsiteData/Default"))
+}
+
+pub fn reset_background_workers() {
+    let Some(root) = website_data_dir() else { return };
+    let Ok(tops) = std::fs::read_dir(&root) else { return };
+    for top in tops.flatten() {
+        let Ok(frames) = std::fs::read_dir(top.path()) else { continue };
+        for frame in frames.flatten() {
+            let dir = frame.path();
+            let extension = std::fs::read(dir.join("origin")).is_ok_and(|bytes| bytes.windows(16).any(|w| w == b"webkit-extension"));
+            if extension && dir.join("ServiceWorkers").is_dir() {
+                let _ = std::fs::remove_dir_all(dir.join("ServiceWorkers"));
+            }
+        }
+    }
+}
+
 fn load_in_turn(mut ids: Vec<String>) {
     if ids.is_empty() {
         return;
