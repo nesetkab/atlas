@@ -283,8 +283,9 @@ define_class!(
                         if name != "atlasTab" {
                             return;
                         }
-                        payload["frameHost"] = message.frameInfo().securityOrigin().host().to_string().into();
-                        dispatch(Event::Async(Box::new(move |app| crate::passwords::on_tab(app, tab, payload))));
+                        let frame = message.frameInfo();
+                        payload["frameHost"] = frame.securityOrigin().host().to_string().into();
+                        dispatch(Event::Async(Box::new(move |app| crate::passwords::on_tab(app, tab, &frame, payload))));
                         return;
                     }
                     TabScriptMsg::Internal { payload } => {

@@ -1,6 +1,7 @@
 use crate::app::App;
 use crate::state::Id;
 use crate::util::{data_dir, host_of};
+use objc2_web_kit::{WKContentWorld, WKFrameInfo};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -164,10 +165,13 @@ fn webview(app: &App, tab: Id) -> Option<objc2::rc::Retained<objc2_web_kit::WKWe
     app.runtime.get(&tab).and_then(|r| r.webview.clone())
 }
 
-fn reply(app: &App, tab: Id, value: Value) {
+fn reply(app: &App, tab: Id, frame: &WKFrameInfo, value: Value) {
     let Some(wv) = webview(app, tab) else { return };
     let js = format!("window.__atlasPwRecv && window.__atlasPwRecv({value})");
-    crate::content::eval_atlas(&wv, &js, |_| {});
+    unsafe {
+        let world = WKContentWorld::worldWithName(&crate::util::ns("atlas"), app.mtm);
+        wv.evaluateJavaScript_inFrame_inContentWorld_completionHandler(&crate::util::ns(&js), Some(frame), &world, None);
+    }
 }
 
 fn window_for_tab(app: &App, tab: Id) -> Option<Id> {
@@ -213,19 +217,19 @@ fn offer(app: &mut App, tab: Id, host: String, username: String, password: Strin
     });
 }
 
-pub fn on_tab(app: &mut App, tab: Id, payload: Value) {
+pub fn on_tab(app: &mut App, tab: Id, frame: &WKFrameInfo, payload: Value) {
     let op = payload["op"].as_str().unwrap_or("");
     let req = payload["reqId"].clone();
     let host = clean_host(payload["frameHost"].as_str().unwrap_or(""));
     match op {
         "query" => {
             let items: Vec<Value> = accounts_for(&host).into_iter().map(|(id, username)| json!({ "id": id, "username": username })).collect();
-            reply(app, tab, json!({ "reqId": req, "op": "accounts", "items": items }));
+            reply(app, tab, frame, json!({ "reqId": req, "op": "accounts", "items": items }));
         }
         "fill" => {
             let id = payload["id"].as_u64().unwrap_or(u64::MAX);
             if let Some((_, username, password)) = credential(id).filter(|(h, _, _)| host_matches(h, &host)) {
-                reply(app, tab, json!({ "reqId": req, "op": "credential", "username": username, "password": password }));
+                reply(app, tab, frame, json!({ "reqId": req, "op": "credential", "username": username, "password": password }));
             }
         }
         "save" | "offer" => {
