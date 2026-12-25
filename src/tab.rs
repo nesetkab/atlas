@@ -496,6 +496,18 @@ fn with_shared<R>(f: impl FnOnce(&Shared) -> R) -> R {
     })
 }
 
+pub fn replace_user_script(slot: &'static std::thread::LocalKey<RefCell<Option<Retained<WKUserScript>>>>, script: Retained<WKUserScript>) {
+    let content = user_content();
+    let can_remove = content.respondsToSelector(objc2::sel!(_removeUserScript:));
+    if let Some(old) = slot.with(|s| s.borrow_mut().take()) {
+        if can_remove {
+            let _: () = unsafe { msg_send![&*content, _removeUserScript: &*old] };
+        }
+    }
+    unsafe { content.addUserScript(&script) };
+    slot.with(|s| *s.borrow_mut() = Some(script));
+}
+
 pub fn user_content() -> Retained<WKUserContentController> {
     with_shared(|s| s.content.clone())
 }

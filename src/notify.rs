@@ -28,6 +28,7 @@ thread_local! {
     static SENT: RefCell<HashMap<String, (Id, u64)>> = RefCell::new(HashMap::new());
     static DELEGATE: RefCell<Option<Retained<NotifyDelegate>>> = const { RefCell::new(None) };
     static AUTHORIZED: Cell<bool> = const { Cell::new(false) };
+    static STATE_SCRIPT: RefCell<Option<Retained<WKUserScript>>> = const { RefCell::new(None) };
 }
 
 define_class!(
@@ -97,7 +98,7 @@ fn add_script(source: &str, mtm: MainThreadMarker) {
             &WKContentWorld::pageWorld(mtm),
         )
     };
-    unsafe { crate::tab::user_content().addUserScript(&script) };
+    crate::tab::replace_user_script(&STATE_SCRIPT, script);
 }
 
 pub fn install(content: &objc2_web_kit::WKUserContentController, mtm: MainThreadMarker) {

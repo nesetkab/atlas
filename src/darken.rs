@@ -7,6 +7,10 @@ use serde_json::json;
 
 const SCRIPT: &str = include_str!("ui/darken.js");
 
+thread_local! {
+    static STATE: std::cell::RefCell<Option<objc2::rc::Retained<WKUserScript>>> = const { std::cell::RefCell::new(None) };
+}
+
 fn state_js(sites: &[String]) -> String {
     format!("window.__atlasDark && window.__atlasDark({});", json!(sites))
 }
@@ -29,7 +33,7 @@ pub fn install(content: &WKUserContentController, mtm: MainThreadMarker) {
 
 pub fn sync(app: &App) {
     if !app.session.settings.dark_sites.is_empty() {
-        unsafe { crate::tab::user_content().addUserScript(&script(&state_js(&app.session.settings.dark_sites), app.mtm)) };
+        crate::tab::replace_user_script(&STATE, script(&state_js(&app.session.settings.dark_sites), app.mtm));
     }
 }
 
@@ -55,7 +59,7 @@ pub fn toggle(app: &mut App, win: Id, tab: Id) {
     let sites = sites.clone();
     app.request_save();
     let js = state_js(&sites);
-    unsafe { crate::tab::user_content().addUserScript(&script(&js, app.mtm)) };
+    crate::tab::replace_user_script(&STATE, script(&js, app.mtm));
     for wv in app.runtime.values().filter_map(|r| r.webview.clone()) {
         crate::tab::eval_in_atlas_world(&wv, &js);
     }
