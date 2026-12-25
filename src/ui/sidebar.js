@@ -75,12 +75,14 @@ function favTile(id) {
   const keep = el.classList.contains('enter') ? ' enter' : '';
   el.className = 'fav' + (S.win?.active === id ? ' active' : '') + (t.loaded ? '' : ' unloaded') + keep;
   const icon = tabIcon(t);
-  const sig = icon + (t.audio ? '|a' : '');
+  const live = t.camera === 1 || t.mic === 1;
+  const dot = live ? '<span class="dot live"></span>' : t.audio || t.camera || t.mic ? '<span class="dot"></span>' : '';
+  const sig = icon + dot;
   if (el._sig !== sig) {
     el._sig = sig;
-    el.innerHTML = icon + (t.audio ? '<span class="dot"></span>' : '');
+    el.innerHTML = icon + dot;
   }
-  el.title = tabTitle(t);
+  el.title = tabTitle(t) + (live ? (t.camera === 1 ? ' \u2014 using camera' : ' \u2014 using microphone') : '');
   if (el.style.display && !UI.drag) el.style.display = '';
   return el;
 }
