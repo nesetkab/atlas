@@ -202,6 +202,11 @@ pub fn cancel(id: u64) {
     }
 }
 
+pub fn cancel_all() {
+    let ids: Vec<u64> = ITEMS.with(|items| items.borrow().iter().filter(|i| i.handle.is_some()).map(|i| i.id).collect());
+    ids.into_iter().for_each(cancel);
+}
+
 pub fn clear_finished() {
     ITEMS.with(|items| items.borrow_mut().retain(|i| i.handle.is_some()));
     persist();

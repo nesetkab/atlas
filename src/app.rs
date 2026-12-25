@@ -229,6 +229,7 @@ impl App {
                 }
             }
             Event::Terminate => {
+                crate::downloads::cancel_all();
                 crate::sessioncookies::snapshot(self.mtm);
                 crate::tabstate::save(self);
                 self.save_now();
@@ -1629,7 +1630,7 @@ define_class!(
                 Ok(app) => app.as_ref().map_or(0, |app| crate::features::unsaved(app).len()),
                 Err(_) => crate::pdfedit::unsaved().len() + crate::docedit::unsaved().len(),
             });
-            if unsaved == 0 {
+            if unsaved == 0 && !crate::downloads::active() {
                 return NSApplicationTerminateReply::TerminateNow;
             }
             crate::quit::request();
