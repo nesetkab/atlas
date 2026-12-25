@@ -128,7 +128,8 @@ define_class!(
                     }
                     if main_frame && is_external_scheme(&url) {
                         handler.call((WKNavigationActionPolicy::Cancel,));
-                        open_external(&url);
+                        let site = url_string(webview.URL());
+                        dispatch(Event::Async(Box::new(move |app| crate::applinks::open(app, tab, &site, &url, is_link))));
                         return;
                     }
                     if main_frame && is_link && crate::views::link_wants_peek(tab, &url, flags.contains(NSEventModifierFlags::Shift)) {
@@ -357,6 +358,11 @@ fn create_webview_for(webview: &WKWebView, config: &WKWebViewConfiguration, acti
     let url = unsafe { url_string(action.request().URL()) };
     let size = unsafe { (features.width().map(|n| n.doubleValue()), features.height().map(|n| n.doubleValue())) };
     let popup = size.0.is_some() || size.1.is_some();
+    if is_external_scheme(&url) {
+        let site = unsafe { url_string(webview.URL()) };
+        dispatch(Event::Async(Box::new(move |app| crate::applinks::open(app, opener, &site, &url, true))));
+        return None;
+    }
     if let Some(mode) = crate::ctxmenu::take_pending() {
         let private = unsafe { !config.websiteDataStore().isPersistent() };
         if mode == crate::ctxmenu::OpenIn::Little && !private {
@@ -632,9 +638,3 @@ fn is_external_scheme(url: &str) -> bool {
     !matches!(scheme.as_str(), "http" | "https" | "about" | "data" | "blob" | "file" | "atlas" | "javascript" | "webkit-extension" | "")
 }
 
-fn open_external(url: &str) {
-    if let Some(u) = nsurl(url) {
-        let ws = objc2_app_kit::NSWorkspace::sharedWorkspace();
-        ws.openURL(&u);
-    }
-}

@@ -123,6 +123,13 @@ kbd + kbd { margin-left: 4px; }
             <div class="text"><div class="label">Default browser</div><div class="desc">Open links from other apps in Atlas.</div></div>
             <span id="default-status"></span>
           </div>
+          <div class="item" data-k="email mailto gmail mail links">
+            <div class="text"><div class="label">Open email links in</div><div class="desc">Used when you click an email address on a page.</div></div>
+            <select class="select" data-set="mailLinks">
+              <option value="app">Mail app</option>
+              <option value="gmail">Gmail</option>
+            </select>
+          </div>
           <div class="item" data-k="little atlas shortcut hotkey hide show global">
             <div class="text"><div class="label">Show or hide Little Atlas</div><div class="desc" id="hotkey-desc">Works from any app.</div></div>
             <select class="select" data-set="littleHotkey">
@@ -209,6 +216,10 @@ kbd + kbd { margin-left: 4px; }
         <div id="notify-wrap" hidden>
           <h3 style="margin:22px 0 0;font-size:13px;font-weight:600">Notifications</h3>
           <div class="group" id="notify-list"></div>
+        </div>
+        <div id="applinks-wrap" hidden>
+          <h3 style="margin:22px 0 0;font-size:13px;font-weight:600">Sites that can open apps</h3>
+          <div class="group" id="applinks-list"></div>
         </div>
       </section>
 
@@ -436,6 +447,12 @@ on('settings', (m) => {
   const sites = m.notifications || [];
   $('#notify-wrap').hidden = !sites.length;
   $('#notify-list').innerHTML = sites.map(([origin, on]) => `<div class="item pw-never-row" data-k="notifications site ${esc(origin)}"><div class="text"><div class="label">${esc(origin.replace(/^https?:\/\//, ''))}</div><div class="desc">${on ? 'Allowed' : 'Blocked'}</div></div><button class="btn ghost" data-notify="${esc(origin)}">Remove</button></div>`).join('');
+  const links = m.settings.appLinks || [];
+  $('#applinks-wrap').hidden = !links.length;
+  $('#applinks-list').innerHTML = links.map((k) => {
+    const [site, scheme] = k.split(' ');
+    return `<div class="item pw-never-row" data-k="apps open links ${esc(k)}"><div class="text"><div class="label">${esc(site)}</div><div class="desc">Opens ${esc(scheme)} links</div></div><button class="btn ghost" data-applink="${esc(k)}">Remove</button></div>`;
+  }).join('');
   filter();
   if (!st.ready) {
     st.ready = true;
@@ -574,6 +591,11 @@ $('#pw-list').addEventListener('submit', (e) => {
 
 $('#pw-list').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && e.target.closest('.pw-form')) pwClose();
+});
+
+$('#applinks-list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-applink]');
+  if (b) set('appLinks', st.settings.appLinks.filter((k) => k !== b.dataset.applink));
 });
 
 $('#notify-list').addEventListener('click', (e) => {

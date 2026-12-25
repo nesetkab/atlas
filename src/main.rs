@@ -1,4 +1,5 @@
 mod app;
+mod applinks;
 mod atc;
 mod backdrop;
 mod bench;
