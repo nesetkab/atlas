@@ -118,9 +118,12 @@ fn tab_menu(app: &App, tab: Id) -> Vec<M> {
         out.push(item("Remove from Sidebar", "removeTab", json!(tab)));
     }
     out.push(item(if pinned || fav { "Close (Unload)" } else { "Close Tab" }, "closeTabId", json!(tab)));
-    if let Some((others, below)) = unpinned_neighbors(app, tab) {
+    if let Some((others, above, below)) = unpinned_neighbors(app, tab) {
         if !others.is_empty() {
             out.push(item("Close Other Tabs", "closeOtherTabs", json!(tab)));
+        }
+        if !above.is_empty() {
+            out.push(item("Close Tabs Above", "closeTabsAbove", json!(tab)));
         }
         if !below.is_empty() {
             out.push(item("Close Tabs Below", "closeTabsBelow", json!(tab)));
@@ -129,12 +132,13 @@ fn tab_menu(app: &App, tab: Id) -> Vec<M> {
     out
 }
 
-fn unpinned_neighbors(app: &App, tab: Id) -> Option<(Vec<Id>, Vec<Id>)> {
+fn unpinned_neighbors(app: &App, tab: Id) -> Option<(Vec<Id>, Vec<Id>, Vec<Id>)> {
     let Some(Location::Unpinned { space, index }) = app.session.locate(tab) else { return None };
     let list = &app.session.space(space)?.unpinned;
     let others = list.iter().copied().filter(|t| *t != tab).collect();
+    let above = list.iter().take(index).copied().collect();
     let below = list.iter().skip(index + 1).copied().collect();
-    Some((others, below))
+    Some((others, above, below))
 }
 
 fn context_menu(app: &App, win: Id, target: &Value, x: f64, y: f64) {
@@ -433,10 +437,14 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
                 app.close_tab(t);
             }
         }
-        "closeOtherTabs" | "closeTabsBelow" => {
+        "closeOtherTabs" | "closeTabsAbove" | "closeTabsBelow" => {
             if let Some(t) = arg_tab(app, win, arg) {
-                if let Some((others, below)) = unpinned_neighbors(app, t) {
-                    let ids = if name == "closeOtherTabs" { others } else { below };
+                if let Some((others, above, below)) = unpinned_neighbors(app, t) {
+                    let ids = match name {
+                        "closeOtherTabs" => others,
+                        "closeTabsAbove" => above,
+                        _ => below,
+                    };
                     if let Some(w) = win.filter(|_| !ids.is_empty()) {
                         if app.window(w).is_some_and(|bw| bw.active.is_some_and(|a| ids.contains(&a))) {
                             app.select_tab(w, t);
