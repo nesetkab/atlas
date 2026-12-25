@@ -74,6 +74,7 @@ const PAGE_ICONS = {
   doc: '<svg viewBox="0 0 16 16"><rect x="3.5" y="2.5" width="9" height="11" rx="1.5"/><path d="M6 6h4M6 8.5h4M6 11h2.5"/></svg>',
   archive: '<svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="3" rx="1"/><path d="M3 6v6.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6M6.5 8.5h3"/></svg>',
   atc: '<svg viewBox="0 0 16 16"><path d="M8 14V8.5L3.5 4M8 8.5 12.5 4M3.5 7.5V4H7M12.5 7.5V4H9"/></svg>',
+  memory: '<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"/></svg>',
 };
 
 function internalIcon(url) {
