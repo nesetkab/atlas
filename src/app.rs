@@ -760,13 +760,20 @@ impl App {
                 self.closed_states.retain(|id, _| closed.contains(id));
             }
         }
+        let panes: Vec<Id> = self.windows.iter().filter(|w| w.active != Some(tab) && w.split.contains(&tab)).map(|w| w.id).collect();
+        for win in panes {
+            if let Some(w) = self.window_mut(win) {
+                w.drop_from_split(tab);
+            }
+            self.layout(win);
+        }
         for win in affected {
             let mut next = next;
             if let Some(w) = self.window_mut(win) {
                 if w.split.len() > 1 && w.split.contains(&tab) {
                     next = w.split.iter().copied().find(|t| *t != tab);
                 }
-                w.split.retain(|t| *t != tab);
+                w.drop_from_split(tab);
                 w.active = None;
             }
             match next {
@@ -1453,7 +1460,7 @@ impl App {
                 if bw.split.len() > 1 && bw.split.contains(&tab) {
                     next = bw.split.iter().copied().find(|t| *t != tab);
                 }
-                bw.split.retain(|t| *t != tab);
+                bw.drop_from_split(tab);
                 bw.active = None;
             }
             match next {

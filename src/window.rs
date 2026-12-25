@@ -399,6 +399,18 @@ impl BrowserWindow {
         self.split.len() > 1 && self.active.is_some_and(|a| self.split.contains(&a))
     }
 
+    pub fn drop_from_split(&mut self, tab: Id) {
+        let Some(i) = self.split.iter().position(|t| *t == tab) else { return };
+        self.split.remove(i);
+        if self.split_ratios.len() > i {
+            self.split_ratios.remove(i);
+        }
+        if self.split.len() < 2 {
+            self.split.clear();
+            self.split_ratios.clear();
+        }
+    }
+
     pub fn visible_tabs(&self) -> Vec<Id> {
         if self.is_split() {
             self.split.clone()
