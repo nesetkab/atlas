@@ -385,6 +385,7 @@ fn library_op(app: &mut App, tab: Id, op: &str, p: &Value) {
             let Some(pos) = app.session.archived.iter().position(|t| Some(t.id) == id) else { return };
             let Some(win) = window_of(app, tab) else { return };
             let mut data = app.session.archived.remove(pos);
+            app.session.closed.retain(|(d, _)| d.id != data.id);
             let new_id = app.session.alloc_id();
             let now = now_ms();
             data.id = new_id;
