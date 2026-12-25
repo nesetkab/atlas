@@ -1375,7 +1375,7 @@ impl App {
                 }
             }
             "toggleSidebar" => {
-                if let Some(w) = self.window_mut(win) {
+                if let Some(w) = self.window_mut(win).filter(|w| w.kind == WindowKind::Normal) {
                     w.sidebar_visible = !w.sidebar_visible;
                     w.peek_sidebar = false;
                 }
