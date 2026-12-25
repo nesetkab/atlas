@@ -149,6 +149,11 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
                 print(app, win, t);
             }
         }
+        "clearSiteData" => {
+            if let Some(t) = arg.as_u64().or(active) {
+                clear_site_data(app, win, t);
+            }
+        }
         "toggleDarken" => {
             if let Some(t) = arg.as_u64().or(active) {
                 crate::darken::toggle(app, win, t);
@@ -279,6 +284,32 @@ fn print(app: &App, win: Id, tab: Id) {
         }
         op.runOperationModalForWindow_delegate_didRunSelector_contextInfo(&w.window, None, None, std::ptr::null_mut());
     }
+}
+
+fn clear_site_data(app: &App, win: Id, tab: Id) {
+    let Some(wv) = webview(app, tab) else { return };
+    let Some(url) = app.session.tabs.get(&tab).map(|t| t.url.clone()).filter(|u| u.starts_with("http")) else { return };
+    let host = host_of(&url).split(':').next().unwrap_or("").to_string();
+    let parts: Vec<&str> = host.split('.').collect();
+    let site = if parts.len() > 2 { parts[parts.len() - 2..].join(".") } else { host.clone() };
+    let mtm = app.mtm;
+    let store = unsafe { wv.configuration().websiteDataStore() };
+    let types = unsafe { objc2_web_kit::WKWebsiteDataStore::allWebsiteDataTypes(mtm) };
+    let (s2, t2) = (store.clone(), types.clone());
+    let block = RcBlock::new(move |records: std::ptr::NonNull<NSArray<objc2_web_kit::WKWebsiteDataRecord>>| {
+        let records = unsafe { records.as_ref() };
+        let matching: Vec<_> = records.iter().filter(|r| unsafe { r.displayName() }.to_string() == site).collect();
+        let list = NSArray::from_retained_slice(&matching);
+        let site = site.clone();
+        let wv = wv.clone();
+        let done = RcBlock::new(move || {
+            unsafe { wv.reload() };
+            let text = format!("Cleared data for {site}");
+            dispatch(Event::Async(Box::new(move |app: &mut App| toast(app, win, &text))));
+        });
+        unsafe { s2.removeDataOfTypes_forDataRecords_completionHandler(&t2, &list, &done) };
+    });
+    unsafe { store.fetchDataRecordsOfTypes_completionHandler(&types, &block) };
 }
 
 fn toggle_capture(app: &App, tab: Id) {

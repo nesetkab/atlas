@@ -22,6 +22,7 @@ const COMMANDS = [
   { name: 'Developer Tools', cmd: 'inspector', k: '⌥⌘I' },
   { name: 'Reader Mode', cmd: 'reader' },
   { name: 'Darken This Site', cmd: 'toggleDarken' },
+  { name: 'Clear Site Data and Reload', cmd: 'clearSiteData' },
   { name: 'Picture in Picture', cmd: 'pip' },
   { name: 'Mute Tab', cmd: 'muteTab' },
   { name: 'Duplicate Tab', cmd: 'duplicateTab' },
