@@ -314,7 +314,8 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, _arg: &serde_json::Va
 }
 
 pub fn intercept(app: &mut App, win: Option<Id>, name: &str) -> bool {
-    let Some(tab) = app.active_tab(win).filter(|t| active(*t)) else { return false };
+    let shown = |t: &Id| with(*t, |e| e.root.window().is_some()).unwrap_or(false);
+    let Some(tab) = app.active_tab(win).filter(shown) else { return false };
     let Some(c) = canvas(tab) else { return false };
     match name {
         "zoomIn" => unsafe { c.zoomIn(None) },
