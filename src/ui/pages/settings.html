@@ -99,6 +99,8 @@ kbd + kbd { margin-left: 4px; }
 .pw-empty { padding: 10px 0; color: var(--fg-3); text-align: center; }
 .pw-note { margin-top: 10px; color: var(--fg-2); font-size: 12px; min-height: 16px; }
 .pw-never-row { min-height: 40px; padding: 8px 16px; }
+.pw-never-row .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub { margin: 22px 0 0; font-size: 13px; font-weight: 600; }
 .none { padding: 48px 0; color: var(--fg-3); text-align: center; display: none; }
 @media (max-width: 720px) {
   .layout { grid-template-columns: 1fr; }
@@ -198,7 +200,7 @@ kbd + kbd { margin-left: 4px; }
           </div>
         </div>
         <div id="awake-wrap" hidden>
-          <h3 style="margin:22px 0 0;font-size:13px;font-weight:600">Sites kept awake</h3>
+          <h3 class="sub">Sites kept awake</h3>
           <div class="group" id="awake-list"></div>
         </div>
       </section>
@@ -234,15 +236,15 @@ kbd + kbd { margin-left: 4px; }
           </div>
         </div>
         <div id="notify-wrap" hidden>
-          <h3 style="margin:22px 0 0;font-size:13px;font-weight:600">Notifications</h3>
+          <h3 class="sub">Notifications</h3>
           <div class="group" id="notify-list"></div>
         </div>
         <div id="media-wrap" hidden>
-          <h3 style="margin:22px 0 0;font-size:13px;font-weight:600">Camera and microphone</h3>
+          <h3 class="sub">Camera and microphone</h3>
           <div class="group" id="media-list"></div>
         </div>
         <div id="applinks-wrap" hidden>
-          <h3 style="margin:22px 0 0;font-size:13px;font-weight:600">Sites that can open apps</h3>
+          <h3 class="sub">Sites that can open apps</h3>
           <div class="group" id="applinks-list"></div>
         </div>
       </section>
@@ -259,7 +261,7 @@ kbd + kbd { margin-left: 4px; }
         <div class="group" id="pw-list"><div class="item" data-k="passwords saved logins accounts"><div class="text"><div class="desc">Loading…</div></div></div></div>
         <div class="pw-note" id="pw-note">Import works with CSV exports from Chrome, Arc, Safari, Firefox and 1Password.</div>
         <div id="pw-never-wrap" hidden>
-          <h3 style="margin:22px 0 0;font-size:13px;font-weight:600">Never saved</h3>
+          <h3 class="sub">Never saved</h3>
           <div class="group" id="pw-never"></div>
         </div>
       </section>

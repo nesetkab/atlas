@@ -54,6 +54,7 @@ html, body {
 }
 
 button, input, select, textarea { font: inherit; color: inherit; }
+input::placeholder, textarea::placeholder { color: var(--fg-3); }
 
 svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
@@ -71,7 +72,7 @@ a { color: var(--accent); text-decoration: none; }
   padding-top: 40px;
 }
 
-.top .bar { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.top .bar { display: flex; align-items: center; gap: 10px; min-height: 44px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 
 h1 { font-size: 24px; line-height: 1.2; font-weight: 650; letter-spacing: -0.02em; margin: 0; }
 
