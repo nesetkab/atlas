@@ -217,6 +217,10 @@ kbd + kbd { margin-left: 4px; }
           <h3 style="margin:22px 0 0;font-size:13px;font-weight:600">Notifications</h3>
           <div class="group" id="notify-list"></div>
         </div>
+        <div id="media-wrap" hidden>
+          <h3 style="margin:22px 0 0;font-size:13px;font-weight:600">Camera and microphone</h3>
+          <div class="group" id="media-list"></div>
+        </div>
         <div id="applinks-wrap" hidden>
           <h3 style="margin:22px 0 0;font-size:13px;font-weight:600">Sites that can open apps</h3>
           <div class="group" id="applinks-list"></div>
@@ -447,6 +451,17 @@ on('settings', (m) => {
   const sites = m.notifications || [];
   $('#notify-wrap').hidden = !sites.length;
   $('#notify-list').innerHTML = sites.map(([origin, on]) => `<div class="item pw-never-row" data-k="notifications site ${esc(origin)}"><div class="text"><div class="label">${esc(origin.replace(/^https?:\/\//, ''))}</div><div class="desc">${on ? 'Allowed' : 'Blocked'}</div></div><button class="btn ghost" data-notify="${esc(origin)}">Remove</button></div>`).join('');
+  const media = new Map();
+  for (const [origin, kind, on] of m.media || []) {
+    const row = media.get(origin) || {};
+    for (const k of kind === 2 ? ['Camera', 'Microphone'] : [kind === 0 ? 'Camera' : 'Microphone']) row[k] = on;
+    media.set(origin, row);
+  }
+  $('#media-wrap').hidden = !media.size;
+  $('#media-list').innerHTML = [...media].map(([origin, row]) => {
+    const desc = Object.entries(row).map(([k, on]) => `${k} ${on ? 'allowed' : 'blocked'}`).join(' · ');
+    return `<div class="item pw-never-row" data-k="camera microphone ${esc(origin)}"><div class="text"><div class="label">${esc(origin.replace(/^https?:\/\//, ''))}</div><div class="desc">${esc(desc)}</div></div><button class="btn ghost" data-media="${esc(origin)}">Remove</button></div>`;
+  }).join('');
   const links = m.settings.appLinks || [];
   $('#applinks-wrap').hidden = !links.length;
   $('#applinks-list').innerHTML = links.map((k) => {
@@ -591,6 +606,11 @@ $('#pw-list').addEventListener('submit', (e) => {
 
 $('#pw-list').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && e.target.closest('.pw-form')) pwClose();
+});
+
+$('#media-list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-media]');
+  if (b) send('mediaForget', { origin: b.dataset.media });
 });
 
 $('#applinks-list').addEventListener('click', (e) => {

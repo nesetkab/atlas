@@ -170,6 +170,7 @@ impl App {
                 crate::sessioncookies::restore(self.mtm);
                 crate::hotkey::sync(self);
                 crate::applinks::adopt_search_mail(self);
+                crate::mediaperm::import_from_search();
                 crate::hud::after(8.0, || dispatch(Event::Async(Box::new(|app: &mut App| crate::favicons::fill_missing(app)))));
                 let args: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
                 let pending: Vec<String> = LAUNCH_URLS.with(|l| std::mem::take(&mut *l.borrow_mut()));

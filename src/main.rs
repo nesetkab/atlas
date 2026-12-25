@@ -23,6 +23,7 @@ mod hotkey;
 mod import;
 mod library;
 mod hud;
+mod mediaperm;
 mod memory;
 mod menu;
 mod minip;

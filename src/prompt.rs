@@ -1,5 +1,5 @@
 use crate::app::{dispatch, App, Event};
-use crate::hud::{label, raise, HudView, Style};
+use crate::hud::{raise, HudView, Style};
 use crate::state::Id;
 use crate::util::ns;
 use objc2::rc::Retained;
@@ -81,11 +81,14 @@ pub fn show(app: &mut App, win: Id, tab: Id, spec: Spec, on: impl FnOnce(&mut Ap
         iv.setFrame(NSRect::new(NSPoint::new(PAD, PAD - 1.0), NSSize::new(icon_size, icon_size)));
         view.addSubview(&iv);
     }
-    let title = label(spec.title, 13.0, true, mtm);
+    let title = NSTextField::wrappingLabelWithString(&ns(spec.title), mtm);
     title.setFont(Some(&NSFont::systemFontOfSize_weight(13.0, unsafe { NSFontWeightSemibold })));
-    title.setFrame(NSRect::new(NSPoint::new(text_x, PAD), NSSize::new(text_w, 17.0)));
+    title.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
+    title.setMaximumNumberOfLines(2);
+    let th = title.sizeThatFits(NSSize::new(text_w, 100.0)).height.ceil().max(17.0);
+    title.setFrame(NSRect::new(NSPoint::new(text_x, PAD), NSSize::new(text_w, th)));
     view.addSubview(&title);
-    let mut y = PAD + 19.0;
+    let mut y = PAD + th + 2.0;
     if !spec.detail.is_empty() {
         let detail = NSTextField::wrappingLabelWithString(&ns(spec.detail), mtm);
         detail.setFont(Some(&NSFont::systemFontOfSize(11.5)));

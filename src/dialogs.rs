@@ -124,24 +124,6 @@ pub fn open_file(window: Option<&objc2_app_kit::NSWindow>, mtm: MainThreadMarker
     }
 }
 
-pub fn media_permission(webview: &WKWebView, origin: &WKSecurityOrigin, kind: WKMediaCaptureType, handler: &DynBlock<dyn Fn(WKPermissionDecision)>) {
-    let mtm = MainThreadMarker::new().unwrap();
-    let what = match kind {
-        WKMediaCaptureType::Camera => "your camera",
-        WKMediaCaptureType::Microphone => "your microphone",
-        _ => "your camera and microphone",
-    };
-    let host = unsafe { origin.host().to_string() };
-    let alert = make_alert(mtm, &format!("Allow {host} to use {what}?"), "Atlas will ask again the next time this site wants access.");
-    alert.addButtonWithTitle(&ns("Allow"));
-    alert.addButtonWithTitle(&ns("Don't Allow"));
-    let handler = handler.copy();
-    present(webview, &alert, move |r| {
-        let d = if r == NSAlertFirstButtonReturn { WKPermissionDecision::Grant } else { WKPermissionDecision::Deny };
-        handler.call((d,));
-    });
-}
-
 pub fn confirm_window(app: &crate::app::App, win: crate::state::Id, title: &str, body: &str, ok: &str, done: impl Fn(&mut crate::app::App) + 'static) {
     let Some(w) = app.window(win) else { return };
     let alert = make_alert(app.mtm, title, body);

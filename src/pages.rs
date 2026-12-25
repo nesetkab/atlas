@@ -160,6 +160,7 @@ pub fn settings_state(app: &App) -> Value {
         "searchApp": crate::searchimport::available(),
         "notifications": crate::notify::sites(),
         "hotkeyOk": crate::hotkey::ok(),
+        "media": crate::mediaperm::sites(),
     })
 }
 
@@ -169,6 +170,12 @@ fn settings_op(app: &mut App, tab: Id, op: &str, p: &Value) {
     }
     match op {
         "get" => send(app, tab, settings_state(app)),
+        "mediaForget" => {
+            if let Some(origin) = p["origin"].as_str() {
+                crate::mediaperm::forget(origin);
+            }
+            broadcast(app, "atlas://settings", settings_state(app));
+        }
         "notifyForget" => {
             if let Some(origin) = p["origin"].as_str() {
                 crate::notify::forget(origin, app.mtm);

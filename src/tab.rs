@@ -254,7 +254,7 @@ define_class!(
 
         #[unsafe(method(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:))]
         fn media_permission(&self, webview: &WKWebView, origin: &WKSecurityOrigin, _frame: &WKFrameInfo, kind: WKMediaCaptureType, handler: &block2::DynBlock<dyn Fn(WKPermissionDecision)>) {
-            crate::dialogs::media_permission(webview, origin, kind, handler);
+            crate::mediaperm::request(webview, origin, kind, handler);
         }
     }
 
