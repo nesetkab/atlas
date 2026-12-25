@@ -657,13 +657,22 @@ impl App {
         self.session.attach(id, &loc);
         let wv = tab::make_webview(id, config, self.mtm);
         self.runtime.entry(id).or_default().webview = Some(wv.clone());
-        if mode == crate::ctxmenu::OpenIn::Window {
-            let space = self.window(win).map(|w| w.space).unwrap_or_else(|| self.session.main_space());
-            let w = self.open_window(WindowKind::Normal, space);
-            self.select_tab(w, id);
-        } else {
-            self.mark_tab(id);
-            self.mark_full();
+        match mode {
+            crate::ctxmenu::OpenIn::Window => {
+                let space = self.window(win).map(|w| w.space).unwrap_or_else(|| self.session.main_space());
+                let w = self.open_window(WindowKind::Normal, space);
+                self.select_tab(w, id);
+            }
+            crate::ctxmenu::OpenIn::Split => {
+                if self.window(win).and_then(|w| w.active) != Some(opener) {
+                    self.select_tab(win, opener);
+                }
+                self.command(Some(win), "splitView", &json!(id));
+            }
+            _ => {
+                self.mark_tab(id);
+                self.mark_full();
+            }
         }
         Some(wv)
     }

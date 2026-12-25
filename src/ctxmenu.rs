@@ -11,6 +11,8 @@ use std::time::Instant;
 pub enum OpenIn {
     Tab,
     Window,
+    Split,
+    Little,
 }
 
 pub struct RelayIvars {
@@ -36,6 +38,16 @@ define_class!(
         #[unsafe(method(openInWindow:))]
         fn open_in_window(&self, sender: &NSMenuItem) {
             self.forward(OpenIn::Window, sender);
+        }
+
+        #[unsafe(method(openInSplit:))]
+        fn open_in_split(&self, sender: &NSMenuItem) {
+            self.forward(OpenIn::Split, sender);
+        }
+
+        #[unsafe(method(openInLittle:))]
+        fn open_in_little(&self, sender: &NSMenuItem) {
+            self.forward(OpenIn::Little, sender);
         }
     }
 );
@@ -67,6 +79,10 @@ define_class!(
 thread_local! {
     static PENDING: Cell<Option<(OpenIn, Instant)>> = const { Cell::new(None) };
     static RELAY: RefCell<Option<Retained<Relay>>> = const { RefCell::new(None) };
+}
+
+pub fn set_pending(mode: OpenIn) {
+    PENDING.with(|p| p.set(Some((mode, Instant::now()))));
 }
 
 pub fn take_pending() -> Option<OpenIn> {
@@ -103,10 +119,14 @@ fn adjust(menu: &NSMenu, mtm: MainThreadMarker) {
         let id = item.identifier().map(|s| s.to_string()).unwrap_or_default();
         match id.as_str() {
             "WKMenuItemIdentifierOpenLinkInNewWindow" => {
-                let window_item: Retained<NSMenuItem> = unsafe { msg_send![&*item, copy] };
+                let extra = [("Open Link in Split View", sel!(openInSplit:)), ("Open Link in Little Atlas", sel!(openInLittle:)), ("Open Link in New Window", sel!(openInWindow:))];
+                let copies: Vec<(Retained<NSMenuItem>, &str, Sel)> = extra.iter().map(|(title, action)| (unsafe { msg_send![&*item, copy] }, *title, *action)).collect();
                 reroute(&item, "Open Link in New Tab", sel!(openInTab:), &relay);
-                reroute(&window_item, "Open Link in New Window", sel!(openInWindow:), &relay);
-                menu.insertItem_atIndex(&window_item, menu.indexOfItem(&item) + 1);
+                let at = menu.indexOfItem(&item);
+                for (i, (copy, title, action)) in copies.iter().enumerate() {
+                    reroute(copy, title, *action, &relay);
+                    menu.insertItem_atIndex(copy, at + 1 + i as isize);
+                }
             }
             "WKMenuItemIdentifierOpenImageInNewWindow" => reroute(&item, "Open Image in New Tab", sel!(openInTab:), &relay),
             "WKMenuItemIdentifierOpenFrameInNewWindow" => reroute(&item, "Open Frame in New Tab", sel!(openInTab:), &relay),

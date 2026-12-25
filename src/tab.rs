@@ -358,6 +358,13 @@ fn create_webview_for(webview: &WKWebView, config: &WKWebViewConfiguration, acti
     let size = unsafe { (features.width().map(|n| n.doubleValue()), features.height().map(|n| n.doubleValue())) };
     let popup = size.0.is_some() || size.1.is_some();
     if let Some(mode) = crate::ctxmenu::take_pending() {
+        let private = unsafe { !config.websiteDataStore().isPersistent() };
+        if mode == crate::ctxmenu::OpenIn::Little && !private {
+            dispatch(Event::Async(Box::new(move |app| {
+                crate::views::open_little(app, &url);
+            })));
+            return None;
+        }
         return crate::app::create_menu_tab(opener, config, url, mode);
     }
     if !popup {
