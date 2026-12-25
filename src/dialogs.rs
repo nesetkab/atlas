@@ -2,7 +2,7 @@ use crate::util::ns;
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::Bool;
-use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSTextField};
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSString, NSURL};
 use objc2_web_kit::*;
@@ -192,4 +192,43 @@ pub fn geolocation(webview: &WKWebView, host: String, handler: RcBlock<dyn Fn(Bo
             handler.call((Bool::new(allowed),));
         });
     })));
+}
+
+thread_local! {
+    static ESC_MONITOR: std::cell::RefCell<Option<Retained<objc2::runtime::AnyObject>>> = const { std::cell::RefCell::new(None) };
+}
+
+pub fn pointer_lock(webview: &WKWebView, handler: &DynBlock<dyn Fn(Bool)>) {
+    let mtm = MainThreadMarker::new().unwrap();
+    let active = objc2_app_kit::NSApplication::sharedApplication(mtm).isActive();
+    let key = webview.window().is_some_and(|w| w.isKeyWindow());
+    let allow = active && key;
+    handler.call((Bool::new(allow),));
+    if !allow {
+        return;
+    }
+    let wv = webview.retain();
+    let block = RcBlock::new(move |event: std::ptr::NonNull<objc2_app_kit::NSEvent>| -> *mut objc2_app_kit::NSEvent {
+        if unsafe { event.as_ref() }.keyCode() == 53 {
+            unsafe { wv.evaluateJavaScript_completionHandler(&ns("document.exitPointerLock()"), None) };
+            pointer_unlocked();
+        }
+        event.as_ptr()
+    });
+    let monitor = unsafe { objc2_app_kit::NSEvent::addLocalMonitorForEventsMatchingMask_handler(objc2_app_kit::NSEventMask::KeyDown, &block) };
+    pointer_unlocked();
+    ESC_MONITOR.with(|m| *m.borrow_mut() = monitor);
+    if let Some(tab) = crate::tab::tab_for(webview) {
+        crate::app::dispatch(crate::app::Event::Async(Box::new(move |app| {
+            if let Some(win) = app.windows.iter().find(|w| w.visible_tabs().contains(&tab)).map(|w| w.id) {
+                crate::hud::toast(app, win, "Press Esc to show your cursor");
+            }
+        })));
+    }
+}
+
+pub fn pointer_unlocked() {
+    if let Some(monitor) = ESC_MONITOR.with(|m| m.borrow_mut().take()) {
+        unsafe { objc2_app_kit::NSEvent::removeMonitor(&monitor) };
+    }
 }

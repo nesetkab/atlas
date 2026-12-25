@@ -31,6 +31,16 @@ define_class!(
     unsafe impl NSObjectProtocol for TabDelegate {}
 
     impl TabDelegate {
+        #[unsafe(method(_webViewDidRequestPointerLock:completionHandler:))]
+        fn pointer_lock(&self, webview: &WKWebView, handler: &block2::DynBlock<dyn Fn(objc2::runtime::Bool)>) {
+            crate::dialogs::pointer_lock(webview, handler);
+        }
+
+        #[unsafe(method(_webViewDidLosePointerLock:))]
+        fn pointer_unlocked(&self, _webview: &WKWebView) {
+            crate::dialogs::pointer_unlocked();
+        }
+
         #[unsafe(method_id(_webCryptoMasterKeyForWebView:))]
         fn web_crypto_key(&self, _webview: &WKWebView) -> Option<Retained<objc2_foundation::NSData>> {
             Some(objc2_foundation::NSData::with_bytes(&web_crypto_master_key()))
