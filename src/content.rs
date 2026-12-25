@@ -412,6 +412,7 @@ const ICON_CRASH: &str = r#"<svg class="icon" viewBox="0 0 24 24" fill="none" st
 fn describe(code: isize, host: &str, message: &str) -> (&'static str, String, String) {
     match code {
         CRASH => (ICON_CRASH, "This page crashed".into(), "Something went wrong while displaying this page. Try loading it again.".into()),
+        103 => (ICON_LOCK, "This port isn't allowed".into(), format!("Browsers don't open {host} because that port is reserved for services like email or file sharing.")),
         -1009 => (ICON_OFFLINE, "You're offline".into(), "Atlas can't open this page because your Mac isn't connected to the internet.".into()),
         -1003 => (ICON_PAGE, "Can't find this site".into(), format!("The server for {host} couldn't be found. Check the address for typos, or try again in a moment.")),
         -1004 => (ICON_PAGE, "Can't connect to the server".into(), format!("{host} refused the connection or isn't responding.")),

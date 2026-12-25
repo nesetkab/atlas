@@ -184,6 +184,10 @@ define_class!(
                         .objectForKey(&ns("NSErrorFailingURLStringKey"))
                         .and_then(|o| o.downcast::<NSString>().ok())
                         .map(|s| s.to_string())
+                        .or_else(|| {
+                            let url = error.userInfo().objectForKey(&ns("NSErrorFailingURLKey"))?.downcast::<objc2_foundation::NSURL>().ok()?;
+                            Some(crate::util::url_string(Some(url)))
+                        })
                         .unwrap_or_default();
                     crate::trust::note_failure(&url, code, error);
                     dispatch(Event::Tab { tab, ev: TabEvent::Failed { message, url, code } });
@@ -549,8 +553,27 @@ pub fn destroy(webview: &WKWebView) {
     }
 }
 
+const BLOCKED_PORTS: [i64; 80] = [
+    1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139,
+    143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049,
+    3659, 4045, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6697, 10080,
+];
+
+fn blocked_port(u: &objc2_foundation::NSURL) -> bool {
+    let web = u.scheme().is_some_and(|s| matches!(s.to_string().as_str(), "http" | "https"));
+    let port = u.port().map(|p| p.integerValue() as i64);
+    web && port.is_some_and(|p| p != 0 && BLOCKED_PORTS.contains(&p))
+}
+
 pub fn load(webview: &WKWebView, url: &str) {
     let Some(u) = nsurl(url) else { return };
+    if blocked_port(&u) {
+        if let Some(tab) = tab_for(webview) {
+            let message = "Atlas doesn't open pages on this port because it's reserved for other kinds of services.".to_string();
+            dispatch(Event::Tab { tab, ev: TabEvent::Failed { message, url: url.to_string(), code: 103 } });
+        }
+        return;
+    }
     unsafe {
         if u.isFileURL() {
             let dir = u.URLByDeletingLastPathComponent().unwrap_or_else(|| u.clone());
