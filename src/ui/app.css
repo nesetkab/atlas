@@ -195,8 +195,9 @@ body.fullscreen .lights { width: 0; }
 .fav .dot { position: absolute; bottom: 5px; width: 4px; height: 4px; border-radius: 2px; background: var(--fg-3); }
 .fav .dot.live { background: #E5484D; }
 .fav .badge { position: absolute; top: 3px; right: 3px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: #E5484D; color: #fff; font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center; box-sizing: border-box; }
-.tab .badge { flex: none; min-width: 18px; height: 16px; padding: 0 5px; margin-right: 4px; border-radius: 8px; background: color-mix(in oklab, var(--accent) 22%, transparent); color: var(--fg); font-size: 10.5px; font-weight: 650; line-height: 16px; text-align: center; box-sizing: border-box; }
+.tab .badge { flex: none; min-width: 18px; height: 16px; padding: 0 5px; margin-right: 8px; border-radius: 8px; background: color-mix(in oklab, var(--accent) 22%, transparent); color: var(--fg); font-size: 10.5px; font-weight: 650; line-height: 16px; text-align: center; box-sizing: border-box; }
 .tab:hover .badge { display: none; }
+.tab:not(:hover) .badge ~ .close { display: none; }
 .fav.placeholder { background: var(--gap-fill); box-shadow: none; }
 
 .track {
