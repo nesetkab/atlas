@@ -175,21 +175,36 @@ pub fn sync(app: &App) {
 }
 
 fn schedule_initial_load() {
-    let block = RcBlock::new(|_t: std::ptr::NonNull<objc2_foundation::NSTimer>| {
-        for r in records().into_iter().filter(|r| r.enabled) {
-            load(&r.id, None);
-        }
-    });
-    unsafe {
-        let _ = objc2_foundation::NSTimer::scheduledTimerWithTimeInterval_repeats_block(0.05, false, &block);
+    let ids: Vec<String> = records().into_iter().filter(|r| r.enabled).map(|r| r.id).collect();
+    crate::hud::after(0.05, move || load_in_turn(ids));
+}
+
+fn load_in_turn(mut ids: Vec<String>) {
+    if ids.is_empty() {
+        return;
     }
+    let id = ids.remove(0);
+    let rest = std::cell::RefCell::new(Some(ids));
+    load(
+        &id,
+        Some(Box::new(move |_| {
+            if let Some(ids) = rest.borrow_mut().take() {
+                crate::hud::after(0.15, move || load_in_turn(ids));
+            }
+        })),
+    );
 }
 
 fn load(id: &str, after: Option<Box<dyn Fn(Result<(), String>)>>) {
-    let Some(rec) = record(id) else { return };
-    if context(id).is_some() {
-        return;
-    }
+    let rec = match record(id) {
+        Some(rec) if context(id).is_none() => rec,
+        _ => {
+            if let Some(after) = after {
+                after(Ok(()));
+            }
+            return;
+        }
+    };
     let url = NSURL::fileURLWithPath_isDirectory(&ns(&rec.path), true);
     let id = id.to_string();
     let block = RcBlock::new(move |ext: *mut WKWebExtension, err: *mut NSError| {
