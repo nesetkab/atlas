@@ -23,6 +23,11 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+pub fn user_home() -> std::path::PathBuf {
+    let home = std::env::var("ATLAS_HOME").or_else(|_| std::env::var("HOME")).unwrap_or_else(|_| "/tmp".into());
+    std::path::PathBuf::from(home)
+}
+
 pub fn data_dir() -> std::path::PathBuf {
     let dir = match std::env::var("ATLAS_DATA_DIR") {
         Ok(d) => std::path::PathBuf::from(d),

@@ -174,8 +174,8 @@ fn ask_path(app: &mut App, tab: Id, model: Value) {
     let Some(window) = window_of(app, tab).and_then(|w| app.window(w)).map(|w| w.window.clone()) else { return };
     let panel = NSSavePanel::savePanel(app.mtm);
     panel.setNameFieldStringValue(&ns(&title_name(&model)));
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
-    panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(&ns(&format!("{home}/Documents")))));
+    let docs = crate::util::user_home().join("Documents");
+    panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(&ns(&docs.to_string_lossy()))));
     panel.setCanCreateDirectories(true);
     let p = panel.clone();
     let model = RefCell::new(Some(model));

@@ -99,7 +99,7 @@ fn save_seen(seen: u64) {
 }
 
 fn home() -> PathBuf {
-    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into()))
+    crate::util::user_home()
 }
 
 fn downloads_dir() -> PathBuf {
@@ -107,6 +107,9 @@ fn downloads_dir() -> PathBuf {
 }
 
 fn screenshot_dir() -> PathBuf {
+    if std::env::var("ATLAS_HOME").is_ok() {
+        return home().join("Desktop");
+    }
     let defaults = NSUserDefaults::initWithSuiteName(NSUserDefaults::alloc(), Some(&ns("com.apple.screencapture")));
     let location = defaults.and_then(|d| d.stringForKey(&ns("location"))).map(|s| s.to_string()).unwrap_or_default();
     let location = location.trim();
