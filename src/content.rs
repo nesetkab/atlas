@@ -367,7 +367,7 @@ pub fn on_tab(app: &mut App, tab: Id, ev: &TabEvent) -> bool {
             if let Some(wv) = webview(app, tab) {
                 let target = if url.is_empty() { app.session.tabs.get(&tab).map(|t| t.url.clone()).unwrap_or_default() } else { url.clone() };
                 if !target.is_empty() && !target.starts_with("about:") {
-                    show_error(&wv, &target, *code, message);
+                    show_error(tab, &wv, &target, *code, message);
                 }
             }
             false
@@ -379,7 +379,7 @@ pub fn on_tab(app: &mut App, tab: Id, ev: &TabEvent) -> bool {
                 let again = RECENT_CRASH.with(|c| c.borrow_mut().insert(tab, Instant::now())).is_some_and(|t| t.elapsed() < Duration::from_secs(30));
                 if let Some(wv) = webview(app, tab) {
                     if again || url.is_empty() {
-                        show_error(&wv, &url, CRASH, "");
+                        show_error(tab, &wv, &url, CRASH, "");
                     } else {
                         unsafe { wv.reload() };
                     }
@@ -402,6 +402,18 @@ const CRASH: isize = isize::MIN;
 
 thread_local! {
     static RECENT_CRASH: RefCell<HashMap<Id, Instant>> = RefCell::new(HashMap::new());
+    static ERROR_TITLE: RefCell<HashMap<Id, String>> = RefCell::new(HashMap::new());
+}
+
+pub fn is_error_page(tab: Id, title: &str) -> bool {
+    ERROR_TITLE.with(|e| {
+        let mut e = e.borrow_mut();
+        let hit = e.get(&tab).is_some_and(|t| t == title);
+        if !hit && !title.is_empty() {
+            e.remove(&tab);
+        }
+        hit
+    })
 }
 
 const ICON_OFFLINE: &str = r#"<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 4.2-2.6"/><path d="M14.8 10.3A10 10 0 0 1 19 12.9"/><path d="M2 9.3a15 15 0 0 1 4.2-2.7"/><path d="M10.7 5.1A15 15 0 0 1 22 9.3"/><circle cx="12" cy="20" r=".6" fill="currentColor"/></svg>"#;
@@ -429,10 +441,11 @@ fn describe(code: isize, host: &str, message: &str) -> (&'static str, String, St
     }
 }
 
-fn show_error(wv: &WKWebView, url: &str, code: isize, message: &str) {
+fn show_error(tab: Id, wv: &WKWebView, url: &str, code: isize, message: &str) {
     let host = host_of(url).to_string();
     let host = if host.is_empty() { "this site".to_string() } else { host };
     let (icon, heading, body) = describe(code, &host, message);
+    ERROR_TITLE.with(|e| e.borrow_mut().insert(tab, heading.to_string()));
     let esc = crate::source::escape;
     let target = json!(url).to_string().replace("</", "<\\/");
     let code_text = if code == CRASH { String::from("Web content process terminated") } else { format!("Error {code}") };
