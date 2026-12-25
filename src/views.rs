@@ -979,8 +979,17 @@ fn little_hint(app: &mut App, win: Id) {
 }
 
 pub fn open_little(app: &mut App, url: &str) -> Id {
-    let space = app.session.main_space();
     let frame = cascade_frame(app, WindowKind::Little);
+    open_little_at(app, url, frame)
+}
+
+pub fn frame_if_visible(f: [f64; 4], mtm: MainThreadMarker) -> Option<NSRect> {
+    let frame = NSRect::new(NSPoint::new(f[0], f[1]), NSSize::new(f[2], f[3]));
+    (f[2] >= 300.0 && f[3] >= 240.0 && on_screen(frame, mtm)).then_some(frame)
+}
+
+pub fn open_little_at(app: &mut App, url: &str, frame: Option<NSRect>) -> Id {
+    let space = app.session.main_space();
     let win = app.open_window_with(WindowKind::Little, space, frame);
     let tab = app.session.new_tab(url);
     if let Some(w) = app.window_mut(win) {
@@ -1083,6 +1092,7 @@ pub fn window_closed(app: &mut App, w: &BrowserWindow) {
 pub fn special_window_closed(app: &mut App, w: &BrowserWindow) {
     match w.kind {
         WindowKind::Little | WindowKind::Popup => {
+            crate::webapps::remember(app, w);
             for t in w.visible_tabs() {
                 let remember = w.kind == WindowKind::Little && !app.is_private(t) && app.session.locate(t).is_none();
                 if let Some(data) = app.session.tabs.get(&t).filter(|d| remember && d.url.starts_with("http")).cloned() {

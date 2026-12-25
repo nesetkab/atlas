@@ -1670,6 +1670,7 @@ impl App {
             self.session.windows = current;
         }
         self.session.little = crate::views::saved_little(self);
+        crate::webapps::remember_all(self);
         self.session.without_private().save();
     }
 }

@@ -208,11 +208,48 @@ fn fetch_page_icon(root: String, dir: PathBuf, fallback: Option<String>) {
     });
 }
 
+thread_local! {
+    static WINDOWS: std::cell::RefCell<std::collections::HashMap<Id, String>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+pub fn remember(app: &mut App, w: &crate::window::BrowserWindow) {
+    let Some(host) = WINDOWS.with(|m| m.borrow().get(&w.id).cloned()) else { return };
+    let f = w.window.frame();
+    app.session.settings.app_frames.insert(host, [f.origin.x, f.origin.y, f.size.width, f.size.height]);
+    app.request_save();
+}
+
+pub fn remember_all(app: &mut App) {
+    let frames: Vec<(String, [f64; 4])> = app
+        .windows
+        .iter()
+        .filter_map(|w| {
+            let host = WINDOWS.with(|m| m.borrow().get(&w.id).cloned())?;
+            let f = w.window.frame();
+            Some((host, [f.origin.x, f.origin.y, f.size.width, f.size.height]))
+        })
+        .collect();
+    for (host, frame) in frames {
+        app.session.settings.app_frames.insert(host, frame);
+    }
+}
+
 pub fn open(app: &mut App, launch: &str) {
     let Some(url) = decode_launch(launch) else { return };
     let host = host_of(&url).to_string();
     let existing = app.windows.iter().find(|w| w.kind == crate::window::WindowKind::Little && w.active.and_then(|t| app.session.tabs.get(&t)).is_some_and(|t| host_of(&t.url) == host)).map(|w| w.id);
-    let win = existing.unwrap_or_else(|| crate::views::open_little(app, &url));
+    let win = match existing {
+        Some(win) => win,
+        None => {
+            let saved = app.session.settings.app_frames.get(&host).copied().and_then(|f| crate::views::frame_if_visible(f, app.mtm));
+            let win = match saved {
+                Some(frame) => crate::views::open_little_at(app, &url, Some(frame)),
+                None => crate::views::open_little(app, &url),
+            };
+            WINDOWS.with(|m| m.borrow_mut().insert(win, host.clone()));
+            win
+        }
+    };
     if let Some(w) = app.window(win) {
         if w.window.isMiniaturized() {
             w.window.deminiaturize(None);
