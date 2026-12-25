@@ -109,8 +109,53 @@ fn unique_path(name: &str) -> PathBuf {
         .unwrap()
 }
 
+thread_local! {
+    static ASK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LAST_DIR: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+}
+
+pub fn set_ask(on: bool) {
+    ASK.set(on);
+}
+
 pub fn decide_destination(download: &WKDownload, filename: &NSString, handler: &DynBlock<dyn Fn(*mut NSURL)>) {
+    if ASK.get() && !crate::dev::background() {
+        ask_destination(download, filename.to_string(), handler.copy());
+        return;
+    }
     let path = unique_path(&filename.to_string());
+    start(download, path, handler);
+}
+
+fn ask_destination(download: &WKDownload, name: String, handler: block2::RcBlock<dyn Fn(*mut NSURL)>) {
+    let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+    let panel = objc2_app_kit::NSSavePanel::savePanel(mtm);
+    panel.setNameFieldStringValue(&crate::util::ns(&name));
+    let dir = LAST_DIR.with(|d| d.borrow().clone()).unwrap_or_else(downloads_dir);
+    panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(&crate::util::ns(&dir.to_string_lossy()))));
+    panel.setCanCreateDirectories(true);
+    let p = panel.clone();
+    let window = unsafe { download.webView() }.and_then(|wv| wv.window());
+    let download = download.retain();
+    let done = block2::RcBlock::new(move |resp: isize| {
+        let chosen = (resp == objc2_app_kit::NSModalResponseOK).then(|| p.URL().and_then(|u| u.path())).flatten();
+        match chosen {
+            Some(path) => {
+                let path = PathBuf::from(path.to_string());
+                LAST_DIR.with(|d| *d.borrow_mut() = path.parent().map(PathBuf::from));
+                let _ = std::fs::remove_file(&path);
+                start(&download, path, &handler);
+            }
+            None => handler.call((std::ptr::null_mut(),)),
+        }
+    });
+    match window {
+        Some(w) => panel.beginSheetModalForWindow_completionHandler(&w, &done),
+        None => panel.beginWithCompletionHandler(&done),
+    }
+}
+
+fn start(download: &WKDownload, path: PathBuf, handler: &DynBlock<dyn Fn(*mut NSURL)>) {
     let url = NSURL::fileURLWithPath(&crate::util::ns(&path.to_string_lossy()));
     ITEMS.with(|items| {
         if let Some(item) = items.borrow_mut().iter_mut().find(|i| i.handle.as_ref().is_some_and(|h| ptr(h) == ptr(download))) {

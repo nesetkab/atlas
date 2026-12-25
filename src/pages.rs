@@ -194,6 +194,7 @@ fn settings_op(app: &mut App, tab: Id, op: &str, p: &Value) {
                 if key == "littleHotkey" {
                     crate::hotkey::sync(app);
                 }
+                crate::downloads::set_ask(app.session.settings.ask_downloads);
                 app.mark_full();
                 broadcast(app, "atlas://settings", settings_state(app));
             }

@@ -167,6 +167,10 @@ kbd + kbd { margin-left: 4px; }
       <section id="tabs" data-icon="tabs" data-name="Tabs">
         <h2>Tabs</h2>
         <div class="group">
+          <div class="item" data-k="downloads ask where save location folder">
+            <div class="text"><div class="label">Ask where to save each download</div><div class="desc">Otherwise files go straight to your Downloads folder.</div></div>
+            <input type="checkbox" class="switch" data-set="askDownloads">
+          </div>
           <div class="item" data-k="archive auto-archive unpinned tabs">
             <div class="text"><div class="label">Archive unpinned tabs after</div><div class="desc">Tabs you haven't looked at in a while move to the archive.</div></div>
             <select class="select" data-set="archiveAfterHours" data-num>
