@@ -114,6 +114,9 @@ fn tab_menu(app: &App, tab: Id) -> Vec<M> {
         out.push(item("Rename…", "renameTab", json!(tab)));
     }
     out.push(item("Duplicate", "duplicateTab", json!(tab)));
+    if app.runtime.iter().any(|(id, r)| *id != tab && r.audio && !r.muted) {
+        out.push(item("Mute Other Tabs", "muteOthers", json!(tab)));
+    }
     if t.url.starts_with("http") {
         let browsers: Vec<M> = crate::otherbrowsers::installed().into_iter().map(|(name, id)| item(name, "openInBrowser", json!({ "tab": tab, "bundle": id }))).collect();
         if !browsers.is_empty() {

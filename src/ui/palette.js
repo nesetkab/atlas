@@ -27,6 +27,7 @@ const COMMANDS = [
   { name: 'Open in Safari', cmd: 'openInSafari' },
   { name: 'Picture in Picture', cmd: 'pip' },
   { name: 'Mute Tab', cmd: 'muteTab' },
+  { name: 'Mute Other Tabs', cmd: 'muteOthers' },
   { name: 'Duplicate Tab', cmd: 'duplicateTab' },
   { name: 'Rename Tab', cmd: 'renameTab' },
   { name: 'Archive Tab', cmd: 'archiveTab' },

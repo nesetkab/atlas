@@ -149,6 +149,19 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
                 print(app, win, t);
             }
         }
+        "muteOthers" => {
+            let keep = arg.as_u64().or(active);
+            let playing: Vec<Id> = app.runtime.iter().filter(|(t, r)| Some(**t) != keep && r.audio && !r.muted).map(|(t, _)| *t).collect();
+            for t in &playing {
+                set_muted(app, *t, true);
+            }
+            let text = match playing.len() {
+                0 => "No other tabs are playing sound".to_string(),
+                1 => "Muted 1 other tab".to_string(),
+                n => format!("Muted {n} other tabs"),
+            };
+            toast(app, win, &text);
+        }
         "clearSiteData" => {
             if let Some(t) = arg.as_u64().or(active) {
                 clear_site_data(app, win, t);
