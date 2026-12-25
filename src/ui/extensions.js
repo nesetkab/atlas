@@ -18,7 +18,7 @@ function extButton(item) {
   b.dataset.ext = item.id;
   b.title = item.label || item.name;
   if (item.actionEnabled === false) b.classList.add('dim');
-  b.innerHTML = item.icon ? `<img src="${esc(item.icon)}" alt="">` : EXT_ICONS.puzzle;
+  b.innerHTML = item.icon ? `<img src="${esc(item.icon)}" alt="">` : `<span class="ext-letter">${esc((item.name || '?').trim().charAt(0).toUpperCase() || '?')}</span>`;
   if (item.badge) {
     const badge = document.createElement('span');
     badge.className = 'ext-badge';
