@@ -40,6 +40,10 @@ pub fn is_dark(app: &App, url: &str) -> bool {
 
 pub fn toggle(app: &mut App, win: Id, tab: Id) {
     let Some(url) = app.session.tabs.get(&tab).map(|t| t.url.clone()).filter(|u| u.starts_with("http")) else { return };
+    if app.is_private(tab) {
+        crate::hud::toast(app, win, "Private tabs can't darken sites");
+        return;
+    }
     let host = host_of(&url).to_string();
     let on = !is_dark(app, &url);
     let sites = &mut app.session.settings.dark_sites;

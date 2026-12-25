@@ -193,6 +193,7 @@ body.fullscreen .lights { width: 0; }
 .fav .favicon.letter { font-size: 11px; border-radius: 5px; }
 .fav.unloaded .favicon { opacity: 0.72; filter: saturate(0.75); }
 .fav .dot { position: absolute; bottom: 5px; width: 4px; height: 4px; border-radius: 2px; background: var(--fg-3); }
+.fav .dot.live { background: #E5484D; }
 .fav.placeholder { background: var(--gap-fill); box-shadow: none; }
 
 .track {

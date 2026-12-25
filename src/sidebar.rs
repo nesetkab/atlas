@@ -331,6 +331,7 @@ fn duplicate(app: &mut App, win: Id, tab: Id) {
     if let Some(t) = app.session.tabs.get_mut(&id) {
         t.title = src.title;
         t.favicon = src.favicon;
+        t.name = src.name;
         t.private = src.private;
     }
     app.select_tab(win, id);
@@ -352,6 +353,10 @@ pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) -> bool {
             let name = msg["name"].as_str().unwrap_or("").trim().chars().take(200).collect::<String>();
             if let Some(t) = id.and_then(|id| app.session.tabs.get_mut(&id)) {
                 t.name = (!name.is_empty() && name != t.title).then_some(name);
+                let shown: Vec<Id> = app.windows.iter().filter(|w| w.active == id).map(|w| w.id).collect();
+                for w in shown {
+                    app.sync_title(w);
+                }
                 app.mark_full();
             }
         }
@@ -407,7 +412,7 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
             }
         }
         "toggleAwake" => {
-            if let Some(t) = arg_tab(app, win, arg) {
+            if let Some(t) = arg_tab(app, win, arg).filter(|t| !app.is_private(*t)) {
                 let host = app.session.tabs.get(&t).map(|d| crate::util::host_of(&d.url).to_string()).unwrap_or_default();
                 if !host.is_empty() {
                     let sites = &mut app.session.settings.awake_sites;

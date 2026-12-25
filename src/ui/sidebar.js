@@ -75,12 +75,14 @@ function favTile(id) {
   const keep = el.classList.contains('enter') ? ' enter' : '';
   el.className = 'fav' + (S.win?.active === id ? ' active' : '') + (t.loaded ? '' : ' unloaded') + keep;
   const icon = tabIcon(t);
-  const sig = icon + (t.audio ? '|a' : '');
+  const live = t.camera === 1 || t.mic === 1;
+  const dot = live ? '<span class="dot live"></span>' : t.audio || t.camera || t.mic ? '<span class="dot"></span>' : '';
+  const sig = icon + dot;
   if (el._sig !== sig) {
     el._sig = sig;
-    el.innerHTML = icon + (t.audio ? '<span class="dot"></span>' : '');
+    el.innerHTML = icon + dot;
   }
-  el.title = tabTitle(t);
+  el.title = tabTitle(t) + (live ? (t.camera === 1 ? ' \u2014 using camera' : ' \u2014 using microphone') : '');
   if (el.style.display && !UI.drag) el.style.display = '';
   return el;
 }
@@ -326,11 +328,14 @@ function startTabRename(id) {
   const holder = row?.querySelector('.title');
   const t = S.data.tabs[id];
   if (!holder || !t) return;
+  const peeked = S.win?.kind === 'normal' && !S.win.sidebarVisible && !document.body.classList.contains('peek');
+  if (peeked) sidebarShowPeek();
   beginRename(holder, tabTitle(t), (name) => {
     post({ t: 'setTabName', id, name });
     row._sig = '';
     return !!name;
   });
+  if (peeked) UI.renaming.after = hidePeek;
 }
 
 function beginRename(holder, value, save) {
@@ -363,6 +368,7 @@ function finishRename(commit) {
   r.input.remove();
   r.holder.style.display = '';
   releaseOverlay();
+  if (r.after) r.after();
 }
 
 function sidebarMessage(msg) {
@@ -450,7 +456,7 @@ function hidePeek() {
   releaseOverlay(240);
 }
 
-$('peekzone').addEventListener('mouseenter', () => {
+function sidebarShowPeek() {
   clearTimeout(UI.peekOut);
   if (document.body.classList.contains('peek')) return;
   clearTimeout(UI.peekCard);
@@ -459,7 +465,9 @@ $('peekzone').addEventListener('mouseenter', () => {
   document.body.offsetWidth;
   document.body.classList.add('peek');
   peekLights(true);
-});
+}
+
+$('peekzone').addEventListener('mouseenter', sidebarShowPeek);
 $('sidebar').addEventListener('mouseenter', () => clearTimeout(UI.peekOut));
 document.addEventListener('pointerdown', (e) => {
   if (document.body.classList.contains('peek') && !e.target.closest('#sidebar, #peekzone, #lib')) hidePeek();

@@ -435,22 +435,32 @@ impl App {
     }
 
     pub fn open_window_with(&mut self, kind: WindowKind, space: Id, frame: Option<NSRect>) -> Id {
+        self.open_window_shown(kind, space, frame, true)
+    }
+
+    pub fn open_window_shown(&mut self, kind: WindowKind, space: Id, frame: Option<NSRect>, show: bool) -> Id {
         let id = self.session.alloc_id();
         crate::bench::mark("window-create");
         let (sw, right) = (self.session.settings.sidebar_width, self.session.settings.sidebar_right);
         let w = BrowserWindow::new(id, kind, space, frame, self.mtm, |window, backdrop, bounds| {
             let sidebar = kind == WindowKind::Normal;
             backdrop.layout(vec![crate::backdrop::Card { rect: crate::window::content_rect_in(kind, bounds, sidebar, sw, right), active: false }]);
+            if !show {
+                crate::dev::park(window);
+                return;
+            }
             crate::dev::front(window);
             window.displayIfNeeded();
             objc2_quartz_core::CATransaction::flush();
             crate::bench::mark("window-shown");
         });
         crate::bench::mark("window-built");
-        crate::dev::front(&w.window);
+        if show {
+            crate::dev::front(&w.window);
+            self.key_window = Some(id);
+        }
         crate::bench::mark("window");
         self.windows.push(w);
-        self.key_window = Some(id);
         self.mark_full();
         id
     }
@@ -520,12 +530,12 @@ impl App {
         }
     }
 
-    fn sync_title(&self, win: Id) {
+    pub fn sync_title(&self, win: Id) {
         let Some(w) = self.window(win) else { return };
         let title = w
             .active
             .and_then(|t| self.session.tabs.get(&t))
-            .map(|t| if t.title.is_empty() { host_of(&t.url).to_string() } else { t.title.clone() })
+            .map(|t| t.name.clone().unwrap_or_else(|| if t.title.is_empty() { host_of(&t.url).to_string() } else { t.title.clone() }))
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| "Atlas".into());
         if w.window.title().to_string() != title {
@@ -673,10 +683,8 @@ impl App {
     }
 
     fn open_menu_tab(&mut self, opener: Id, config: &WKWebViewConfiguration, url: String, mode: crate::ctxmenu::OpenIn) -> Option<Retained<WKWebView>> {
-        let win = match self.windows.iter().find(|w| w.shown_tabs().contains(&opener)) {
-            Some(w) if w.kind == WindowKind::Normal => w.id,
-            _ => crate::views::normal_window(self),
-        };
+        let home = self.windows.iter().find(|w| w.shown_tabs().contains(&opener)).filter(|w| w.kind == WindowKind::Normal).map(|w| w.id);
+        let win = home.unwrap_or_else(|| crate::views::normal_window(self));
         let loc = match self.session.locate(opener) {
             Some(Location::Unpinned { space, index }) => Location::Unpinned { space, index: index + 1 },
             _ => Location::Unpinned { space: self.window(win)?.space, index: 0 },
@@ -692,11 +700,17 @@ impl App {
                 let w = self.open_window(WindowKind::Normal, space);
                 self.select_tab(w, id);
             }
-            crate::ctxmenu::OpenIn::Split => {
+            crate::ctxmenu::OpenIn::Split if home.is_some() => {
                 if self.window(win).and_then(|w| w.active) != Some(opener) {
                     self.select_tab(win, opener);
                 }
                 self.command(Some(win), "splitView", &json!(id));
+            }
+            crate::ctxmenu::OpenIn::Split => {
+                self.select_tab(win, id);
+                if let Some(w) = self.window(win) {
+                    w.window.makeKeyAndOrderFront(None);
+                }
             }
             _ => {
                 self.mark_tab(id);

@@ -145,6 +145,12 @@ fn hide(window: &objc2_app_kit::NSWindow) {
     }
 }
 
+pub fn park(window: &objc2_app_kit::NSWindow) {
+    if background() {
+        hide(window);
+    }
+}
+
 fn hide_all(app: &App) {
     for w in NSApplication::sharedApplication(app.mtm).windows().iter() {
         if w.alphaValue() > 0.0 {

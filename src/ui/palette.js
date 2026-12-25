@@ -389,7 +389,7 @@ function buildResults() {
 
   const tabHits = tabs
     .filter((t) => !used.has(t.id) && t.id !== active)
-    .map((t) => ({ t, s: matchesAll((t.title || '') + ' ' + bareUrl(t.url), words) ? Math.max(score(t.title, q), score(bareUrl(t.url), q)) + 0.5 : 0 }))
+    .map((t) => ({ t, s: matchesAll((t.name || '') + ' ' + (t.title || '') + ' ' + bareUrl(t.url), words) ? Math.max(score(t.name || '', q), score(t.title, q), score(bareUrl(t.url), q)) + 0.5 : 0 }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s || (b.t.lastActive || 0) - (a.t.lastActive || 0))
     .slice(0, 4)

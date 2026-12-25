@@ -42,7 +42,7 @@ pub fn origin_string(scheme: &str, host: &str, port: isize) -> String {
 
 fn decision(origin: &str, kind: u8) -> Option<bool> {
     with(|m| {
-        if let Some(&v) = m.get(&format!("{origin}|{kind}")) {
+        if let Some(&v) = m.get(&format!("{origin}|{kind}")).or_else(|| m.get(&format!("{origin}|2"))) {
             return Some(v);
         }
         if kind == 2 {
@@ -60,7 +60,15 @@ fn decision(origin: &str, kind: u8) -> Option<bool> {
 
 fn remember(origin: &str, kind: u8, allowed: bool) {
     with(|m| {
-        m.insert(format!("{origin}|{kind}"), allowed);
+        if let Some(both) = m.remove(&format!("{origin}|2")) {
+            for k in [0, 1] {
+                m.entry(format!("{origin}|{k}")).or_insert(both);
+            }
+        }
+        let kinds: &[u8] = if kind == 2 { &[0, 1] } else { &[kind] };
+        for k in kinds {
+            m.insert(format!("{origin}|{k}"), allowed);
+        }
         store(m);
     });
 }

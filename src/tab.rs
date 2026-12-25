@@ -359,12 +359,13 @@ fn create_webview_for(webview: &WKWebView, config: &WKWebViewConfiguration, acti
     let url = unsafe { url_string(action.request().URL()) };
     let size = unsafe { (features.width().map(|n| n.doubleValue()), features.height().map(|n| n.doubleValue())) };
     let popup = size.0.is_some() || size.1.is_some() || wants_popup(features);
+    let pending = crate::ctxmenu::take_pending();
     if is_external_scheme(&url) {
         let site = unsafe { url_string(webview.URL()) };
         dispatch(Event::Async(Box::new(move |app| crate::applinks::open(app, opener, &site, &url, true))));
         return None;
     }
-    if let Some(mode) = crate::ctxmenu::take_pending() {
+    if let Some(mode) = pending {
         let private = unsafe { !config.websiteDataStore().isPersistent() };
         if mode == crate::ctxmenu::OpenIn::Little && !private {
             dispatch(Event::Async(Box::new(move |app| {

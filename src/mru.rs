@@ -83,7 +83,7 @@ fn tab_info(app: &App, id: Id) -> Value {
     let t = app.session.tabs.get(&id);
     json!({
         "id": id,
-        "title": t.map(|t| t.title.clone()).unwrap_or_default(),
+        "title": t.map(|t| t.name.clone().unwrap_or_else(|| t.title.clone())).unwrap_or_default(),
         "url": t.map(|t| t.url.clone()).unwrap_or_default(),
         "favicon": t.and_then(|t| t.favicon.clone()),
         "audio": app.runtime.get(&id).is_some_and(|r| r.audio),
