@@ -383,7 +383,8 @@ pub fn intercept_ui(app: &mut App, win: Id, t: &str, msg: &Value) -> bool {
                 pick_into_split(app, win, t, msg);
                 return true;
             }
-            if kind == WindowKind::Little && t == "navigate" {
+            let new_tab = msg["newTab"].as_bool().unwrap_or(false) && !little_is_empty(app, win);
+            if kind == WindowKind::Little && t == "navigate" && !new_tab {
                 let input = msg["input"].as_str().unwrap_or("").trim().to_string();
                 let Some(tab) = app.window(win).and_then(|w| w.active) else { return false };
                 if !input.is_empty() {
