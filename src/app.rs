@@ -1142,6 +1142,7 @@ impl App {
                 crate::bench::mark("chrome-ready");
                 if let Some(w) = self.window_mut(win) {
                     w.ready = true;
+                    w.palette = false;
                 }
                 self.set_overlay(win, false);
                 self.mark_full();
