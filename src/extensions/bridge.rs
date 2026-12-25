@@ -242,7 +242,7 @@ define_class!(
         #[unsafe(method(closeForWebExtensionContext:completionHandler:))]
         fn close(&self, _c: &WKWebExtensionContext, handler: &ErrBlock) {
             let id = self.ivars().id;
-            later(move |app| app.close_tab(id));
+            later(move |app| app.close_tab_quietly(id));
             done(handler);
         }
 

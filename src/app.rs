@@ -733,6 +733,14 @@ impl App {
     }
 
     pub fn close_tab(&mut self, tab: Id) {
+        self.close_tab_as(tab, true);
+    }
+
+    pub fn close_tab_quietly(&mut self, tab: Id) {
+        self.close_tab_as(tab, false);
+    }
+
+    fn close_tab_as(&mut self, tab: Id, remember: bool) {
         if crate::features::guard_close(self, tab) {
             return;
         }
@@ -759,7 +767,7 @@ impl App {
             self.unload_tab(tab);
             let saved = self.runtime.remove(&tab).and_then(|r| r.saved);
             self.session.detach(tab);
-            if let Some(data) = self.session.tabs.remove(&tab).filter(|_| !private) {
+            if let Some(data) = self.session.tabs.remove(&tab).filter(|_| !private && remember) {
                 if data.url.starts_with("http") {
                     self.session.archived.retain(|t| t.id != data.id);
                     self.session.archived.insert(0, data.clone());
