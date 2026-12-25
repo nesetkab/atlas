@@ -1397,6 +1397,7 @@ impl App {
             return;
         }
         let affected: Vec<Id> = self.windows.iter().filter(|w| w.active == Some(tab)).map(|w| w.id).collect();
+        let next = self.neighbor_after_close(tab);
         self.unload_tab(tab);
         self.runtime.remove(&tab);
         self.session.detach(tab);
@@ -1407,10 +1408,18 @@ impl App {
             }
         }
         for w in affected {
+            let mut next = next;
             if let Some(bw) = self.window_mut(w) {
+                if bw.split.len() > 1 && bw.split.contains(&tab) {
+                    next = bw.split.iter().copied().find(|t| *t != tab);
+                }
+                bw.split.retain(|t| *t != tab);
                 bw.active = None;
             }
-            self.layout(w);
+            match next {
+                Some(n) => self.select_tab(w, n),
+                None => self.layout(w),
+            }
         }
         self.mark_full();
     }
