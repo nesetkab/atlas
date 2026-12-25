@@ -434,13 +434,13 @@ const CRASH: isize = isize::MIN;
 
 thread_local! {
     static RECENT_CRASH: RefCell<HashMap<Id, Instant>> = RefCell::new(HashMap::new());
-    static ERROR_TITLE: RefCell<HashMap<Id, String>> = RefCell::new(HashMap::new());
+    static ERROR_TITLE: RefCell<HashMap<Id, (String, String)>> = RefCell::new(HashMap::new());
 }
 
-pub fn is_error_page(tab: Id, title: &str) -> bool {
+pub fn is_error_page(tab: Id, url: &str, title: &str) -> bool {
     ERROR_TITLE.with(|e| {
         let mut e = e.borrow_mut();
-        let hit = e.get(&tab).is_some_and(|t| t == title);
+        let hit = e.get(&tab).is_some_and(|(u, t)| t == title || (title.is_empty() && u == url));
         if !hit && !title.is_empty() {
             e.remove(&tab);
         }
@@ -477,7 +477,7 @@ fn show_error(tab: Id, wv: &WKWebView, url: &str, code: isize, message: &str) {
     let host = host_of(url).to_string();
     let host = if host.is_empty() { "this site".to_string() } else { host };
     let (icon, heading, body) = describe(code, &host, message);
-    ERROR_TITLE.with(|e| e.borrow_mut().insert(tab, heading.to_string()));
+    ERROR_TITLE.with(|e| e.borrow_mut().insert(tab, (url.to_string(), heading.to_string())));
     let esc = crate::source::escape;
     let target = json!(url).to_string().replace("</", "<\\/");
     let code_text = if code == CRASH { String::from("Web content process terminated") } else { format!("Error {code}") };

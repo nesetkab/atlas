@@ -962,7 +962,8 @@ impl App {
         }
         match ev {
             TabEvent::Title(title) => {
-                let error_page = crate::content::is_error_page(tab, &title);
+                let url = self.session.tabs.get(&tab).map(|t| t.url.clone()).unwrap_or_default();
+                let error_page = crate::content::is_error_page(tab, &url, &title);
                 if let Some(t) = self.session.tabs.get_mut(&tab) {
                     if !title.is_empty() {
                         t.title = file_title(&t.url, title);
@@ -1081,7 +1082,7 @@ impl App {
                 }
                 crate::bench::mark("tab-finished");
                 if self.keeps_history(tab) && !self.is_private(tab) {
-                    if let Some(t) = self.session.tabs.get(&tab).filter(|t| !crate::content::is_error_page(tab, &t.title)) {
+                    if let Some(t) = self.session.tabs.get(&tab).filter(|t| !crate::content::is_error_page(tab, &t.url, &t.title)) {
                         crate::history::record(&t.url, &t.title);
                         if let Some(f) = &t.favicon {
                             crate::history::set_favicon(&t.url, f);
