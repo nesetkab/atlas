@@ -131,7 +131,12 @@ define_class!(
                     if main_frame && is_external_scheme(&url) {
                         handler.call((WKNavigationActionPolicy::Cancel,));
                         let site = url_string(webview.URL());
-                        dispatch(Event::Async(Box::new(move |app| crate::applinks::open(app, tab, &site, &url, is_link))));
+                        let gesture: bool = action.respondsToSelector(objc2::sel!(_isUserInitiated)) && {
+                            let b: objc2::runtime::Bool = msg_send![action, _isUserInitiated];
+                            b.as_bool()
+                        };
+                        let clicked = is_link || gesture;
+                        dispatch(Event::Async(Box::new(move |app| crate::applinks::open(app, tab, &site, &url, clicked))));
                         return;
                     }
                     if main_frame && is_link && crate::views::link_wants_peek(tab, &url, flags.contains(NSEventModifierFlags::Shift)) {
