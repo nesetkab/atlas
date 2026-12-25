@@ -364,7 +364,7 @@
   function openOnboard(msg) {
     closeAll();
     if (S.palette && typeof closePalette === 'function') closePalette();
-    X.onboard = { arc: !!msg.arc, isDefault: !!msg.isDefault, imported: false, madeDefault: false };
+    X.onboard = { arc: !!msg.arc, search: !!msg.search, isDefault: !!msg.isDefault, imported: false, searchImported: false, madeDefault: false };
     setOverlay(true);
     drawOnboard();
     layer.classList.add('on', 'x-scrim');
@@ -378,9 +378,10 @@
       ${done ? `<span class="x-ob-done">${XI.check}Done</span>` : btn}
     </div>`;
     layer.innerHTML = `<div class="x-ob" id="x-ob">
-      <div class="x-ob-mark"></div>
+      <div class="x-ob-mark"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="11.5" stroke-width="1.95"/><ellipse cx="20" cy="20" rx="10.5" ry="4.5" stroke-width="1.65" transform="rotate(-23 20 20)"/><path d="M14.33 6.65 25.67 33.35" stroke-width="1.65" stroke-linecap="round"/></svg></div>
       <h2>Welcome to Atlas</h2>
       <p class="x-ob-lead">A calm browser that keeps your tabs tidy. A few quick choices and you're set.</p>
+      ${o.search ? step(XI.arc, 'Import from Search', 'Bring over your logins, history, pinned tabs and extensions.', '<button class="btn" data-o="search">Import</button>', o.searchImported) : ''}
       ${o.arc ? step(XI.arc, 'Import from Arc', 'Bring over your pinned tabs, folders and favorites.', '<button class="btn" data-o="import">Import</button>', o.imported) : ''}
       ${step(XI.globe, 'Make Atlas your default browser', 'Links from other apps will open here.', '<button class="btn" data-o="default">Set Default</button>', o.isDefault || o.madeDefault)}
       <div class="x-ob-actions"><button class="btn primary" data-o="done">Get Started</button></div>
@@ -401,6 +402,7 @@
     const o = X.onboard;
     const a = e.target.closest('[data-o]')?.dataset.o;
     if (a === 'import') { cmd('importArc'); o.imported = true; drawOnboard(); }
+    else if (a === 'search') { cmd('importSearch'); o.searchImported = true; drawOnboard(); }
     else if (a === 'default') { cmd('setDefaultBrowser'); o.madeDefault = true; drawOnboard(); }
     else if (a === 'done') closeOnboard();
   }

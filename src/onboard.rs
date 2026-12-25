@@ -26,6 +26,7 @@ pub fn on_ui(app: &mut App, win: Id, t: &str, _msg: &Value) -> bool {
                     json!({
                         "type": "onboard",
                         "arc": crate::import::arc_sidebar_path().exists(),
+                        "search": crate::searchimport::available(),
                         "isDefault": crate::pages::is_default_browser(),
                     }),
                 );

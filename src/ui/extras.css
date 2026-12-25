@@ -177,7 +177,8 @@
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
   animation: x-pop 0.22s var(--ease);
 }
-.x-ob-mark { width: 40px; height: 40px; border-radius: 11px; margin-bottom: 18px; background: var(--side-bg); box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12); }
+.x-ob-mark { width: 40px; height: 40px; border-radius: 9px; margin-bottom: 18px; background: linear-gradient(#23212a, #111014); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 1px 3px rgba(0, 0, 0, 0.25); }
+.x-ob-mark svg { display: block; width: 40px; height: 40px; fill: none; stroke: #fff; }
 .x-ob h2 { margin: 0 0 6px; font-size: 21px; font-weight: 650; letter-spacing: -0.01em; }
 .x-ob-lead { margin: 0 0 22px; font-size: 13px; line-height: 1.5; color: color-mix(in oklab, var(--panel-fg) 60%, transparent); }
 .x-ob-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 0.5px solid var(--panel-line); }
