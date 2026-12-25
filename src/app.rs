@@ -1573,8 +1573,11 @@ define_class!(
             if crate::quit::allowed() {
                 return NSApplicationTerminateReply::TerminateNow;
             }
-            let unsaved = APP.with(|a| a.try_borrow().ok().and_then(|a| a.as_ref().map(|app| crate::features::unsaved(app).len())));
-            if unsaved == Some(0) {
+            let unsaved = APP.with(|a| match a.try_borrow() {
+                Ok(app) => app.as_ref().map_or(0, |app| crate::features::unsaved(app).len()),
+                Err(_) => crate::pdfedit::unsaved().len() + crate::docedit::unsaved().len(),
+            });
+            if unsaved == 0 {
                 return NSApplicationTerminateReply::TerminateNow;
             }
             crate::quit::request();
