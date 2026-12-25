@@ -56,14 +56,20 @@ function displayUrl(url) {
   } catch { return url; }
 }
 
+function isBlankTab(t) {
+  return !t.url || t.url === 'about:blank';
+}
+
 function tabTitle(t) {
   if (!t) return '';
+  if (isBlankTab(t) && (!t.title || t.title === 'blank')) return 'New Tab';
   return t.title || displayUrl(t.url) || 'New Tab';
 }
 
 function faviconHTML(t, cls = 'favicon') {
   if (!t) return `<span class="${cls} letter">?</span>`;
   if (t.private) return `<span class="${cls} private-ico" title="Private tab">${ICONS.private}</span>`;
+  if (isBlankTab(t)) return `<span class="${cls} blank-ico">${ICONS.globe}</span>`;
   const letter = esc(((t.url?.startsWith('atlas:') && t.title?.replace(/^[•\s]+/, '')) || hostOf(t.url))[0]?.toUpperCase() || '•');
   if (t.favicon) return `<img class="${cls}" src="${esc(t.favicon)}" data-letter="${letter}" onerror="this.outerHTML='<span class=&quot;${cls} letter&quot;>${letter}</span>'">`;
   if (t.url && t.url.startsWith('http')) return `<img class="${cls}" src="${esc(new URL(t.url).origin)}/favicon.ico" onerror="this.outerHTML='<span class=&quot;${cls} letter&quot;>${letter}</span>'">`;
