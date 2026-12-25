@@ -690,6 +690,14 @@ impl App {
         resolve_input(input, &crate::search::template(&self.session.settings.search_engine))
     }
 
+    pub fn resolve_nav(&self, input: &str, msg: &Value) -> String {
+        if msg["search"].as_bool().unwrap_or(false) {
+            crate::search::template(&self.session.settings.search_engine).replace("%s", &crate::util::percent_encode(input))
+        } else {
+            self.resolve(input)
+        }
+    }
+
     pub fn close_tab(&mut self, tab: Id) {
         if crate::features::guard_close(self, tab) {
             return;
@@ -1154,7 +1162,7 @@ impl App {
                 if input.is_empty() {
                     return;
                 }
-                let url = self.resolve(&input);
+                let url = self.resolve_nav(&input, &msg);
                 if msg["private"].as_bool().unwrap_or(false) {
                     self.set_overlay(win, false);
                     self.open_private_tab(win, &url);

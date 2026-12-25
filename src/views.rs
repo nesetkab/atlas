@@ -387,7 +387,7 @@ pub fn intercept_ui(app: &mut App, win: Id, t: &str, msg: &Value) -> bool {
                 let input = msg["input"].as_str().unwrap_or("").trim().to_string();
                 let Some(tab) = app.window(win).and_then(|w| w.active) else { return false };
                 if !input.is_empty() {
-                    let url = app.resolve(&input);
+                    let url = app.resolve_nav(&input, msg);
                     app.navigate(tab, &url);
                 }
                 app.set_overlay(win, false);
@@ -418,7 +418,7 @@ fn pick_into_split(app: &mut App, win: Id, t: &str, msg: &Value) {
         if input.is_empty() {
             None
         } else {
-            let url = app.resolve(&input);
+            let url = app.resolve_nav(&input, msg);
             let loc = split_insert_location(app, win);
             Some(app.create_tab(win, &url, loc))
         }

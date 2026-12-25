@@ -356,7 +356,7 @@ function buildResults() {
     }
     used.add(P.inline.url);
   }
-  const searchRow = { kind: 'open', key: 'search', input: query, title: query, sub: `Search ${engine().name}`, icon: ICONS.search, act: 'Search' };
+  const searchRow = { kind: 'open', key: 'search', input: query, search: true, title: query, sub: `Search ${engine().name}`, icon: ICONS.search, act: 'Search' };
   if (looksLikeUrl(query) && !P.inline) {
     top.push({ kind: 'open', key: 'typed', input: query, title: query, sub: 'Open URL', icon: ICONS.globe, act: 'Open' });
     if (!/^[a-z]+:\/\//i.test(query)) top.push(searchRow);
@@ -488,7 +488,7 @@ function runResult(r, alt) {
   if (r.kind === 'tab') post({ t: 'selectTab', id: r.id });
   else if (r.kind === 'cmd') cmd(r.cmd);
   else if (r.kind === 'url' || r.kind === 'go') post({ t: 'navigate', input: r.url, newTab, private: priv });
-  else post({ t: 'navigate', input: r.input, newTab, private: priv });
+  else post({ t: 'navigate', input: r.input, newTab, private: priv, search: !!r.search });
 }
 
 const pinput = $('pinput');
