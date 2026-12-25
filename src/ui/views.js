@@ -12,7 +12,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const host = (url) => {
     if (!url) return '';
-    if (url.startsWith('atlas:')) return url;
+    if (url.startsWith('atlas:') || url.startsWith('file:')) return displayUrl(url) || url;
     try { return new URL(url).hostname.replace(/^www\./, '') || url; } catch { return url; }
   };
 
