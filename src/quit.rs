@@ -2,12 +2,35 @@ use crate::app::{dispatch, App, Event};
 use crate::util::ns;
 use block2::RcBlock;
 use objc2::msg_send;
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSApplication};
-use std::cell::Cell;
+use objc2::rc::Retained;
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSApplication, NSModalResponseAbort, NSWindow};
+use std::cell::{Cell, RefCell};
 
 thread_local! {
     static ALLOWED: Cell<bool> = const { Cell::new(false) };
     static ASKING: Cell<bool> = const { Cell::new(false) };
+    static PROMPTS: RefCell<Vec<Retained<NSWindow>>> = const { RefCell::new(Vec::new()) };
+}
+
+pub fn track(sheet: Retained<NSWindow>) {
+    PROMPTS.with(|p| p.borrow_mut().push(sheet));
+}
+
+pub fn quit(mtm: MainThreadMarker) {
+    let open: Vec<_> = PROMPTS.with(|p| {
+        let mut p = p.borrow_mut();
+        p.retain(|s| s.isVisible() || s.sheetParent().is_some());
+        p.iter().filter_map(|s| s.sheetParent().map(|parent| (parent, s.clone()))).collect()
+    });
+    if open.is_empty() {
+        NSApplication::sharedApplication(mtm).terminate(None);
+        return;
+    }
+    for (parent, sheet) in open {
+        parent.endSheet_returnCode(&sheet, NSModalResponseAbort);
+    }
+    crate::hud::after(0.1, move || quit(mtm));
 }
 
 pub fn allowed() -> bool {

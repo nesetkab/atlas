@@ -6,7 +6,7 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{define_class, msg_send, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSApplicationTerminateReply, NSPasteboard, NSPasteboardTypeString};
-use objc2_foundation::{NSArray, NSNotification, NSObject, NSObjectProtocol, NSRect, NSURL};
+use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSArray, NSNotification, NSObject, NSObjectProtocol, NSRect, NSURL};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -1542,12 +1542,29 @@ define_class!(
     #[name = "AtlasAppDelegate"]
     pub struct AppDelegate;
 
+    impl AppDelegate {
+        #[unsafe(method(handleQuit:withReply:))]
+        fn handle_quit(&self, _event: &NSAppleEventDescriptor, _reply: &NSAppleEventDescriptor) {
+            crate::quit::quit(self.mtm());
+        }
+    }
+
     unsafe impl NSObjectProtocol for AppDelegate {}
 
     unsafe impl NSApplicationDelegate for AppDelegate {
         #[unsafe(method(applicationDidFinishLaunching:))]
         fn did_finish_launching(&self, _n: &NSNotification) {
             crate::bench::mark("launched");
+            unsafe {
+                let manager = NSAppleEventManager::sharedAppleEventManager();
+                let _: () = msg_send![
+                    &manager,
+                    setEventHandler: self,
+                    andSelector: objc2::sel!(handleQuit:withReply:),
+                    forEventClass: u32::from_be_bytes(*b"aevt"),
+                    andEventID: u32::from_be_bytes(*b"quit")
+                ];
+            }
             crate::memory::watch();
             let mtm = MainThreadMarker::new().unwrap();
             APP.with(|a| *a.borrow_mut() = Some(App::new(mtm)));

@@ -227,7 +227,7 @@ pub fn poll(app: &mut App) {
             };
             let _ = std::fs::write(out, id.to_string());
         } else if v["quit"].as_bool() == Some(true) {
-            NSApplication::sharedApplication(app.mtm).terminate(None);
+            crate::quit::quit(app.mtm);
         } else if let Some(out) = v["shot"].as_str() {
             shot(app, &v, out);
         } else if let Some(out) = v["hit"].as_str() {

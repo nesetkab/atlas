@@ -3,10 +3,11 @@ use crate::util::{host_of, ns, url_string};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::Message;
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSImage, NSModalResponse};
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSApplication, NSImage, NSModalResponse, NSModalResponseAbort, NSWindow};
 use objc2_foundation::{NSDate, NSSet, NSSize, NSString, NSURL};
 use objc2_web_kit::*;
 use std::ptr::NonNull;
+use std::rc::Rc;
 
 type Reply<T> = RcBlock<dyn Fn(NonNull<NSSet<T>>, *mut NSDate)>;
 
@@ -71,7 +72,7 @@ pub fn summary(perms: &[String], patterns: &[String]) -> String {
     format!("It will be able to:\n\n{}", lines.iter().map(|l| format!("•  {l}")).collect::<Vec<_>>().join("\n"))
 }
 
-pub fn ask(title: &str, body: &str, yes: &str, no: &str, icon: Option<Retained<NSImage>>, done: impl Fn(bool) + 'static) {
+pub fn ask(title: &str, body: &str, yes: &str, no: &str, icon: Option<Retained<NSImage>>, done: impl Fn(Option<bool>) + 'static) {
     let alert = NSAlert::new(mtm());
     alert.setMessageText(&ns(title));
     alert.setInformativeText(&ns(body));
@@ -80,12 +81,24 @@ pub fn ask(title: &str, body: &str, yes: &str, no: &str, icon: Option<Retained<N
     if let Some(icon) = icon {
         unsafe { alert.setIcon(Some(&icon)) };
     }
-    match bridge::ns_window_of(None) {
+    present(alert, Rc::new(done));
+}
+
+fn host() -> Option<Retained<NSWindow>> {
+    let app = NSApplication::sharedApplication(mtm());
+    bridge::ns_window_of(None)
+        .or_else(|| app.mainWindow())
+        .or_else(|| app.windows().iter().find(|w| w.isVisible() && w.parentWindow().is_none() && !w.isSheet()))
+}
+
+fn present(alert: Retained<NSAlert>, done: Rc<dyn Fn(Option<bool>)>) {
+    match host() {
         Some(window) => {
-            let block = RcBlock::new(move |r: NSModalResponse| done(r == NSAlertFirstButtonReturn));
+            let block = RcBlock::new(move |r: NSModalResponse| done((r != NSModalResponseAbort).then_some(r == NSAlertFirstButtonReturn)));
             alert.beginSheetModalForWindow_completionHandler(&window, Some(&block));
+            crate::quit::track(alert.window());
         }
-        None => done(alert.runModal() == NSAlertFirstButtonReturn),
+        None => crate::hud::after(0.5, move || present(alert, done)),
     }
 }
 
@@ -123,9 +136,13 @@ pub fn permissions(ctx: &WKWebExtensionContext, perms: &NSSet<NSString>, handler
     }
     let title = format!("“{}” wants additional permissions", ctx_name(ctx));
     let body = summary(&unknown, &[]);
-    ask(&title, &body, "Allow", "Don’t Allow", ctx_icon(ctx), move |ok| {
-        let unknown = unknown.clone();
+    ask(&title, &body, "Allow", "Don’t Allow", ctx_icon(ctx), move |answer| {
         let mut allowed = known.clone();
+        let Some(ok) = answer else {
+            reply(&handler, &allowed.iter().map(|p| ns(p)).collect::<Vec<_>>());
+            return;
+        };
+        let unknown = unknown.clone();
         update_record(&id, |r| {
             if ok {
                 r.granted.extend(unknown.iter().cloned());
@@ -159,7 +176,11 @@ pub fn urls(ctx: &WKWebExtensionContext, urls: &NSSet<NSURL>, handler: Reply<NSU
     let pats: Vec<String> = unknown.iter().map(|u| pattern(u)).collect();
     let title = format!("Allow “{}” to access this site?", ctx_name(ctx));
     let body = summary(&[], &pats);
-    ask(&title, &body, "Allow", "Don’t Allow", ctx_icon(ctx), move |ok| {
+    ask(&title, &body, "Allow", "Don’t Allow", ctx_icon(ctx), move |answer| {
+        let Some(ok) = answer else {
+            reply(&handler, &known);
+            return;
+        };
         update_record(&id, |r| {
             if ok {
                 r.granted_patterns.extend(pats.iter().cloned());
@@ -189,7 +210,11 @@ pub fn patterns(ctx: &WKWebExtensionContext, patterns: &NSSet<WKWebExtensionMatc
     let pats: Vec<String> = unknown.iter().map(|p| s(p)).collect();
     let title = format!("“{}” wants access to more websites", ctx_name(ctx));
     let body = summary(&[], &pats);
-    ask(&title, &body, "Allow", "Don’t Allow", ctx_icon(ctx), move |ok| {
+    ask(&title, &body, "Allow", "Don’t Allow", ctx_icon(ctx), move |answer| {
+        let Some(ok) = answer else {
+            reply(&handler, &known);
+            return;
+        };
         update_record(&id, |r| {
             if ok {
                 r.granted_patterns.extend(pats.iter().cloned());
@@ -215,8 +240,8 @@ pub fn confirm_remove(id: &str) {
         "Remove",
         "Cancel",
         icon,
-        move |ok| {
-            if ok {
+        move |answer| {
+            if answer == Some(true) {
                 super::remove(&id);
             }
         },

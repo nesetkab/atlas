@@ -316,6 +316,10 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
             }
             return true;
         }
+        "quit" => {
+            crate::quit::quit(app.mtm);
+            return true;
+        }
         "setDefaultBrowser" => {
             set_default_browser(app, win);
             return true;

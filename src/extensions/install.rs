@@ -214,8 +214,8 @@ fn install_dir(dir: PathBuf, source: String, id: String, trust: bool) {
             "Add Extension",
             "Cancel",
             prompts::extension_icon(&ext),
-            move |ok| {
-                if ok {
+            move |answer| {
+                if answer == Some(true) {
                     finish(rec.clone(), &ext2);
                 } else {
                     discard(&dir, &source);

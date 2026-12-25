@@ -158,7 +158,7 @@ pub fn install(mtm: MainThreadMarker) {
             Sys("Hide Others", sel!(hideOtherApplications:), "h", CMD | OPT),
             Sys("Show All", sel!(unhideAllApplications:), "", 0),
             Sep,
-            Sys("Quit Atlas", sel!(terminate:), "q", CMD),
+            Cmd("Quit Atlas", "quit", "q", CMD),
         ],
     );
     add_submenu(mtm, &bar, &app_menu);
