@@ -356,7 +356,7 @@ fn create_webview_for(webview: &WKWebView, config: &WKWebViewConfiguration, acti
     let opener = tab_for(webview)?;
     let url = unsafe { url_string(action.request().URL()) };
     let size = unsafe { (features.width().map(|n| n.doubleValue()), features.height().map(|n| n.doubleValue())) };
-    let popup = size.0.is_some() || size.1.is_some();
+    let popup = size.0.is_some() || size.1.is_some() || wants_popup(features);
     if let Some(mode) = crate::ctxmenu::take_pending() {
         return crate::app::create_menu_tab(opener, config, url, mode);
     }
@@ -368,6 +368,14 @@ fn create_webview_for(webview: &WKWebView, config: &WKWebViewConfiguration, acti
         }
     }
     crate::app::create_popup_tab(opener, config, url, popup.then_some(size))
+}
+
+fn wants_popup(features: &WKWindowFeatures) -> bool {
+    if !features.respondsToSelector(objc2::sel!(_wantsPopup)) {
+        return false;
+    }
+    let wants: objc2::runtime::Bool = unsafe { msg_send![features, _wantsPopup] };
+    wants.as_bool()
 }
 
 #[derive(serde::Deserialize)]
