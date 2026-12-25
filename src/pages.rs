@@ -196,6 +196,9 @@ fn settings_op(app: &mut App, tab: Id, op: &str, p: &Value) {
                 }
                 crate::downloads::set_ask(app.session.settings.ask_downloads);
                 crate::tab::set_block_autoplay(app.session.settings.block_autoplay);
+                if key == "darkenAll" {
+                    crate::darken::push(app);
+                }
                 app.mark_full();
                 broadcast(app, "atlas://settings", settings_state(app));
             }
