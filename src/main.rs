@@ -56,7 +56,28 @@ mod views;
 mod webapps;
 mod window;
 
+unsafe extern "C" {
+    fn dup2(from: i32, to: i32) -> i32;
+    fn isatty(fd: i32) -> i32;
+}
+
+fn log_to_file() {
+    if unsafe { isatty(2) } == 1 || objc2_foundation::NSBundle::mainBundle().bundleIdentifier().is_none() {
+        return;
+    }
+    let path = util::data_dir().join("atlas.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 2 * 1024 * 1024) {
+        let _ = std::fs::rename(&path, path.with_extension("log.old"));
+    }
+    if let Ok(file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        use std::os::fd::IntoRawFd;
+        unsafe { dup2(file.into_raw_fd(), 2) };
+        eprintln!("--- atlas started {} ---", util::now_ms());
+    }
+}
+
 fn main() {
+    log_to_file();
     bench::mark("main");
     searchimport::finish_pending();
     extensions::reset_background_workers();
