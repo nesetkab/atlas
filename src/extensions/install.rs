@@ -116,9 +116,15 @@ fn fail(id: String, message: String) {
     ui::schedule_push();
 }
 
+pub fn prodversion(now_ms: u64) -> String {
+    let major = 143 + now_ms.saturating_sub(1_764_633_600_000) / 2_419_200_000;
+    format!("{major}.0.0.0")
+}
+
 fn download(id: String, trust: bool) {
+    let version = prodversion(crate::util::now_ms());
     let url = format!(
-        "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=143.0.7499.0&acceptformat=crx2,crx3&x=id%3D{id}%26uc"
+        "https://clients2.google.com/service/update2/crx?response=redirect&prodversion={version}&acceptformat=crx2,crx3&x=id%3D{id}%26uc"
     );
     let Some(u) = nsurl(&url) else { return };
     let request = NSURLRequest::requestWithURL(&u);
@@ -202,7 +208,8 @@ fn fetch_bytes(url: &str, done: impl Fn(Option<Vec<u8>>) + 'static) {
 }
 
 fn check_one(id: String, version: String) {
-    let url = format!("https://clients2.google.com/service/update2/crx?response=updatecheck&acceptformat=crx2,crx3&prodversion=143.0.7499.0&x=id%3D{id}%26v%3D{version}%26uc");
+    let chrome = prodversion(crate::util::now_ms());
+    let url = format!("https://clients2.google.com/service/update2/crx?response=updatecheck&acceptformat=crx2,crx3&prodversion={chrome}&x=id%3D{id}%26v%3D{version}%26uc");
     fetch_bytes(&url, move |body| {
         let Some(xml) = body.map(|b| String::from_utf8_lossy(&b).into_owned()) else { return };
         let (Some(latest), Some(codebase)) = (update_attr(&xml, "version"), update_attr(&xml, "codebase")) else { return };
@@ -344,6 +351,8 @@ mod tests {
         assert_eq!(update_attr(xml, "version").as_deref(), Some("2.0.1"));
         assert_eq!(update_attr(xml, "codebase").as_deref(), Some("https://example.com/x.crx?a=1&b=2"));
         assert_eq!(update_attr(xml, "status").as_deref(), Some("ok"));
+        assert_eq!(prodversion(0), "143.0.0.0");
+        assert_eq!(prodversion(1_764_633_600_000 + 13 * 2_419_200_000), "156.0.0.0");
     }
 
     #[test]
