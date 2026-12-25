@@ -250,6 +250,10 @@ impl Session {
             .unwrap_or(0);
         self.next_id = self.next_id.max(max);
         self.merge_spaces();
+        let blank: std::collections::HashSet<Id> = self.tabs.values().filter(|t| t.url.is_empty() || t.url == "about:blank").map(|t| t.id).collect();
+        for space in &mut self.spaces {
+            space.unpinned.retain(|id| !blank.contains(id));
+        }
         let tabs = &self.tabs;
         self.favorites.retain(|id| tabs.contains_key(id));
         for space in &mut self.spaces {
