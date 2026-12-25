@@ -1307,6 +1307,16 @@ impl App {
         };
         match name {
             "newTab" => {
+                let win = match self.window(win).map(|w| w.kind) {
+                    Some(WindowKind::Popup) => {
+                        let w = crate::views::normal_window(self);
+                        if let Some(bw) = self.window(w) {
+                            bw.window.makeKeyAndOrderFront(None);
+                        }
+                        w
+                    }
+                    _ => win,
+                };
                 self.set_overlay(win, true);
                 self.send_to(win, json!({ "type": "palette", "mode": "new" }));
             }
