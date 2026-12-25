@@ -77,6 +77,7 @@ pub struct TabRuntime {
     pub last_shown: Option<Instant>,
     pub dirty: bool,
     pub saved: Option<(String, Retained<objc2::runtime::AnyObject>)>,
+    pub icons: HashMap<String, String>,
 }
 
 pub struct App {
@@ -1038,9 +1039,10 @@ impl App {
                 for w in showing {
                     crate::hud::hide_hover(self, w);
                 }
+                let known = self.runtime.get(&tab).and_then(|rt| rt.icons.get(host_of(&url)).cloned());
                 if let Some(t) = self.session.tabs.get_mut(&tab) {
                     if host_of(&t.url) != host_of(&url) {
-                        t.favicon = None;
+                        t.favicon = known;
                     }
                     t.url = url;
                 }
@@ -1082,6 +1084,7 @@ impl App {
                     }
                 }
                 if let Some(t) = self.session.tabs.get_mut(&tab) {
+                    self.runtime.entry(tab).or_default().icons.insert(host_of(&t.url).to_string(), url.clone());
                     t.favicon = Some(url);
                 }
                 self.save_pending = true;
