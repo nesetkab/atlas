@@ -1,4 +1,7 @@
 [
+{"trigger":{"url-filter":"[_/-]ads?[_-]banners?[0-9]*\\.[a-z]+"},"action":{"type":"block"}},
+{"trigger":{"url-filter":"/ad[_-]?banners?/"},"action":{"type":"block"}},
+{"trigger":{"url-filter":"/adbanners?[0-9]*\\.[a-z]+"},"action":{"type":"block"}},
 {"trigger":{"url-filter":"^[^:]+://+([^:/]+\\.)?00px\\.net[:/]","load-type":["third-party"]},"action":{"type":"block"}},
 {"trigger":{"url-filter":"^[^:]+://+([^:/]+\\.)?029d52f978\\.com[:/]","load-type":["third-party"]},"action":{"type":"block"}},
 {"trigger":{"url-filter":"^[^:]+://+([^:/]+\\.)?05f73acfe5\\.com[:/]","load-type":["third-party"]},"action":{"type":"block"}},
