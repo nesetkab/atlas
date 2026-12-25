@@ -291,6 +291,8 @@ pub fn poll(app: &mut App) {
             use crate::ctxmenu::OpenIn;
             let mode = match mode { "window" => OpenIn::Window, "split" => OpenIn::Split, "little" => OpenIn::Little, "private" => OpenIn::Private, _ => OpenIn::Tab };
             crate::ctxmenu::set_pending(mode);
+        } else if v["extUpdates"].as_bool() == Some(true) {
+            crate::extensions::install::check_updates();
         } else if let Some(list) = v["openUrls"].as_array() {
             let urls: Vec<String> = list.iter().filter_map(|u| u.as_str().map(String::from)).collect();
             crate::app::dispatch(crate::app::Event::OpenUrls(urls));

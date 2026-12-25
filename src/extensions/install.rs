@@ -144,10 +144,13 @@ fn download(id: String, trust: bool) {
 }
 
 fn unpack(id: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    unpack_to(id, bytes, extensions_dir().join(id))
+}
+
+fn unpack_to(id: &str, bytes: &[u8], dest: PathBuf) -> Result<PathBuf, String> {
     let zip = crx_to_zip(bytes).ok_or("The download wasn’t a valid extension package")?;
     let root = extensions_dir();
     let tmp = root.join(format!(".{id}.zip"));
-    let dest = root.join(id);
     std::fs::write(&tmp, zip).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_dir_all(&dest);
     std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
@@ -160,6 +163,82 @@ fn unpack(id: &str, bytes: &[u8]) -> Result<PathBuf, String> {
             Err("Couldn’t unpack the extension".into())
         }
     }
+}
+
+pub fn newer(candidate: &str, current: &str) -> bool {
+    let parts = |v: &str| v.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    let (a, b) = (parts(candidate), parts(current));
+    for i in 0..a.len().max(b.len()) {
+        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
+        if x != y {
+            return x > y;
+        }
+    }
+    false
+}
+
+fn update_attr(xml: &str, name: &str) -> Option<String> {
+    let tag = &xml[xml.find("<updatecheck")?..];
+    let tag = &tag[..tag.find('>')?];
+    let at = tag.find(&format!(" {name}=\""))? + name.len() + 3;
+    Some(tag[at..at + tag[at..].find('"')?].replace("&amp;", "&"))
+}
+
+pub fn check_updates() {
+    for rec in super::records().into_iter().filter(|r| r.source == "store" && r.enabled) {
+        check_one(rec.id, rec.version);
+    }
+    crate::hud::after(24.0 * 3600.0, check_updates);
+}
+
+fn fetch_bytes(url: &str, done: impl Fn(Option<Vec<u8>>) + 'static) {
+    let Some(u) = nsurl(url) else { return };
+    let request = NSURLRequest::requestWithURL(&u);
+    let handler = RcBlock::new(move |data: *mut NSData, resp: *mut NSURLResponse, err: *mut NSError| {
+        let ok = unsafe { resp.as_ref() }.and_then(|r| r.downcast_ref::<NSHTTPURLResponse>()).is_some_and(|r| r.statusCode() == 200);
+        done(unsafe { data.as_ref() }.filter(|_| ok && err.is_null()).map(|d| d.to_vec()));
+    });
+    unsafe { NSURLSession::sharedSession().dataTaskWithRequest_completionHandler(&request, &handler) }.resume();
+}
+
+fn check_one(id: String, version: String) {
+    let url = format!("https://clients2.google.com/service/update2/crx?response=updatecheck&acceptformat=crx2,crx3&prodversion=143.0.7499.0&x=id%3D{id}%26v%3D{version}%26uc");
+    fetch_bytes(&url, move |body| {
+        let Some(xml) = body.map(|b| String::from_utf8_lossy(&b).into_owned()) else { return };
+        let (Some(latest), Some(codebase)) = (update_attr(&xml, "version"), update_attr(&xml, "codebase")) else { return };
+        if update_attr(&xml, "status").as_deref() != Some("ok") || !newer(&latest, &version) {
+            return;
+        }
+        let id = id.clone();
+        fetch_bytes(&codebase, move |crx| {
+            let Some(crx) = crx else { return };
+            let staged = extensions_dir().join(format!(".{id}.update"));
+            let _ = std::fs::remove_dir_all(&staged);
+            if unpack_to(&id, &crx, staged.clone()).is_err() {
+                return;
+            }
+            let (id, latest) = (id.clone(), latest.clone());
+            on_main(Box::new(move || swap(&id, &staged, &latest)));
+        });
+    });
+}
+
+fn swap(id: &str, staged: &Path, version: &str) {
+    let Some(rec) = record(id) else { return };
+    let dest = PathBuf::from(&rec.path);
+    if !dest.starts_with(extensions_dir()) {
+        let _ = std::fs::remove_dir_all(staged);
+        return;
+    }
+    super::unload(id);
+    let _ = std::fs::remove_dir_all(&dest);
+    if std::fs::rename(staged, &dest).is_err() {
+        return;
+    }
+    let version = version.to_string();
+    super::update_record(id, |r| r.version = version);
+    eprintln!("[extensions] updated {id} to {}", record(id).map(|r| r.version).unwrap_or_default());
+    super::load(id, None);
 }
 
 fn discard(dir: &Path, source: &str) {
@@ -254,6 +333,18 @@ fn finish(rec: Record, ext: &WKWebExtension) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn versions_and_update_xml() {
+        assert!(newer("1.17.0", "1.16.0"));
+        assert!(newer("5.0.219", "5.0.218"));
+        assert!(!newer("1.16.0", "1.16.0"));
+        assert!(!newer("1.9", "1.10"));
+        let xml = r#"<gupdate><app appid="x" status="ok"><updatecheck codebase="https://example.com/x.crx?a=1&amp;b=2" fp="1" hash="" size="9" status="ok" version="2.0.1"/></app></gupdate>"#;
+        assert_eq!(update_attr(xml, "version").as_deref(), Some("2.0.1"));
+        assert_eq!(update_attr(xml, "codebase").as_deref(), Some("https://example.com/x.crx?a=1&b=2"));
+        assert_eq!(update_attr(xml, "status").as_deref(), Some("ok"));
+    }
 
     #[test]
     fn chrome_ids() {

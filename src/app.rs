@@ -185,6 +185,9 @@ impl App {
                 crate::applinks::adopt_search_mail(self);
                 crate::mediaperm::import_from_search();
                 crate::hud::after(8.0, || dispatch(Event::Async(Box::new(|app: &mut App| crate::favicons::fill_missing(app)))));
+                if !crate::dev::background() {
+                    crate::hud::after(120.0, crate::extensions::install::check_updates);
+                }
                 let args: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
                 let pending: Vec<String> = LAUNCH_URLS.with(|l| std::mem::take(&mut *l.borrow_mut()));
                 let w = match crate::views::restore_windows(self) {
