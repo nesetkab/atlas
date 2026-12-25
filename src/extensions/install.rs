@@ -116,9 +116,15 @@ fn fail(id: String, message: String) {
     ui::schedule_push();
 }
 
+pub fn prodversion(now_ms: u64) -> String {
+    let major = 143 + now_ms.saturating_sub(1_764_633_600_000) / 2_419_200_000;
+    format!("{major}.0.0.0")
+}
+
 fn download(id: String, trust: bool) {
+    let version = prodversion(crate::util::now_ms());
     let url = format!(
-        "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=143.0.7499.0&acceptformat=crx2,crx3&x=id%3D{id}%26uc"
+        "https://clients2.google.com/service/update2/crx?response=redirect&prodversion={version}&acceptformat=crx2,crx3&x=id%3D{id}%26uc"
     );
     let Some(u) = nsurl(&url) else { return };
     let request = NSURLRequest::requestWithURL(&u);
@@ -186,7 +192,7 @@ fn update_attr(xml: &str, name: &str) -> Option<String> {
 
 pub fn check_updates() {
     for rec in super::records().into_iter().filter(|r| r.source == "store" && r.enabled) {
-        check_one(rec.id, rec.version);
+        check_one(rec.id, rec.version, rec.held);
     }
     crate::hud::after(24.0 * 3600.0, check_updates);
 }
@@ -201,12 +207,13 @@ fn fetch_bytes(url: &str, done: impl Fn(Option<Vec<u8>>) + 'static) {
     unsafe { NSURLSession::sharedSession().dataTaskWithRequest_completionHandler(&request, &handler) }.resume();
 }
 
-fn check_one(id: String, version: String) {
-    let url = format!("https://clients2.google.com/service/update2/crx?response=updatecheck&acceptformat=crx2,crx3&prodversion=143.0.7499.0&x=id%3D{id}%26v%3D{version}%26uc");
+fn check_one(id: String, version: String, held: String) {
+    let chrome = prodversion(crate::util::now_ms());
+    let url = format!("https://clients2.google.com/service/update2/crx?response=updatecheck&acceptformat=crx2,crx3&prodversion={chrome}&x=id%3D{id}%26v%3D{version}%26uc");
     fetch_bytes(&url, move |body| {
         let Some(xml) = body.map(|b| String::from_utf8_lossy(&b).into_owned()) else { return };
         let (Some(latest), Some(codebase)) = (update_attr(&xml, "version"), update_attr(&xml, "codebase")) else { return };
-        if update_attr(&xml, "status").as_deref() != Some("ok") || !newer(&latest, &version) {
+        if update_attr(&xml, "status").as_deref() != Some("ok") || !newer(&latest, &version) || latest == held {
             return;
         }
         let id = id.clone();
@@ -230,14 +237,45 @@ fn swap(id: &str, staged: &Path, version: &str) {
         let _ = std::fs::remove_dir_all(staged);
         return;
     }
+    let backup = extensions_dir().join(format!(".{id}.previous"));
+    let _ = std::fs::remove_dir_all(&backup);
     super::unload(id);
-    let _ = std::fs::remove_dir_all(&dest);
-    if std::fs::rename(staged, &dest).is_err() {
+    if std::fs::rename(&dest, &backup).is_err() || std::fs::rename(staged, &dest).is_err() {
+        let _ = std::fs::rename(&backup, &dest);
+        let _ = std::fs::remove_dir_all(staged);
+        super::load(id, None);
         return;
     }
-    let version = version.to_string();
-    super::update_record(id, |r| r.version = version);
-    eprintln!("[extensions] updated {id} to {}", record(id).map(|r| r.version).unwrap_or_default());
+    let new = version.to_string();
+    super::update_record(id, |r| r.version = new.clone());
+    let (id, old) = (id.to_string(), rec.version);
+    let key = id.clone();
+    super::load(
+        &key,
+        Some(Box::new(move |result| {
+            let (id, dest, backup, old, new) = (id.clone(), dest.clone(), backup.clone(), old.clone(), new.clone());
+            crate::hud::after(8.0, move || settle(&id, &dest, &backup, &old, &new, result.is_ok()));
+        })),
+    );
+}
+
+fn settle(id: &str, dest: &Path, backup: &Path, old: &str, new: &str, loaded: bool) {
+    if record(id).is_none() || (loaded && !super::background_failed(id)) {
+        let _ = std::fs::remove_dir_all(backup);
+        eprintln!("[extensions] updated {id} to {new}");
+        return;
+    }
+    eprintln!("[extensions] {id} {new} didn’t start, keeping {old}");
+    super::unload(id);
+    let _ = std::fs::remove_dir_all(dest);
+    if std::fs::rename(backup, dest).is_err() {
+        return;
+    }
+    let (old, new) = (old.to_string(), new.to_string());
+    super::update_record(id, |r| {
+        r.version = old;
+        r.held = new;
+    });
     super::load(id, None);
 }
 
@@ -344,6 +382,8 @@ mod tests {
         assert_eq!(update_attr(xml, "version").as_deref(), Some("2.0.1"));
         assert_eq!(update_attr(xml, "codebase").as_deref(), Some("https://example.com/x.crx?a=1&b=2"));
         assert_eq!(update_attr(xml, "status").as_deref(), Some("ok"));
+        assert_eq!(prodversion(0), "143.0.0.0");
+        assert_eq!(prodversion(1_764_633_600_000 + 13 * 2_419_200_000), "156.0.0.0");
     }
 
     #[test]
