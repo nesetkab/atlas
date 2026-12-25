@@ -1,5 +1,5 @@
 (() => {
-  const CSS = 'html{filter:invert(.9) hue-rotate(180deg)!important;background:#fff!important}img,video,picture,canvas,iframe,embed,object,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)!important}';
+  const CSS = 'html{filter:invert(1) hue-rotate(180deg) contrast(.86)!important;background:#ececec!important}img,video,picture,canvas,iframe,embed,object,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)!important}';
   let sites = [];
   const host = () => location.host.replace(/^www\./, '');
   const apply = () => {
