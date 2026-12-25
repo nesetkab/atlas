@@ -1,11 +1,13 @@
 use super::{bridge, mtm, record, update_record};
-use crate::util::{host_of, ns, url_string};
+use crate::util::{host_of, ns};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::Message;
 use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSApplication, NSImage, NSModalResponse, NSModalResponseAbort, NSWindow};
 use objc2_foundation::{NSDate, NSSet, NSSize, NSString, NSURL};
 use objc2_web_kit::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ptr::NonNull;
 use std::rc::Rc;
 
@@ -72,7 +74,26 @@ pub fn summary(perms: &[String], patterns: &[String]) -> String {
     format!("It will be able to:\n\n{}", lines.iter().map(|l| format!("•  {l}")).collect::<Vec<_>>().join("\n"))
 }
 
+thread_local! {
+    static PENDING: RefCell<HashMap<String, Vec<Rc<dyn Fn(Option<bool>)>>>> = RefCell::new(HashMap::new());
+}
+
 pub fn ask(title: &str, body: &str, yes: &str, no: &str, icon: Option<Retained<NSImage>>, done: impl Fn(Option<bool>) + 'static) {
+    let key = format!("{title}\n{body}");
+    let first = PENDING.with(|p| {
+        let mut p = p.borrow_mut();
+        let list = p.entry(key.clone()).or_default();
+        list.push(Rc::new(done));
+        list.len() == 1
+    });
+    if !first {
+        return;
+    }
+    let done = move |answer: Option<bool>| {
+        for f in PENDING.with(|p| p.borrow_mut().remove(&key)).unwrap_or_default() {
+            f(answer);
+        }
+    };
     let alert = NSAlert::new(mtm());
     alert.setMessageText(&ns(title));
     alert.setInformativeText(&ns(body));
@@ -145,9 +166,9 @@ pub fn permissions(ctx: &WKWebExtensionContext, perms: &NSSet<NSString>, handler
         let unknown = unknown.clone();
         update_record(&id, |r| {
             if ok {
-                r.granted.extend(unknown.iter().cloned());
+                remember(&mut r.granted, &unknown);
             } else {
-                r.denied.extend(unknown.iter().cloned());
+                remember(&mut r.denied, &unknown);
             }
         });
         if ok {
@@ -157,43 +178,69 @@ pub fn permissions(ctx: &WKWebExtensionContext, perms: &NSSet<NSString>, handler
     });
 }
 
-fn host_pattern(url: &str) -> String {
-    format!("*://{}/*", host_of(url))
+fn host_pattern(url: &NSURL) -> Option<String> {
+    let host = url.host()?.to_string();
+    (!host.is_empty()).then(|| format!("*://{host}/*"))
+}
+
+fn asked_for(ext: &WKWebExtension, url: &NSURL) -> bool {
+    let requested = unsafe { ext.allRequestedMatchPatterns() };
+    let optional = unsafe { ext.optionalPermissionMatchPatterns() };
+    requested.iter().chain(optional.iter()).any(|p| unsafe { p.matchesURL(Some(url)) })
 }
 
 pub fn urls(ctx: &WKWebExtensionContext, urls: &NSSet<NSURL>, handler: Reply<NSURL>) {
     let id = ctx_id(ctx);
     let rec = record(&id).unwrap_or_default();
-    let all: Vec<Retained<NSURL>> = urls.iter().collect();
-    let pattern = |u: &NSURL| host_pattern(&url_string(Some(u.retain())));
-    let known: Vec<Retained<NSURL>> = all.iter().filter(|u| rec.granted_patterns.contains(&pattern(u))).cloned().collect();
-    let unknown: Vec<Retained<NSURL>> =
-        all.iter().filter(|u| !rec.granted_patterns.contains(&pattern(u)) && !rec.denied_patterns.contains(&pattern(u))).cloned().collect();
+    let ext = unsafe { ctx.webExtension() };
+    let all: Vec<(Retained<NSURL>, String)> = urls.iter().filter_map(|u| host_pattern(&u).map(|p| (u, p))).collect();
+    let known: Vec<Retained<NSURL>> = all.iter().filter(|(_, p)| rec.granted_patterns.contains(p)).map(|(u, _)| u.clone()).collect();
+    let unknown: Vec<(Retained<NSURL>, String)> = all
+        .into_iter()
+        .filter(|(u, p)| !rec.granted_patterns.contains(p) && !rec.denied_patterns.contains(p) && asked_for(&ext, u))
+        .collect();
     if unknown.is_empty() {
         reply(&handler, &known);
         return;
     }
-    let pats: Vec<String> = unknown.iter().map(|u| pattern(u)).collect();
+    let mut pats: Vec<String> = unknown.iter().map(|(_, p)| p.clone()).collect();
+    pats.sort();
+    pats.dedup();
     let title = format!("Allow “{}” to access this site?", ctx_name(ctx));
     let body = summary(&[], &pats);
-    ask(&title, &body, "Allow", "Don’t Allow", ctx_icon(ctx), move |answer| {
+    let ctx = ctx.retain();
+    ask(&title, &body, "Allow", "Don’t Allow", ctx_icon(&ctx), move |answer| {
         let Some(ok) = answer else {
             reply(&handler, &known);
             return;
         };
         update_record(&id, |r| {
             if ok {
-                r.granted_patterns.extend(pats.iter().cloned());
+                remember(&mut r.granted_patterns, &pats);
             } else {
-                r.denied_patterns.extend(pats.iter().cloned());
+                remember(&mut r.denied_patterns, &pats);
             }
         });
         let mut allowed = known.clone();
         if ok {
-            allowed.extend(unknown.iter().cloned());
+            allowed.extend(unknown.iter().map(|(u, _)| u.clone()));
+        } else {
+            for p in &pats {
+                if let Some(m) = unsafe { WKWebExtensionMatchPattern::matchPatternWithString(&ns(p), mtm()) } {
+                    unsafe { ctx.setPermissionStatus_forMatchPattern(WKWebExtensionContextPermissionStatus::DeniedExplicitly, &m) };
+                }
+            }
         }
         reply(&handler, &allowed);
     });
+}
+
+fn remember(list: &mut Vec<String>, items: &[String]) {
+    for item in items {
+        if !list.contains(item) {
+            list.push(item.clone());
+        }
+    }
 }
 
 pub fn patterns(ctx: &WKWebExtensionContext, patterns: &NSSet<WKWebExtensionMatchPattern>, handler: Reply<WKWebExtensionMatchPattern>) {
@@ -217,9 +264,9 @@ pub fn patterns(ctx: &WKWebExtensionContext, patterns: &NSSet<WKWebExtensionMatc
         };
         update_record(&id, |r| {
             if ok {
-                r.granted_patterns.extend(pats.iter().cloned());
+                remember(&mut r.granted_patterns, &pats);
             } else {
-                r.denied_patterns.extend(pats.iter().cloned());
+                remember(&mut r.denied_patterns, &pats);
             }
         });
         let mut allowed = known.clone();
