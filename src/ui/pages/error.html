@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{title}}</title>
 <style>
-:root { color-scheme: light dark; --bg: #ffffff; --fg: #1d1d1f; --fg2: #6e6e73; --chip: #f3f3f5; --btn: #1d1f24; --btn-fg: #ffffff; }
-@media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --fg: #f2f2f4; --fg2: #a1a1a6; --chip: #2a2a2d; --btn: #f2f2f4; --btn-fg: #1d1d1f; } }
+:root { color-scheme: light dark; --bg: #ffffff; --fg: #1b1c1f; --fg2: #6e6f73; --chip: #f4f4f5; --btn: #1b1c1f; --btn-fg: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1d1e21; --fg: #ececee; --fg2: #a2a3a8; --chip: #2a2b2f; --btn: #ececee; --btn-fg: #1b1c1f; } }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--fg); font: 14px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; display: flex; align-items: center; justify-content: center; -webkit-font-smoothing: antialiased; }
 main { width: 100%; max-width: 460px; padding: 40px 32px 72px; box-sizing: border-box; }
@@ -15,7 +15,8 @@ h1 { font-size: 21px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01
 p { margin: 0 0 18px; color: var(--fg2); }
 .url { display: inline-block; max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--chip); color: var(--fg2); padding: 5px 9px; border-radius: 6px; margin-bottom: 26px; }
 button { font: 500 13.5px -apple-system, BlinkMacSystemFont, sans-serif; border: 0; border-radius: 8px; padding: 8px 16px; background: var(--btn); color: var(--btn-fg); cursor: default; }
-button:active { opacity: 0.82; }
+button:hover { opacity: 0.88; }
+button:active { opacity: 0.8; }
 button:focus-visible { outline: 2px solid color-mix(in srgb, var(--btn) 40%, transparent); outline-offset: 2px; }
 .more { margin-top: 22px; color: var(--fg2); }
 .more summary { cursor: default; font-size: 12.5px; list-style: none; }
