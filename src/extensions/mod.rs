@@ -342,6 +342,7 @@ pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) -> bool {
             }
         }
         "extMenu" => ui::show_menu(app, win, msg["id"].as_str(), rect),
+        "extHello" => ui::resend(win),
         _ => return false,
     }
     true

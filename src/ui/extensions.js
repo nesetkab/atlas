@@ -109,3 +109,5 @@ if (typeof COMMANDS !== 'undefined') {
     { name: 'Get Extensions', cmd: 'extGetMore' },
   );
 }
+
+post({ t: 'extHello' });
