@@ -86,6 +86,9 @@ fn tab_menu(app: &App, tab: Id) -> Vec<M> {
         }
         out.push(M::Sep);
     }
+    if !t.private {
+        out.push(item("Rename…", "renameTab", json!(tab)));
+    }
     out.push(item("Duplicate", "duplicateTab", json!(tab)));
     if (pinned || fav) && loaded && !shown {
         out.push(item("Unload", "unloadTab", json!(tab)));
@@ -286,6 +289,13 @@ pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) -> bool {
                 with_folder(app, id, |f| f.name = name);
             }
         }
+        "setTabName" => {
+            let name = msg["name"].as_str().unwrap_or("").trim().chars().take(200).collect::<String>();
+            if let Some(t) = id.and_then(|id| app.session.tabs.get_mut(&id)) {
+                t.name = (!name.is_empty() && name != t.title).then_some(name);
+                app.mark_full();
+            }
+        }
         "setFolderOpen" => {
             if let Some(id) = id {
                 let open = msg["open"].as_bool().unwrap_or(true);
@@ -314,6 +324,11 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
         "renameFolder" => {
             if let Some(id) = arg.as_u64() {
                 tell(app, win, "renameFolder", json!(id));
+            }
+        }
+        "renameTab" => {
+            if let Some(t) = arg_tab(app, win, arg) {
+                tell(app, win, "renameTab", json!(t));
             }
         }
         "deleteFolder" => {

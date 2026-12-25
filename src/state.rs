@@ -15,6 +15,8 @@ pub struct TabData {
     pub title: String,
     pub favicon: Option<String>,
     pub pinned_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub last_active: u64,
     pub created: u64,
     #[serde(skip)]

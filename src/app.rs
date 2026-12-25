@@ -302,6 +302,7 @@ impl App {
             "title": t.title,
             "favicon": t.favicon,
             "pinnedUrl": t.pinned_url,
+            "name": t.name,
             "loading": rt.is_some_and(|r| r.loading),
             "progress": rt.map_or(0.0, |r| r.progress),
             "back": rt.is_some_and(|r| r.back),

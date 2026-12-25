@@ -79,6 +79,7 @@ function internalIcon(url) {
 
 function tabTitle(t) {
   if (!t) return '';
+  if (t.name) return t.name;
   if (isBlankTab(t) && (!t.title || t.title === 'blank')) return 'New Tab';
   return t.title || displayUrl(t.url) || 'New Tab';
 }

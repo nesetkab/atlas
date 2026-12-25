@@ -53,7 +53,7 @@ function tabRow(id, opts = {}) {
       `<button class="icon-btn small audio" data-act="mute" title="${t.muted ? 'Unmute' : 'Mute'} Tab">${t.muted ? ICONS.muted : ICONS.speaker}</button>` +
       `<button class="icon-btn small close" data-act="close" title="${pinned ? 'Unload Tab' : 'Close Tab'}">${pinned ? ICONS.minus : ICONS.close}</button>`;
   }
-  el.title = title + (t.url && t.url !== title ? '\n' + displayUrl(t.url) : '');
+  el.title = title + (t.name && t.title && t.title !== t.name ? '\n' + t.title : '') + (t.url && t.url !== title ? '\n' + displayUrl(t.url) : '');
   if (el.style.display && !UI.drag) el.style.display = '';
   return el;
 }
@@ -301,18 +301,38 @@ function patchTabs(tabs) {
 }
 
 function startRename(id) {
-  finishRename(true);
   const f = folderEls.get(id);
-  if (!f) return;
-  const holder = f.head.querySelector('.title');
+  const holder = f?.head.querySelector('.title');
   if (!holder) return;
+  beginRename(holder, f.name, (name) => {
+    if (!name) return false;
+    post({ t: 'setFolderName', id, name });
+    f.head._sig = '';
+    return true;
+  });
+}
+
+function startTabRename(id) {
+  const row = tabEls.get(id);
+  const holder = row?.querySelector('.title');
+  const t = S.data.tabs[id];
+  if (!holder || !t) return;
+  beginRename(holder, tabTitle(t), (name) => {
+    post({ t: 'setTabName', id, name });
+    row._sig = '';
+    return !!name;
+  });
+}
+
+function beginRename(holder, value, save) {
+  finishRename(true);
   const input = mk('input');
   input.type = 'text';
-  input.value = f.name;
+  input.value = value;
   input.spellcheck = false;
   holder.style.display = 'none';
   holder.after(input);
-  UI.renaming = { id, input, holder, value: f.name };
+  UI.renaming = { input, holder, value, save };
   setOverlay(true);
   input.focus();
   input.select();
@@ -330,14 +350,9 @@ function finishRename(commit) {
   if (!r) return;
   UI.renaming = null;
   const name = r.input.value.trim();
-  if (commit && name && name !== r.value) {
-    r.holder.textContent = name;
-    post({ t: 'setFolderName', id: r.id, name });
-  }
+  if (commit && name !== r.value && r.save(name) && name) r.holder.textContent = name;
   r.input.remove();
   r.holder.style.display = '';
-  const f = folderEls.get(r.id);
-  if (f) f.head._sig = '';
   releaseOverlay();
 }
 
@@ -347,6 +362,9 @@ function sidebarMessage(msg) {
     case 'renameFolder':
       if (folderEls.has(id)) startRename(id);
       else UI.pendingRename = id;
+      break;
+    case 'renameTab':
+      startTabRename(id);
       break;
   }
 }
@@ -382,6 +400,11 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('dblclick', (e) => {
   if (UI.renaming || e.target.closest('#palette-wrap')) return;
+  const tabTitleEl = e.target.closest('.tab[data-id] .title');
+  if (tabTitleEl && tabTitleEl.closest('.tab')._pinned) {
+    startTabRename(Number(tabTitleEl.closest('.tab').dataset.id));
+    return;
+  }
   const fhead = e.target.closest('.folder-head');
   if (!fhead) return;
   const id = Number(fhead.dataset.folder);
