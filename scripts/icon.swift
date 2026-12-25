@@ -35,8 +35,6 @@ ctx.addPath(shape)
 ctx.clip()
 let bg = CGGradient(colorsSpace: space, colors: [color(0x23212A), color(0x111014)] as CFArray, locations: [0, 1])!
 ctx.drawLinearGradient(bg, start: CGPoint(x: 512, y: body.minY), end: CGPoint(x: 512, y: body.maxY), options: [])
-let glow = CGGradient(colorsSpace: space, colors: [color(0xC9A15F, 0.16), color(0xC9A15F, 0)] as CFArray, locations: [0, 1])!
-ctx.drawRadialGradient(glow, startCenter: CGPoint(x: 512, y: 420), startRadius: 0, endCenter: CGPoint(x: 512, y: 420), endRadius: 400, options: [])
 ctx.restoreGState()
 
 ctx.addPath(CGPath(roundedRect: body.insetBy(dx: 1.5, dy: 1.5), cornerWidth: 185, cornerHeight: 185, transform: nil))
@@ -44,9 +42,9 @@ ctx.setStrokeColor(color(0xFFFFFF, 0.07))
 ctx.setLineWidth(3)
 ctx.strokePath()
 
-let center = CGPoint(x: 512, y: 372)
-let radius = 218.0
-let tilt = -22.0
+let center = CGPoint(x: 512, y: 512)
+let radius = 252.0
+let tilt = -23.0
 var parts: [CGPath] = []
 
 func ring(_ rx: CGFloat, _ ry: CGFloat, _ angle: CGFloat, _ width: CGFloat) {
@@ -55,53 +53,30 @@ func ring(_ rx: CGFloat, _ ry: CGFloat, _ angle: CGFloat, _ width: CGFloat) {
     parts.append(ellipse.copy(strokingWithWidth: width, lineCap: .butt, lineJoin: .miter, miterLimit: 10))
 }
 
-ring(radius, radius, 0, 28)
-ring(radius - 14, 62, tilt, 14)
-ring(radius - 14, 104, tilt + 26, 22)
-ring(70, radius - 14, tilt, 12)
+ring(radius, radius, 0, 30)
+ring(radius - 15, 70, tilt, 16)
+ring(radius - 15, 122, tilt + 28, 26)
+ring(80, radius - 15, tilt, 14)
 
 let axisAngle = (tilt - 90) * .pi / 180
 let dir = CGPoint(x: cos(axisAngle), y: sin(axisAngle))
-let reach = radius + 34
+let reach = radius + 44
 let tip = CGPoint(x: center.x + dir.x * reach, y: center.y + dir.y * reach)
+let tail = CGPoint(x: center.x - dir.x * reach, y: center.y - dir.y * reach)
 let axis = CGMutablePath()
-axis.move(to: CGPoint(x: center.x - dir.x * (radius - 14), y: center.y - dir.y * (radius - 14)))
+axis.move(to: tail)
 axis.addLine(to: tip)
-parts.append(axis.copy(strokingWithWidth: 12, lineCap: .round, lineJoin: .round, miterLimit: 10))
+parts.append(axis.copy(strokingWithWidth: 14, lineCap: .round, lineJoin: .round, miterLimit: 10))
 let star = CGMutablePath()
 for i in 0..<8 {
     let a = CGFloat(i) * .pi / 4 - .pi / 2
-    let r: CGFloat = i % 2 == 0 ? 26 : 8
+    let r: CGFloat = i % 2 == 0 ? 30 : 9
     let p = CGPoint(x: tip.x + cos(a) * r, y: tip.y + sin(a) * r)
     if i == 0 { star.move(to: p) } else { star.addLine(to: p) }
 }
 star.closeSubpath()
 parts.append(star)
-
-func poly(_ pts: [(CGFloat, CGFloat)]) {
-    let path = CGMutablePath()
-    path.addLines(between: pts.map { CGPoint(x: $0.0, y: $0.1) })
-    path.closeSubpath()
-    parts.append(path)
-}
-
-func mirrored(_ pts: [(CGFloat, CGFloat)]) -> [(CGFloat, CGFloat)] {
-    pts.map { (1024 - $0.0, $0.1) }
-}
-
-parts.append(CGPath(ellipseIn: CGRect(x: 512 - 25, y: 600, width: 50, height: 56), transform: nil))
-let arm: [(CGFloat, CGFloat)] = [(486, 664), (452, 650), (414, 628), (376, 586), (350, 536), (382, 524), (406, 566), (436, 600), (474, 624), (498, 640)]
-poly(arm)
-poly(mirrored(arm))
-poly([
-    (446, 636), (578, 636), (572, 690), (548, 742), (542, 776),
-    (482, 776), (476, 742), (452, 690),
-])
-let leftLeg: [(CGFloat, CGFloat)] = [(482, 764), (514, 764), (512, 790), (488, 834), (474, 872), (438, 872), (456, 828)]
-let rightLeg: [(CGFloat, CGFloat)] = [(510, 764), (542, 764), (556, 792), (596, 824), (602, 872), (568, 872), (566, 842), (522, 806)]
-poly(leftLeg)
-poly(rightLeg)
-parts.append(CGPath(roundedRect: CGRect(x: 396, y: 878, width: 232, height: 14), cornerWidth: 3, cornerHeight: 3, transform: nil))
+parts.append(CGPath(ellipseIn: CGRect(x: center.x - 22, y: center.y - 22, width: 44, height: 44), transform: nil))
 
 func fillParts() {
     for p in parts {
@@ -113,9 +88,9 @@ func fillParts() {
 ctx.saveGState()
 ctx.addPath(shape)
 ctx.clip()
-ctx.setShadow(offset: CGSize(width: 0, height: 10), blur: 24, color: color(0x000000, 0.45))
+ctx.setShadow(offset: CGSize(width: 0, height: 10), blur: 26, color: color(0x000000, 0.5))
 ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-ctx.setFillColor(color(0xA98549))
+ctx.setFillColor(color(0xFFFFFF))
 fillParts()
 ctx.endTransparencyLayer()
 ctx.restoreGState()
@@ -125,12 +100,12 @@ ctx.beginTransparencyLayer(auxiliaryInfo: nil)
 ctx.setFillColor(color(0xFFFFFF))
 fillParts()
 ctx.setBlendMode(.sourceIn)
-let bronze = CGGradient(
+let shade = CGGradient(
     colorsSpace: space,
-    colors: [color(0xF1D9A4), color(0xCFA968), color(0x9B7640), color(0x6E5230)] as CFArray,
-    locations: [0, 0.35, 0.72, 1]
+    colors: [color(0xFFFFFF), color(0xF4F2F7), color(0xD9D6E0)] as CFArray,
+    locations: [0, 0.55, 1]
 )!
-ctx.drawLinearGradient(bronze, start: CGPoint(x: 330, y: 130), end: CGPoint(x: 700, y: 900), options: [])
+ctx.drawLinearGradient(shade, start: CGPoint(x: 300, y: 200), end: CGPoint(x: 720, y: 840), options: [])
 ctx.endTransparencyLayer()
 ctx.restoreGState()
 
