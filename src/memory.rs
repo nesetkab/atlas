@@ -40,6 +40,18 @@ pub fn respond(app: &mut App, critical: bool, idle: Option<u64>) {
     let n = app.hibernate_idle(std::time::Duration::from_secs(idle.unwrap_or(wait)), keep, !critical);
     relieve();
     eprintln!("memory pressure {}: hibernated {n} idle tabs", if critical { "critical" } else { "warn" });
+    let quiet = LAST_NOTE.with(|l| l.get().is_some_and(|t: std::time::Instant| t.elapsed().as_secs() < 600));
+    if n > 0 && !quiet {
+        LAST_NOTE.with(|l| l.set(Some(std::time::Instant::now())));
+        if let Some(win) = app.target_window() {
+            let text = if n == 1 { "Your Mac is low on memory, so Atlas put 1 tab to sleep".to_string() } else { format!("Your Mac is low on memory, so Atlas put {n} tabs to sleep") };
+            crate::hud::toast_for(app, win, &text, 3.5);
+        }
+    }
+}
+
+thread_local! {
+    static LAST_NOTE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
 }
 
 pub fn watch() {
