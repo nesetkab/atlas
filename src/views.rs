@@ -511,16 +511,12 @@ fn split_add(app: &mut App, win: Id, tab: Id) {
 
 fn split_remove(app: &mut App, win: Id, tab: Id) {
     let Some(w) = app.window_mut(win) else { return };
-    let Some(i) = w.split.iter().position(|t| *t == tab) else { return };
-    w.split.remove(i);
-    if w.split_ratios.len() > i {
-        w.split_ratios.remove(i);
+    if !w.split.contains(&tab) {
+        return;
     }
-    let next = if w.active == Some(tab) { w.split.first().copied() } else { w.active };
-    if w.split.len() < 2 {
-        w.split.clear();
-        w.split_ratios.clear();
-    }
+    let rest = w.split.iter().copied().find(|t| *t != tab);
+    w.drop_from_split(tab);
+    let next = if w.active == Some(tab) { rest } else { w.active };
     match next {
         Some(t) => app.select_tab(win, t),
         None => {

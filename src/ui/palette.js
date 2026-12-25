@@ -306,7 +306,8 @@ function buildResults() {
   const query = raw.trim();
   const q = query.toLowerCase();
   const sections = [];
-  const tabs = Object.values(S.data.tabs);
+  const panes = S.palette?.pick ? S.win?.split || [] : [];
+  const tabs = Object.values(S.data.tabs).filter((t) => !panes.includes(t.id));
   const active = S.win?.active;
 
   if (P.site) {

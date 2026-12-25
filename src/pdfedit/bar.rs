@@ -55,6 +55,7 @@ pub struct Bar {
     pub layout: Retained<NSButton>,
     pub save: Retained<NSButton>,
     right: Vec<Item>,
+    pub squeezed: Cell<bool>,
 }
 
 fn up<T: objc2::Message>(v: &Retained<T>) -> Retained<NSView> {
@@ -129,12 +130,12 @@ pub fn build(tab: Id, target: &Target, panel: &NSColor, web: bool, mtm: MainThre
         item(up(&redo), 28.0, 2.0, 0),
         item(up(&view::icon_button("printer", "Print ⌘P", PRINT, target, mtm)), 28.0, 14.0, 2),
         item(up(&view::icon_button("arrow.up.forward.app", "Open in Preview", PREVIEW, target, mtm)), 28.0, 2.0, 3),
-        item(up(&save), if web { 82.0 } else { 58.0 }, 14.0, 0),
+        item(up(&save), if web { 82.0 } else { 58.0 }, 14.0, u8::MAX),
     ];
     for i in &right {
         view.addSubview(&i.view);
     }
-    Bar { view, line, tools, color, size, thumbs, page, pages, zoom, undo, redo, find, layout, save, right }
+    Bar { view, line, tools, color, size, thumbs, page, pages, zoom, undo, redo, find, layout, save, right, squeezed: Cell::new(false) }
 }
 
 fn well(dark: bool) -> Retained<NSColor> {
@@ -165,18 +166,20 @@ pub fn place(bar: &Bar, w: f64) {
     bar.view.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(w, BAR)));
     bar.line.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(w, 1.0)));
     bar.thumbs.setFrame(NSRect::new(NSPoint::new(10.0, y), NSSize::new(28.0, 28.0)));
-    let fh = bar.page.fittingSize().height.ceil();
-    bar.page.setFrame(NSRect::new(NSPoint::new(46.0, ((BAR - fh) / 2.0).floor() - 1.0), NSSize::new(38.0, fh + 2.0)));
-    let ph = bar.pages.fittingSize().height.ceil();
-    bar.pages.setFrame(NSRect::new(NSPoint::new(88.0, ((BAR - ph) / 2.0).floor()), NSSize::new(56.0, ph)));
-    let left_end = 140.0;
     let tools_w = bar.tools.len() as f64 * 30.0 + 10.0 + 48.0 + 60.0;
-    let room = w - left_end - tools_w - 30.0;
     let mut hidden = [false; 16];
     let total = |hidden: &[bool]| bar.right.iter().enumerate().filter(|(i, _)| !hidden[*i]).map(|(_, it)| it.width + it.gap).sum::<f64>();
-    for level in [3u8, 2, 1] {
-        if total(&hidden) <= room {
+    let fits = |left_end: f64, hidden: &[bool]| total(hidden) <= w - left_end - tools_w - 30.0;
+    let mut left_end = 140.0;
+    for level in [3u8, 2, 1, 0] {
+        if fits(left_end, &hidden) {
             break;
+        }
+        if level == 0 {
+            left_end = 46.0;
+            if fits(left_end, &hidden) {
+                break;
+            }
         }
         for (i, it) in bar.right.iter().enumerate() {
             if it.priority == level {
@@ -184,6 +187,13 @@ pub fn place(bar: &Bar, w: f64) {
             }
         }
     }
+    let paged = left_end > 46.0;
+    bar.page.setHidden(!paged);
+    bar.pages.setHidden(!paged);
+    let fh = bar.page.fittingSize().height.ceil();
+    bar.page.setFrame(NSRect::new(NSPoint::new(46.0, ((BAR - fh) / 2.0).floor() - 1.0), NSSize::new(38.0, fh + 2.0)));
+    let ph = bar.pages.fittingSize().height.ceil();
+    bar.pages.setFrame(NSRect::new(NSPoint::new(88.0, ((BAR - ph) / 2.0).floor()), NSSize::new(56.0, ph)));
     let mut x = w - 10.0;
     for (i, it) in bar.right.iter().enumerate().rev() {
         it.view.setHidden(hidden[i]);
@@ -199,9 +209,17 @@ pub fn place(bar: &Bar, w: f64) {
     if cx + tools_w > x - 8.0 {
         cx = (x - 8.0 - tools_w).max(left_end);
     }
+    let room = ((x - 8.0 - cx + 2.0) / 30.0).floor().max(0.0) as usize;
     for (i, b) in bar.tools.iter().enumerate() {
+        b.setHidden(i >= room);
         b.setFrame(NSRect::new(NSPoint::new(cx + i as f64 * 30.0, y), NSSize::new(28.0, 28.0)));
     }
+    let squeezed = cx + tools_w > x - 8.0;
+    if squeezed {
+        bar.color.setHidden(true);
+        bar.size.setHidden(true);
+    }
+    bar.squeezed.set(squeezed);
     let sx = cx + bar.tools.len() as f64 * 30.0 + 10.0;
     bar.color.setFrame(NSRect::new(NSPoint::new(sx, y), NSSize::new(44.0, 28.0)));
     bar.size.setFrame(NSRect::new(NSPoint::new(sx + 48.0, y), NSSize::new(60.0, 28.0)));

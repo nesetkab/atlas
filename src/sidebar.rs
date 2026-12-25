@@ -165,6 +165,7 @@ fn arg_tab(app: &App, win: Option<Id>, arg: &Value) -> Option<Id> {
 }
 
 fn archive_ids(app: &mut App, ids: &[Id]) {
+    let mut orphaned = Vec::new();
     for &t in ids {
         app.unload_tab(t);
         app.runtime.remove(&t);
@@ -180,13 +181,20 @@ fn archive_ids(app: &mut App, ids: &[Id]) {
             }
         }
         for w in app.windows.iter_mut() {
-            w.split.retain(|x| *x != t);
             if w.active == Some(t) {
                 w.active = None;
+                orphaned.push((w.id, w.split.clone()));
             }
+            w.drop_from_split(t);
         }
     }
     app.session.archived.truncate(500);
+    for (win, panes) in orphaned {
+        let next = panes.into_iter().find(|p| app.session.tabs.contains_key(p));
+        if let Some(next) = next.filter(|_| app.window(win).is_some_and(|w| w.active.is_none())) {
+            app.select_tab(win, next);
+        }
+    }
     app.mark_full();
 }
 

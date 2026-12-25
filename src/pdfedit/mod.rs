@@ -314,7 +314,8 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, _arg: &serde_json::Va
 }
 
 pub fn intercept(app: &mut App, win: Option<Id>, name: &str) -> bool {
-    let Some(tab) = app.active_tab(win).filter(|t| active(*t)) else { return false };
+    let shown = |t: &Id| with(*t, |e| e.root.window().is_some()).unwrap_or(false);
+    let Some(tab) = app.active_tab(win).filter(shown) else { return false };
     let Some(c) = canvas(tab) else { return false };
     match name {
         "zoomIn" => unsafe { c.zoomIn(None) },
@@ -493,6 +494,9 @@ fn start(app: &mut App, tab: Id, doc: Retained<PDFDocument>, path: Option<PathBu
         return;
     }
     let name = file_name(app, tab, path.as_deref());
+    if let Some(t) = app.session.tabs.get_mut(&tab).filter(|t| t.title.is_empty()) {
+        t.title = name.clone();
+    }
     let root = EditorRoot::new(tab, mtm);
     let dark = is_dark(app);
     let (bg, panel) = colors(dark);
@@ -650,10 +654,10 @@ fn sync_bar(tab: Id) {
         let color = if editing { e.canvas.color_for(Tool::Text) } else { picked.unwrap_or(color) };
         let show = editing || bar::tool_shows_colors(tool) || e.canvas.ivars().selected.borrow().is_some();
         e.bar.color.ivars().value.set(color);
-        e.bar.color.setHidden(!show);
+        e.bar.color.setHidden(!show || e.bar.squeezed.get());
         e.bar.color.setNeedsDisplay(true);
         let size = e.canvas.text_size_now();
-        e.bar.size.setHidden(size.is_none());
+        e.bar.size.setHidden(size.is_none() || e.bar.squeezed.get());
         if let Some(sz) = size {
             e.bar.size.ivars().value.set(sz.round() as usize);
         }

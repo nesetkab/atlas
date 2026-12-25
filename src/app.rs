@@ -774,13 +774,20 @@ impl App {
                 self.closed_states.retain(|id, _| closed.contains(id));
             }
         }
+        let panes: Vec<Id> = self.windows.iter().filter(|w| w.active != Some(tab) && w.split.contains(&tab)).map(|w| w.id).collect();
+        for win in panes {
+            if let Some(w) = self.window_mut(win) {
+                w.drop_from_split(tab);
+            }
+            self.layout(win);
+        }
         for win in affected {
             let mut next = next;
             if let Some(w) = self.window_mut(win) {
                 if w.split.len() > 1 && w.split.contains(&tab) {
                     next = w.split.iter().copied().find(|t| *t != tab);
                 }
-                w.split.retain(|t| *t != tab);
+                w.drop_from_split(tab);
                 w.active = None;
             }
             match next {
@@ -1320,6 +1327,16 @@ impl App {
         };
         match name {
             "newTab" => {
+                let win = match self.window(win).map(|w| w.kind) {
+                    Some(WindowKind::Popup) => {
+                        let w = crate::views::normal_window(self);
+                        if let Some(bw) = self.window(w) {
+                            bw.window.makeKeyAndOrderFront(None);
+                        }
+                        w
+                    }
+                    _ => win,
+                };
                 self.set_overlay(win, true);
                 self.send_to(win, json!({ "type": "palette", "mode": "new" }));
             }
@@ -1388,7 +1405,7 @@ impl App {
                 }
             }
             "toggleSidebar" => {
-                if let Some(w) = self.window_mut(win) {
+                if let Some(w) = self.window_mut(win).filter(|w| w.kind == WindowKind::Normal) {
                     w.sidebar_visible = !w.sidebar_visible;
                     w.peek_sidebar = false;
                 }
@@ -1437,7 +1454,7 @@ impl App {
                 }
             }
             "clearUnpinned" => {
-                if let Some(space) = self.window(win).map(|w| w.space) {
+                if let Some(space) = self.window(win).filter(|w| w.kind == WindowKind::Normal).map(|w| w.space) {
                     let tabs = self.session.space(space).map(|s| s.unpinned.clone()).unwrap_or_default();
                     for t in tabs {
                         self.close_tab(t);
@@ -1473,7 +1490,7 @@ impl App {
                 if bw.split.len() > 1 && bw.split.contains(&tab) {
                     next = bw.split.iter().copied().find(|t| *t != tab);
                 }
-                bw.split.retain(|t| *t != tab);
+                bw.drop_from_split(tab);
                 bw.active = None;
             }
             match next {
