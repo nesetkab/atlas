@@ -80,6 +80,12 @@ function internalIcon(url) {
   return PAGE_ICONS[m[1]] || '';
 }
 
+function tabBadge(t) {
+  const m = /^\((\d{1,4})\+?\)\s/.exec(t?.title || '');
+  if (!m || Number(m[1]) === 0) return '';
+  return Number(m[1]) > 99 ? '99+' : m[1];
+}
+
 function tabTitle(t) {
   if (!t) return '';
   if (t.name) return t.name;

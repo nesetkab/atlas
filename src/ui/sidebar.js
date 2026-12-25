@@ -49,11 +49,13 @@ function tabRow(id, opts = {}) {
   const paused = capture && (t.camera || 2) === 2 && (t.mic || 2) === 2;
   el.classList.toggle('capturing', !!capture);
   el.classList.toggle('capture-paused', !!paused);
-  const sig = [icon, title, t.muted, pinned, drifted, t.camera, t.mic].join('|');
+  const badge = tabBadge(t);
+  const sig = [icon, title, t.muted, pinned, drifted, t.camera, t.mic, badge].join('|');
   if (el._sig !== sig) {
     el._sig = sig;
     el.innerHTML = `<span class="ico">${icon}${drifted ? `<button class="reset" data-act="reset" title="Back to ${esc(displayUrl(t.pinnedUrl))}">${ICONS.undo}</button>` : ''}</span>` +
-      `<span class="title">${esc(title)}</span>` +
+      `<span class="title">${esc(badge ? title.replace(/^\(\d{1,4}\+?\)\s+/, '') : title)}</span>` +
+      (badge ? `<span class="badge">${esc(badge)}</span>` : '') +
       (capture ? `<button class="icon-btn small capture" data-act="capture" title="${paused ? 'Resume' : 'Pause'} ${t.camera ? 'camera' : 'microphone'}">${t.camera ? ICONS.camera : ICONS.mic}</button>` : '') +
       `<button class="icon-btn small audio" data-act="mute" title="${t.muted ? 'Unmute' : 'Mute'} Tab">${t.muted ? ICONS.muted : ICONS.speaker}</button>` +
       `<button class="icon-btn small close" data-act="close" title="${pinned ? 'Unload Tab' : 'Close Tab'}">${pinned ? ICONS.minus : ICONS.close}</button>`;
@@ -77,10 +79,11 @@ function favTile(id) {
   const icon = tabIcon(t);
   const live = t.camera === 1 || t.mic === 1;
   const dot = live ? '<span class="dot live"></span>' : t.audio || t.camera || t.mic ? '<span class="dot"></span>' : '';
-  const sig = icon + dot;
+  const badge = tabBadge(t);
+  const sig = icon + dot + badge;
   if (el._sig !== sig) {
     el._sig = sig;
-    el.innerHTML = icon + dot;
+    el.innerHTML = icon + dot + (badge ? `<span class="badge">${esc(badge)}</span>` : '');
   }
   el.title = tabTitle(t) + (live ? (t.camera === 1 ? ' \u2014 using camera' : ' \u2014 using microphone') : '');
   if (el.style.display && !UI.drag) el.style.display = '';
