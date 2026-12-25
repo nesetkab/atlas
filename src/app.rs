@@ -515,12 +515,12 @@ impl App {
         }
     }
 
-    fn sync_title(&self, win: Id) {
+    pub fn sync_title(&self, win: Id) {
         let Some(w) = self.window(win) else { return };
         let title = w
             .active
             .and_then(|t| self.session.tabs.get(&t))
-            .map(|t| if t.title.is_empty() { host_of(&t.url).to_string() } else { t.title.clone() })
+            .map(|t| t.name.clone().unwrap_or_else(|| if t.title.is_empty() { host_of(&t.url).to_string() } else { t.title.clone() }))
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| "Atlas".into());
         if w.window.title().to_string() != title {

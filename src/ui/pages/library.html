@@ -120,7 +120,7 @@ function renderDownloads() {
 }
 
 function renderArchive() {
-  const items = st.archive.filter((t) => match(t.title, t.url));
+  const items = st.archive.filter((t) => match((t.name || '') + ' ' + t.title, t.url));
   $('#clear').disabled = !st.archive.length;
   if (!items.length) {
     return st.q
@@ -133,7 +133,7 @@ function renderArchive() {
     return `<div class="day"><h3>${esc(a)}<span>${esc(b)}</span></h3>${g.items.map((t) => `
       <div class="row ar" data-id="${t.id}" title="${esc(t.url)}">
         ${faviconHTML(t.url, t.favicon)}
-        <span class="title">${esc(t.title || hostOf(t.url))}<span class="host">${esc(hostOf(t.url))}</span></span>
+        <span class="title">${esc(t.name || t.title || hostOf(t.url))}<span class="host">${esc(hostOf(t.url))}</span></span>
         <span class="when">${esc(timeOf(t.lastActive))}</span>
         <span class="actions">
           <button class="icon-btn" data-act="restore" title="Restore to sidebar">${icon('restore')}</button>
