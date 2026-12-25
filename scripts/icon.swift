@@ -43,7 +43,7 @@ ctx.setLineWidth(3)
 ctx.strokePath()
 
 let center = CGPoint(x: 512, y: 512)
-let radius = 252.0
+let radius = 236.0
 let tilt = -23.0
 var parts: [CGPath] = []
 
@@ -53,30 +53,16 @@ func ring(_ rx: CGFloat, _ ry: CGFloat, _ angle: CGFloat, _ width: CGFloat) {
     parts.append(ellipse.copy(strokingWithWidth: width, lineCap: .butt, lineJoin: .miter, miterLimit: 10))
 }
 
-ring(radius, radius, 0, 30)
-ring(radius - 15, 70, tilt, 16)
-ring(radius - 15, 122, tilt + 28, 26)
-ring(80, radius - 15, tilt, 14)
+ring(radius, radius, 0, 40)
+ring(radius - 20, 92, tilt, 34)
 
 let axisAngle = (tilt - 90) * .pi / 180
 let dir = CGPoint(x: cos(axisAngle), y: sin(axisAngle))
-let reach = radius + 44
-let tip = CGPoint(x: center.x + dir.x * reach, y: center.y + dir.y * reach)
-let tail = CGPoint(x: center.x - dir.x * reach, y: center.y - dir.y * reach)
+let reach = radius + 62
 let axis = CGMutablePath()
-axis.move(to: tail)
-axis.addLine(to: tip)
-parts.append(axis.copy(strokingWithWidth: 14, lineCap: .round, lineJoin: .round, miterLimit: 10))
-let star = CGMutablePath()
-for i in 0..<8 {
-    let a = CGFloat(i) * .pi / 4 - .pi / 2
-    let r: CGFloat = i % 2 == 0 ? 30 : 9
-    let p = CGPoint(x: tip.x + cos(a) * r, y: tip.y + sin(a) * r)
-    if i == 0 { star.move(to: p) } else { star.addLine(to: p) }
-}
-star.closeSubpath()
-parts.append(star)
-parts.append(CGPath(ellipseIn: CGRect(x: center.x - 22, y: center.y - 22, width: 44, height: 44), transform: nil))
+axis.move(to: CGPoint(x: center.x - dir.x * reach, y: center.y - dir.y * reach))
+axis.addLine(to: CGPoint(x: center.x + dir.x * reach, y: center.y + dir.y * reach))
+parts.append(axis.copy(strokingWithWidth: 34, lineCap: .round, lineJoin: .round, miterLimit: 10))
 
 func fillParts() {
     for p in parts {
