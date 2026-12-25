@@ -518,17 +518,24 @@ pub fn on_select(app: &mut App, win: Id, prev: Option<Id>, next: Id) {
     crate::prompt::on_select(app, win, next);
     crate::trust::on_select(next);
     crate::hud::hide_hover(app, win);
-    if let Some(prev) = prev {
-        let playing = app.runtime.get(&prev).is_some_and(|r| r.audio && !r.muted);
-        let still_visible = app.window(win).is_some_and(|w| w.split.contains(&prev) && w.split.contains(&next));
-        if app.session.settings.auto_pip && playing && !still_visible {
-            if let Some(wv) = webview(app, prev) {
+    let Some(w) = app.window(win) else { return };
+    let staying = if w.split.contains(&next) { w.split.clone() } else { vec![next] };
+    let mut shown = w.visible_tabs();
+    if let Some(p) = prev.filter(|p| !shown.contains(p)) {
+        shown.push(p);
+    }
+    for t in shown.into_iter().filter(|t| !staying.contains(t)) {
+        let playing = app.runtime.get(&t).is_some_and(|r| r.audio && !r.muted);
+        if app.session.settings.auto_pip && playing {
+            if let Some(wv) = webview(app, t) {
                 eval_atlas(&wv, &PIP_JS.replace("AUTO", "true"), |_| {});
             }
         }
     }
-    if let Some(wv) = webview(app, next) {
-        eval_atlas(&wv, UNPIP_JS, |_| {});
+    for t in staying {
+        if let Some(wv) = webview(app, t) {
+            eval_atlas(&wv, UNPIP_JS, |_| {});
+        }
     }
 }
 
