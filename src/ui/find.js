@@ -38,10 +38,11 @@
   const collect = (q) => {
     const ranges = [];
     const needle = q.replace(/\s+/g, ' ').toLocaleLowerCase();
-    if (!needle.trim() || !document.body) return ranges;
+    const scope = (window.atlasReader && atlasReader.root()) || document.body;
+    if (!needle.trim() || !scope) return ranges;
     const cache = new Map();
     const blocks = new Map();
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
         const p = n.parentElement;
         if (!p || SKIP.test(p.tagName.toUpperCase())) return NodeFilter.FILTER_REJECT;
