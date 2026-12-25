@@ -493,6 +493,9 @@ fn start(app: &mut App, tab: Id, doc: Retained<PDFDocument>, path: Option<PathBu
         return;
     }
     let name = file_name(app, tab, path.as_deref());
+    if let Some(t) = app.session.tabs.get_mut(&tab).filter(|t| t.title.is_empty()) {
+        t.title = name.clone();
+    }
     let root = EditorRoot::new(tab, mtm);
     let dark = is_dark(app);
     let (bg, panel) = colors(dark);
