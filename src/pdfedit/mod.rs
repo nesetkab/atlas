@@ -1,5 +1,6 @@
 mod bar;
 mod sign;
+mod thumbs;
 pub mod view;
 
 use crate::app::{dispatch, App, Event, TabEvent};
@@ -15,7 +16,7 @@ use objc2_foundation::{
     NSArray, NSData, NSDictionary, NSError, NSHTTPCookie, NSMutableURLRequest, NSNotification, NSNotificationCenter, NSObject, NSObjectProtocol, NSPoint, NSRect,
     NSSize, NSString, NSStringCompareOptions, NSURLResponse, NSURLSession, NSURL,
 };
-use objc2_pdf_kit::{PDFAnnotation, PDFDisplayMode, PDFDocument, PDFPage, PDFSelection, PDFThumbnailView, PDFView, PDFViewDelegate};
+use objc2_pdf_kit::{PDFAnnotation, PDFDisplayMode, PDFDocument, PDFPage, PDFSelection, PDFView, PDFViewDelegate};
 use objc2_web_kit::WKWebView;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -65,7 +66,7 @@ pub enum Op {
 struct Editor {
     root: Retained<EditorRoot>,
     canvas: Retained<Canvas>,
-    thumbs: Option<Retained<PDFThumbnailView>>,
+    thumbs: Option<thumbs::Strip>,
     bg: Retained<NSColor>,
     bar: Bar,
     find: FindBar,
@@ -563,8 +564,9 @@ fn place(e: &Editor, frame: NSRect) {
     bar::place(&e.bar, w);
     let side = if e.show_thumbs { THUMBS } else { 0.0 };
     if let Some(t) = &e.thumbs {
-        t.setFrame(NSRect::new(NSPoint::new(0.0, BAR), NSSize::new(THUMBS, (h - BAR).max(0.0))));
-        t.setHidden(!e.show_thumbs);
+        t.scroll.setFrame(NSRect::new(NSPoint::new(0.0, BAR), NSSize::new(THUMBS, (h - BAR).max(0.0))));
+        t.scroll.setHidden(!e.show_thumbs);
+        thumbs::layout(t, &e.doc);
     }
     e.canvas.setFrame(NSRect::new(NSPoint::new(side, BAR), NSSize::new((w - side).max(0.0), (h - BAR).max(0.0))));
     e.canvas.setAutoresizingMask(NSAutoresizingMaskOptions::empty());
@@ -616,7 +618,7 @@ fn paint(e: &Editor, dark: bool) {
     }
     unsafe { e.canvas.setBackgroundColor(&e.bg) };
     if let Some(t) = &e.thumbs {
-        unsafe { t.setBackgroundColor(Some(&e.bg)) };
+        thumbs::set_background(t, &e.bg);
     }
     bar::paint(&e.bar, &e.find, &panel, dark);
 }
@@ -665,6 +667,9 @@ fn sync_bar(tab: Id) {
         e.bar.zoom.setStringValue(&ns(&format!("{pct}%")));
         let count = unsafe { e.doc.pageCount() };
         let current = unsafe { e.canvas.currentPage() }.map(|p| unsafe { e.doc.indexForPage(&p) } + 1).unwrap_or(1);
+        if let Some(t) = &mut e.thumbs {
+            thumbs::select(t, current - 1);
+        }
         let editing = e.bar.page.currentEditor().is_some();
         if !editing {
             e.bar.page.setStringValue(&ns(&current.to_string()));
@@ -695,6 +700,7 @@ fn apply_color(a: &PDFAnnotation, color: &NSColor) {
 }
 
 fn record(tab: Id, op: Op) {
+    changed(tab, &op);
     with(tab, |e| {
         e.undo.push(op);
         e.redo.clear();
@@ -773,13 +779,58 @@ fn apply(doc: &PDFDocument, op: &Op, forward: bool) {
     }
 }
 
-fn refresh_pages(e: &Editor) {
-    unsafe {
-        e.canvas.layoutDocumentView();
-        if let Some(t) = &e.thumbs {
-            t.setPDFView(None);
-            t.setPDFView(Some(&e.canvas));
+fn refresh_pages(tab: Id) {
+    with(tab, |e| {
+        unsafe { e.canvas.layoutDocumentView() };
+        if let Some(t) = &mut e.thumbs {
+            thumbs::reload(t, &e.doc, &e._target, objc2::MainThreadMarker::new().unwrap());
         }
+    });
+    fill_thumbs(tab);
+    sync_bar(tab);
+}
+
+fn fill_thumbs(tab: Id) {
+    let more = with(tab, |e| {
+        let doc = e.doc.clone();
+        e.thumbs.as_mut().is_some_and(|t| thumbs::fill_more(t, &doc))
+    });
+    if more == Some(true) {
+        crate::hud::after(0.0, move || fill_thumbs(tab));
+    }
+}
+
+fn op_pages(op: &Op, out: &mut Vec<Retained<PDFPage>>) {
+    let annot_page = |a: &PDFAnnotation| unsafe { a.page() };
+    match op {
+        Op::Add(p, _) | Op::Remove(p, _) | Op::Replace(p, _, _) => out.push(p.clone()),
+        Op::Bounds(a, ..) | Op::Text(a, ..) | Op::Color(a, ..) | Op::Font(a, ..) => out.extend(annot_page(a)),
+        Op::Rotate(..) | Op::DeletePage(..) => {}
+        Op::Group(ops) => ops.iter().for_each(|o| op_pages(o, out)),
+    }
+}
+
+fn redraw_thumbs(tab: Id, pages: Vec<Retained<PDFPage>>) {
+    crate::hud::after(0.05, move || {
+        with(tab, |e| {
+            let Some(t) = &e.thumbs else { return };
+            for p in &pages {
+                let i = unsafe { e.doc.indexForPage(p) };
+                if i < unsafe { e.doc.pageCount() } && i < t.filled {
+                    thumbs::render(t, &e.doc, i);
+                }
+            }
+        });
+    });
+}
+
+fn changed(tab: Id, op: &Op) {
+    if matches!(op, Op::Rotate(..) | Op::DeletePage(..)) || matches!(op, Op::Group(ops) if ops.iter().any(|o| matches!(o, Op::Rotate(..) | Op::DeletePage(..)))) {
+        refresh_pages(tab);
+    } else {
+        let mut pages = Vec::new();
+        op_pages(op, &mut pages);
+        redraw_thumbs(tab, pages);
     }
 }
 
@@ -787,18 +838,28 @@ fn undo(tab: Id, back: bool) {
     let Some(c) = canvas(tab) else { return };
     c.commit_edit();
     c.deselect();
-    with(tab, |e| {
+    let pages = with(tab, |e| {
         let op = if back { e.undo.pop() } else { e.redo.pop() };
-        let Some(op) = op else { return };
+        let op = op?;
         apply(&e.doc, &op, !back);
+        let structural = matches!(op, Op::Rotate(..) | Op::DeletePage(..) | Op::Group(_));
+        let mut pages = Vec::new();
+        op_pages(&op, &mut pages);
         if back {
             e.redo.push(op);
         } else {
             e.undo.push(op);
         }
         e.dirty = true;
-        refresh_pages(e);
-    });
+        unsafe { e.canvas.layoutDocumentView() };
+        Some((structural, pages))
+    })
+    .flatten();
+    match pages {
+        Some((true, _)) => refresh_pages(tab),
+        Some((false, pages)) => redraw_thumbs(tab, pages),
+        None => {}
+    }
     sync_bar(tab);
 }
 
@@ -829,7 +890,6 @@ pub fn action(app: &mut App, tab: Id, tag: isize) {
             if let Some(p) = unsafe { c.currentPage() } {
                 unsafe { p.setRotation((p.rotation() + 90).rem_euclid(360)) };
                 record(tab, Op::Rotate(p, 90));
-                with(tab, |e| refresh_pages(e));
             }
         }
         bar::DELETE_PAGE => delete_page(app, tab, &c),
@@ -838,17 +898,14 @@ pub fn action(app: &mut App, tab: Id, tag: isize) {
             with(tab, |e| {
                 e.show_thumbs = !e.show_thumbs;
                 if e.thumbs.is_none() {
-                    let t = unsafe { PDFThumbnailView::new(mtm) };
-                    unsafe {
-                        t.setPDFView(Some(&e.canvas));
-                        t.setThumbnailSize(NSSize::new(96.0, 124.0));
-                        t.setBackgroundColor(Some(&e.bg));
-                    }
-                    e.root.addSubview(&t);
+                    let mut t = thumbs::build(&e.bg, mtm);
+                    e.root.addSubview(&t.scroll);
+                    thumbs::reload(&mut t, &e.doc, &e._target, mtm);
                     e.thumbs = Some(t);
                 }
                 place(e, e.root.frame());
             });
+            fill_thumbs(tab);
             sync_bar(tab);
         }
         bar::ZOOM_OUT => unsafe { c.zoomOut(None) },
@@ -878,6 +935,14 @@ pub fn action(app: &mut App, tab: Id, tag: isize) {
         }
         bar::PRINT => print(&c),
         bar::PREVIEW => open_in_preview(app, tab),
+        t if t >= thumbs::PAGE => {
+            with(tab, |e| {
+                if let Some(p) = unsafe { e.doc.pageAtIndex((t - thumbs::PAGE) as usize) } {
+                    unsafe { e.canvas.goToPage(&p) };
+                }
+            });
+            sync_bar(tab);
+        }
         bar::PAGE_JUMP => {
             with(tab, |e| {
                 let n = e.bar.page.stringValue().to_string().trim().parse::<usize>().unwrap_or(0);
@@ -1008,7 +1073,6 @@ fn delete_page(app: &mut App, tab: Id, c: &Canvas) {
     }
     with(tab, |e| unsafe { e.doc.removePageAtIndex(index) });
     record(tab, Op::DeletePage(page, index));
-    with(tab, |e| refresh_pages(e));
     toast(app, tab, &format!("Deleted page {}", index + 1));
 }
 
@@ -1138,9 +1202,6 @@ pub fn close(app: &mut App, tab: Id) {
     ed.canvas.commit_edit();
     ed.root.removeFromSuperview();
     unsafe {
-        if let Some(t) = &ed.thumbs {
-            t.setPDFView(None);
-        }
         ed.canvas.setDelegate(None);
         ed.canvas.setDocument(None);
     }
