@@ -38,5 +38,6 @@ check "any(n.get('kind')=='tab' for n in d['spaces'][0]['pinned'])" "pin survive
 grep -a "panicked\|\[chrome" "$S/log" && { echo "FAIL errors in log"; FAILS=$((FAILS+1)); }
 c '{"quit":true}' 3
 kill $PID $HTTP 2>/dev/null
+wait $HTTP 2>/dev/null
 rm -rf "$S"
 [ "$FAILS" -eq 0 ] && echo "smoke ok" || { echo "smoke: $FAILS failed"; exit 1; }
