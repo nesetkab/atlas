@@ -114,6 +114,45 @@ function engine() {
   return ENGINES[S.data.settings.searchEngine] || ENGINES.google;
 }
 
+const PALETTE_UNITS = (() => {
+  const groups = {
+    length: { mm: 0.001, millimeter: 0.001, cm: 0.01, centimeter: 0.01, m: 1, meter: 1, metre: 1, km: 1000, kilometer: 1000, in: 0.0254, inch: 0.0254, ft: 0.3048, foot: 0.3048, feet: 0.3048, yd: 0.9144, yard: 0.9144, mi: 1609.344, mile: 1609.344 },
+    mass: { mg: 1e-6, milligram: 1e-6, g: 0.001, gram: 0.001, kg: 1, kilogram: 1, lb: 0.45359237, lbs: 0.45359237, pound: 0.45359237, oz: 0.028349523125, ounce: 0.028349523125, stone: 6.35029318, tonne: 1000 },
+    volume: { ml: 0.001, milliliter: 0.001, l: 1, liter: 1, litre: 1, gal: 3.785411784, gallon: 3.785411784, qt: 0.946352946, quart: 0.946352946, pt: 0.473176473, pint: 0.473176473, cup: 0.2365882365, floz: 0.0295735295625, tbsp: 0.01478676478125, tsp: 0.00492892159375 },
+    data: { b: 1, byte: 1, kb: 1e3, kilobyte: 1e3, mb: 1e6, megabyte: 1e6, gb: 1e9, gigabyte: 1e9, tb: 1e12, terabyte: 1e12, kib: 1024, mib: 1048576, gib: 1073741824, tib: 1099511627776 },
+    time: { ms: 0.001, millisecond: 0.001, s: 1, sec: 1, second: 1, min: 60, minute: 60, h: 3600, hr: 3600, hour: 3600, day: 86400, week: 604800, year: 31557600 },
+    speed: { mph: 0.44704, kph: 1 / 3.6, kmh: 1 / 3.6, 'km/h': 1 / 3.6, 'm/s': 1, knot: 0.514444, knots: 0.514444 },
+  };
+  const table = {};
+  for (const [group, units] of Object.entries(groups)) for (const [name, factor] of Object.entries(units)) table[name] = { group, factor };
+  for (const t of ['c', 'celsius', 'f', 'fahrenheit', 'k', 'kelvin']) table[t] = { group: 'temp', factor: t[0] };
+  return table;
+})();
+
+function paletteUnit(word) {
+  const w = word.toLowerCase().replace(/^°/, '').trim();
+  return PALETTE_UNITS[w] || PALETTE_UNITS[w.replace(/s$/, '')] ? { name: PALETTE_UNITS[w] ? w : w.replace(/s$/, ''), ...(PALETTE_UNITS[w] || PALETTE_UNITS[w.replace(/s$/, '')]) } : null;
+}
+
+function paletteConvert(src) {
+  const m = src.trim().match(/^(-?[\d.,]+)\s*([a-z°/]+)\s+(?:to|in|as)\s+([a-z°/]+)$/i);
+  if (!m) return null;
+  const n = parseFloat(m[1].replace(/,/g, ''));
+  const from = paletteUnit(m[2]);
+  const to = paletteUnit(m[3]);
+  if (!isFinite(n) || !from || !to || from.group !== to.group) return null;
+  let v;
+  if (from.group === 'temp') {
+    const c = from.factor === 'c' ? n : from.factor === 'f' ? (n - 32) * 5 / 9 : n - 273.15;
+    v = to.factor === 'c' ? c : to.factor === 'f' ? c * 9 / 5 + 32 : c + 273.15;
+  } else {
+    v = n * from.factor / to.factor;
+  }
+  const out = Number(v.toPrecision(8));
+  const label = from.group === 'temp' ? { c: '°C', f: '°F', k: 'K' }[to.factor] : m[3];
+  return `${out.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${label}`;
+}
+
 function calc(src) {
   const s = src.replace(/,/g, '').replace(/×/g, '*').replace(/÷/g, '/').replace(/(\d)\s*x\s*(?=[\d(])/gi, '$1*').replace(/\*\*/g, '^');
   if (!/^[\d\s.+\-*/^%()]+$/.test(s) || !/\d/.test(s) || !/[\d)]\s*[+\-*/^%]\s*[\d(.-]/.test(s)) return null;
@@ -243,7 +282,7 @@ function onQuery() {
   clearTimeout(P.timer);
   if (!query || P.untouched) return;
   post({ t: 'query', q, seq: S.seq });
-  if (/^[a-z]+:\/\//i.test(query) || calc(query) !== null) return;
+  if (/^[a-z]+:\/\//i.test(query) || calc(query) !== null || paletteConvert(query) !== null) return;
   const seq = S.seq;
   P.timer = setTimeout(() => post({ t: 'suggest', q: query, seq }), 80);
 }
@@ -359,6 +398,10 @@ function buildResults() {
   const result = calc(query);
   if (result !== null) {
     top.push({ kind: 'calc', key: 'calc', value: result, title: result, sub: query + ' =', icon: PICONS.calc, act: 'Copy' });
+  }
+  const converted = result === null ? paletteConvert(query) : null;
+  if (converted !== null) {
+    top.push({ kind: 'calc', key: 'calc', value: converted.replace(/,/g, '').split(' ')[0], title: converted, sub: query.trim() + ' =', icon: PICONS.calc, act: 'Copy' });
   }
   const kw = query.match(/^@([a-z]+)$/i);
   const kwSite = kw && siteFor(kw[1], true);
