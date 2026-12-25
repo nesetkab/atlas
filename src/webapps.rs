@@ -91,6 +91,34 @@ fn write_bundle(dir: &Path, name: &str, url: &str) -> std::io::Result<()> {
     std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755))
 }
 
+fn tile(bytes: &[u8]) -> Option<Vec<u8>> {
+    use objc2::AnyThread;
+    use objc2_app_kit::{NSBezierPath, NSBitmapImageFileType, NSBitmapImageRep, NSColor, NSCompositingOperation, NSImage};
+    use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize};
+    let source = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(bytes))?;
+    let size = 512.0;
+    let canvas = NSImage::initWithSize(NSImage::alloc(), NSSize::new(size, size));
+    #[allow(deprecated)]
+    canvas.lockFocus();
+    let inset = 50.0;
+    let card = NSRect::new(NSPoint::new(inset, inset), NSSize::new(size - inset * 2.0, size - inset * 2.0));
+    let path = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(card, 92.0, 92.0);
+    NSColor::whiteColor().setFill();
+    path.fill();
+    path.addClip();
+    let src = source.size();
+    let full = src.width >= 120.0 && src.height >= 120.0;
+    let side = if full { size - inset * 2.0 } else { (size - inset * 2.0) * 0.6 };
+    let target = NSRect::new(NSPoint::new((size - side) / 2.0, (size - side) / 2.0), NSSize::new(side, side));
+    source.drawInRect_fromRect_operation_fraction(target, NSRect::ZERO, NSCompositingOperation::SourceOver, 1.0);
+    #[allow(deprecated)]
+    canvas.unlockFocus();
+    let tiff = canvas.TIFFRepresentation()?;
+    let rep = NSBitmapImageRep::imageRepWithData(&tiff)?;
+    let png = unsafe { rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }?;
+    Some(png.to_vec())
+}
+
 fn make_icon(png: &Path, icns: &Path) -> bool {
     std::process::Command::new("/usr/bin/sips")
         .args(["-z", "512", "512", "-s", "format", "icns"])
@@ -133,23 +161,49 @@ fn get(url: &str, done: impl Fn(Option<Vec<u8>>, String) + 'static) {
     task.resume();
 }
 
+fn big_enough(bytes: &[u8]) -> bool {
+    use objc2::AnyThread;
+    objc2_app_kit::NSImage::initWithData(objc2_app_kit::NSImage::alloc(), &NSData::with_bytes(bytes)).is_some_and(|i| i.size().width >= 120.0)
+}
+
+fn install_icon(dir: PathBuf, bytes: Vec<u8>) {
+    crate::util::on_main(Box::new(move || {
+        let bytes = tile(&bytes).unwrap_or(bytes);
+        std::thread::spawn(move || {
+            let png = dir.join("Contents/Resources/icon-source.png");
+            let icns = dir.join("Contents/Resources/icon.icns");
+            if std::fs::write(&png, bytes).is_ok() && make_icon(&png, &icns) {
+                let _ = std::fs::remove_file(&png);
+                let _ = std::process::Command::new("/usr/bin/touch").arg(&dir).status();
+            }
+        });
+    }));
+}
+
 fn fetch_icon(root: String, dir: PathBuf, fallback: Option<String>) {
+    let touch = format!("{}apple-touch-icon.png", root);
+    get(&touch, move |bytes, _| {
+        let dir = dir.clone();
+        let (root, fallback) = (root.clone(), fallback.clone());
+        crate::util::on_main(Box::new(move || {
+            match bytes.filter(|b| big_enough(b)) {
+                Some(bytes) => install_icon(dir, bytes),
+                None => fetch_page_icon(root, dir, fallback),
+            }
+        }));
+    });
+}
+
+fn fetch_page_icon(root: String, dir: PathBuf, fallback: Option<String>) {
     get(&root.clone(), move |html, base| {
         let html = html.map(|b| String::from_utf8_lossy(&b[..b.len().min(256 * 1024)]).into_owned()).unwrap_or_default();
         let icon = crate::favicons::ranked_icon(&html, if base.is_empty() { &root } else { &base }, true).or(fallback.clone());
         let Some(icon) = icon.filter(|i| i.starts_with("http")) else { return };
         let dir = dir.clone();
         get(&icon, move |bytes, _| {
-            let Some(bytes) = bytes else { return };
-            let dir = dir.clone();
-            std::thread::spawn(move || {
-                let png = dir.join("Contents/Resources/icon-source");
-                let icns = dir.join("Contents/Resources/icon.icns");
-                if std::fs::write(&png, bytes).is_ok() && make_icon(&png, &icns) {
-                    let _ = std::fs::remove_file(&png);
-                    let _ = std::process::Command::new("/usr/bin/touch").arg(&dir).status();
-                }
-            });
+            if let Some(bytes) = bytes {
+                install_icon(dir.clone(), bytes);
+            }
         });
     });
 }
