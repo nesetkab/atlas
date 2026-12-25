@@ -163,6 +163,11 @@ pub fn push_now() {
     }
 }
 
+pub fn resend(win: Id) {
+    SENT.with(|s| s.borrow_mut().remove(&win));
+    push_now();
+}
+
 pub fn toast(text: &str) {
     let Some(win) = bridge::focused() else { return };
     if let Some(chrome) = bridge::chrome_of(win) {
@@ -185,6 +190,7 @@ pub fn present_popup(action: &WKWebExtensionAction) {
     let Some(popover) = (unsafe { action.popupPopover() }) else { return };
     if let Some(wv) = unsafe { action.popupWebView() } {
         let _: () = unsafe { msg_send![&*wv, setValue: &*objc2_foundation::NSNumber::new_bool(true), forKey: &*ns("drawsBackground")] };
+        crate::window::follow_system(&wv);
     }
     let Some((win, r)) = anchor() else { return };
     let Some(chrome) = bridge::chrome_of(win) else { return };

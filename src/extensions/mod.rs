@@ -312,9 +312,26 @@ fn set_enabled(id: &str, on: bool) {
     refresh();
 }
 
+fn remove_data(id: &str) {
+    let c = ensure_controller();
+    let id = id.to_string();
+    let types = unsafe { WKWebExtensionController::allExtensionDataTypes(mtm()) };
+    let (c2, types2) = (c.clone(), types.clone());
+    let block = RcBlock::new(move |records: std::ptr::NonNull<objc2_foundation::NSArray<WKWebExtensionDataRecord>>| {
+        let mine: Vec<Retained<WKWebExtensionDataRecord>> =
+            unsafe { records.as_ref() }.iter().filter(|r| unsafe { r.uniqueIdentifier() }.to_string() == id).collect();
+        if !mine.is_empty() {
+            let list = objc2_foundation::NSArray::from_retained_slice(&mine);
+            unsafe { c2.removeDataOfTypes_fromDataRecords_completionHandler(&types2, &list, &RcBlock::new(|| {})) };
+        }
+    });
+    unsafe { c.fetchDataRecordsOfTypes_completionHandler(&types, &block) };
+}
+
 fn remove(id: &str) {
     let Some(rec) = record(id) else { return };
     unload(id);
+    remove_data(id);
     with(|s| s.saved.extensions.retain(|r| r.id != id));
     save();
     if rec.source == "store" {
@@ -342,6 +359,7 @@ pub fn on_ui(app: &mut App, win: Id, t: &str, msg: &Value) -> bool {
             }
         }
         "extMenu" => ui::show_menu(app, win, msg["id"].as_str(), rect),
+        "extHello" => ui::resend(win),
         _ => return false,
     }
     true

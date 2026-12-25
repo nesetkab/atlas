@@ -88,8 +88,7 @@ pub fn begin(download: &WKDownload) {
 }
 
 fn downloads_dir() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
-    PathBuf::from(home).join("Downloads")
+    crate::util::user_home().join("Downloads")
 }
 
 fn unique_path(name: &str) -> PathBuf {

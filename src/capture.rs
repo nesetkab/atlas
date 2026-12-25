@@ -115,8 +115,7 @@ fn deliver(img: &NSImage) -> bool {
     }
     let bytes = png.to_vec();
     let name = format!("Atlas Capture {}.png", stamp());
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
-    let dir = std::path::Path::new(&home).join("Downloads");
+    let dir = crate::util::user_home().join("Downloads");
     std::thread::spawn(move || {
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(dir.join(name), bytes);

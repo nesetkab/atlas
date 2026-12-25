@@ -5,6 +5,8 @@
 .ext-btn, .ext-more { position: relative; }
 .ext-btn img { width: 15px; height: 15px; object-fit: contain; border-radius: 3px; }
 .ext-btn.dim img { opacity: 0.45; filter: grayscale(1); }
+.ext-letter { display: grid; place-items: center; width: 15px; height: 15px; box-sizing: border-box; border: 1.4px solid currentColor; border-radius: 4px; font: 600 9px/1 -apple-system, system-ui, sans-serif; }
+.ext-btn.dim .ext-letter { opacity: 0.45; }
 .ext-badge {
   position: absolute;
   right: -3px;

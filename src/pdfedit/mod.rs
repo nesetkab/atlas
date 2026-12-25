@@ -1099,8 +1099,7 @@ pub fn save(app: &mut App, tab: Id, then_close: bool) {
             (Some(p), _) => (p.clone(), false),
             (None, Some(p)) if p.exists() => (p.clone(), false),
             _ => {
-                let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
-                (unique_in(&Path::new(&home).join("Downloads"), &e.name), true)
+                (unique_in(&crate::util::user_home().join("Downloads"), &e.name), true)
             }
         };
         (data, target, is_new)
