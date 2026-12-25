@@ -160,6 +160,7 @@ function openPalette(mode, url) {
   document.body.classList.toggle('locating', mode === 'current');
   $('picon').innerHTML = mode === 'private' ? ICONS.private : ICONS.search;
   wrap.classList.add('on');
+  post({ t: 'palette', on: true });
   const input = $('pinput');
   input.value = P.untouched ? url : '';
   P.typed = input.value;
@@ -172,6 +173,7 @@ function openPalette(mode, url) {
 function closePalette() {
   if (!S.palette) return;
   S.palette = null;
+  post({ t: 'palette', on: false });
   clearTimeout(P.timer);
   const wrap = $('palette-wrap');
   document.body.classList.remove('locating');

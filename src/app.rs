@@ -1184,6 +1184,11 @@ impl App {
                 self.set_overlay_linger(win, msg["on"].as_bool().unwrap_or(false), linger);
             }
             "painted" => crate::bench::mark("chrome-paint"),
+            "palette" => {
+                if let Some(w) = self.window_mut(win) {
+                    w.palette = msg["on"].as_bool().unwrap_or(false);
+                }
+            }
             "peekSidebar" => {
                 if let Some(w) = self.window_mut(win) {
                     w.peek_sidebar = msg["on"].as_bool().unwrap_or(false);
@@ -1288,6 +1293,7 @@ impl App {
                     self.select_tab(w, t);
                 }
             }
+            "closeTab" if self.window(win).is_some_and(|w| w.palette) => self.send_to(win, json!({ "type": "palette", "mode": "close" })),
             "closeTab" => match active {
                 Some(t) => self.close_tab(t),
                 None => {

@@ -156,7 +156,8 @@ window.atlas = {
         patchTabs(msg.tabs);
         break;
       case 'palette':
-        openPalette(msg.mode, msg.url || '');
+        if (msg.mode === 'close') closePalette();
+        else openPalette(msg.mode, msg.url || '');
         break;
       case 'results':
         onResults(msg);
