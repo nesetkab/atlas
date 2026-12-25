@@ -245,7 +245,27 @@ fn ask(webview: &WKWebView, tab: Id, origin: String, id: u64) {
     })));
 }
 
+pub fn download_done(name: &str, path: &str) {
+    let mtm = MainThreadMarker::new().unwrap();
+    if crate::dev::background() || objc2_app_kit::NSApplication::sharedApplication(mtm).isActive() {
+        return;
+    }
+    let Some(center) = center() else { return };
+    authorize();
+    let content = UNMutableNotificationContent::new();
+    content.setTitle(&ns("Download finished"));
+    content.setBody(&ns(name));
+    content.setThreadIdentifier(&ns("downloads"));
+    let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&ns(&format!("download:{path}")), &content, None);
+    center.addNotificationRequest_withCompletionHandler(&request, None);
+}
+
 fn clicked(app: &mut App, ident: &str) {
+    if let Some(path) = ident.strip_prefix("download:") {
+        let url = objc2_foundation::NSURL::fileURLWithPath(&ns(path));
+        objc2_app_kit::NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
+        return;
+    }
     let Some((tab, id)) = SENT.with(|s| s.borrow().get(ident).copied()) else { return };
     if !app.session.tabs.contains_key(&tab) {
         return;
