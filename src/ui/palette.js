@@ -32,6 +32,7 @@ const COMMANDS = [
   { name: 'Actual Size', cmd: 'zoomReset', k: '⌘0' },
   { name: 'New Note', cmd: 'newNote' },
   { name: 'New Document', cmd: 'newDocument' },
+  { name: 'New Live Folder from This Site', cmd: 'newLiveFolder' },
   { name: 'Save Page As…', cmd: 'save', k: '⇧⌘S' },
   { name: 'Share…', cmd: 'share' },
   { name: 'Print', cmd: 'print', k: '⌘P' },

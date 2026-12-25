@@ -24,6 +24,7 @@ mod history;
 mod hotkey;
 mod import;
 mod library;
+mod livefolders;
 mod hud;
 mod mediaperm;
 mod memory;

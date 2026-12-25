@@ -114,11 +114,13 @@ function folderFor(n, spaceId, skip, seen) {
   const active = S.win.active;
   const hold = skip == null && !n.open && ids.includes(active) ? active : null;
   f.name = n.name || 'Untitled';
-  const sig = f.name + '|' + ids.length;
+  const sig = f.name + '|' + ids.length + '|' + !!n.feed;
   if (f.head._sig !== sig && !(UI.renaming && UI.renaming.id === n.id)) {
     f.head._sig = sig;
-    f.head.innerHTML = `<span class="ico">${ICONS.folder.replace('<svg', '<svg class="f-closed"')}${ICONS.folderOpen.replace('<svg', '<svg class="f-open"')}</span><span class="title">${esc(f.name)}</span><span class="count">${ids.length || ''}</span>`;
+    const icon = n.feed ? ICONS.live : ICONS.folder.replace('<svg', '<svg class="f-closed"') + ICONS.folderOpen.replace('<svg', '<svg class="f-open"');
+    f.head.innerHTML = `<span class="ico">${icon}</span><span class="title">${esc(f.name)}</span><span class="count">${ids.length || ''}</span>`;
   }
+  f.head.classList.toggle('live', !!n.feed);
   f.head.title = f.name;
   sync(f.kids, buildNodes(n.children, spaceId, hold ?? skip, seen));
   const peekRow = hold != null ? tabRow(hold, { pinned: true }) : null;

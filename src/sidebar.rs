@@ -139,14 +139,20 @@ fn context_menu(app: &App, win: Id, target: &Value, x: f64, y: f64) {
     let items = match target["kind"].as_str().unwrap_or("") {
         "tab" => tab_menu(app, id),
         "folder" => {
-            let open = app.session.spaces.iter().find_map(|s| find_folder(&s.pinned, id)).is_some_and(|f| f.open);
-            vec![
+            let folder = app.session.spaces.iter().find_map(|s| find_folder(&s.pinned, id));
+            let open = folder.is_some_and(|f| f.open);
+            let live = folder.is_some_and(|f| f.feed.is_some());
+            let mut items = vec![
                 item(if open { "Collapse" } else { "Expand" }, "toggleFolder", json!(id)),
                 item("Rename Folder", "renameFolder", json!(id)),
                 item("New Subfolder", "newFolder", json!({ "parent": id })),
                 M::Sep,
                 item("Delete Folder", "deleteFolder", json!(id)),
-            ]
+            ];
+            if live {
+                items.insert(1, item("Refresh Live Folder", "refreshLiveFolder", json!(id)));
+            }
+            items
         }
         _ => vec![item("New Tab", "newTab", Value::Null), item("New Folder", "newFolder", Value::Null)],
     };
@@ -241,7 +247,7 @@ fn new_folder(app: &mut App, win: Option<Id>, arg: &Value) {
     let space = window_space(app, win);
     let parent = arg["parent"].as_u64().filter(|p| app.session.space_of_folder(*p) == Some(space));
     let id = app.session.alloc_id();
-    let folder = Folder { id, name: "New Folder".into(), open: true, children: Vec::new() };
+    let folder = Folder { id, name: "New Folder".into(), open: true, children: Vec::new(), ..Default::default() };
     if let Some(p) = parent {
         with_folder(app, p, |f| f.open = true);
     }
@@ -349,6 +355,16 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
         "renameFolder" => {
             if let Some(id) = arg.as_u64() {
                 tell(app, win, "renameFolder", json!(id));
+            }
+        }
+        "refreshLiveFolder" => {
+            if let Some(id) = arg.as_u64() {
+                crate::livefolders::refresh(app, id);
+            }
+        }
+        "newLiveFolder" => {
+            if let (Some(w), Some(t)) = (win, app.active_tab(win)) {
+                crate::livefolders::create_from_tab(app, w, t);
             }
         }
         "openInBrowser" => {

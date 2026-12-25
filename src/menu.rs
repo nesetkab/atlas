@@ -218,6 +218,7 @@ pub fn install(mtm: MainThreadMarker) {
             Cmd("New Little Atlas", "littleArc", "n", CMD | OPT),
             Cmd("New Note", "newNote", "", 0),
             Cmd("New Document", "newDocument", "", 0),
+            Cmd("New Live Folder from This Site", "newLiveFolder", "", 0),
             Sep,
             Cmd("Open File…", "openFile", "o", CMD),
             Cmd("Save Page As…", "save", "s", CMD | SHIFT),

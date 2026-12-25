@@ -268,7 +268,7 @@ pub fn import_tabs(session: &mut Session, pins: &Value, folders: &Value, open: &
                     let id = session.alloc_id();
                     let name = info.and_then(|x| x["name"].as_str()).unwrap_or("Folder").to_string();
                     let open = !info.and_then(|x| x["collapsed"].as_bool()).unwrap_or(false);
-                    nodes.push(Node::Folder(Folder { id, name, open, children }));
+                    nodes.push(Node::Folder(Folder { id, name, open, children, ..Default::default() }));
                 }
             }
             _ => {

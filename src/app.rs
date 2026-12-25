@@ -1518,6 +1518,7 @@ impl App {
         }
         crate::content::tick(self);
         crate::features::tick(self);
+        crate::livefolders::tick(self);
         if crate::downloads::active() && crate::downloads::poll_progress() {
             self.push_downloads();
         }

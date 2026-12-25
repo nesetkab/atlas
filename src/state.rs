@@ -37,6 +37,18 @@ pub struct Folder {
     pub name: String,
     pub open: bool,
     pub children: Vec<Node>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub feed: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub seen: Vec<String>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub checked: u64,
+}
+
+fn is_zero(v: &u64) -> bool {
+    *v == 0
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -535,7 +547,7 @@ mod tests {
         assert!(s.is_pinned(a));
         assert_eq!(s.locate(a), Some(Location::Favorites { index: 0 }));
         let fid = s.alloc_id();
-        s.space_mut(space).unwrap().pinned.push(Node::Folder(Folder { id: fid, name: "F".into(), open: true, children: vec![] }));
+        s.space_mut(space).unwrap().pinned.push(Node::Folder(Folder { id: fid, name: "F".into(), open: true, children: vec![], ..Default::default() }));
         s.detach(b);
         s.attach(b, &Location::Pinned { space, folder: Some(fid), index: 0 });
         assert_eq!(s.locate(b), Some(Location::Pinned { space, folder: Some(fid), index: 0 }));

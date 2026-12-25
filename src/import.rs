@@ -96,7 +96,7 @@ impl Builder<'_> {
                     let name = item.title.clone().unwrap_or_else(|| "Folder".into());
                     let fid = self.session.alloc_id();
                     let kids = self.nodes(&children, pinned);
-                    out.push(Node::Folder(Folder { id: fid, name, open: false, children: kids }));
+                    out.push(Node::Folder(Folder { id: fid, name, open: false, children: kids, ..Default::default() }));
                 }
                 _ => {}
             }
@@ -178,7 +178,7 @@ pub fn import_arc_json(session: &mut Session, root: &Value) -> Result<Summary, S
     for (name, pinned, unpinned) in imported {
         if several && !pinned.is_empty() {
             let id = session.alloc_id();
-            pinned_all.push(Node::Folder(Folder { id, name, open: false, children: pinned }));
+            pinned_all.push(Node::Folder(Folder { id, name, open: false, children: pinned, ..Default::default() }));
         } else {
             pinned_all.extend(pinned);
         }
