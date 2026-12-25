@@ -22,6 +22,9 @@ fn key(site: &str, scheme: &str) -> String {
 pub fn open(app: &mut App, tab: Id, site_url: &str, url: &str, clicked: bool) {
     let scheme = scheme_of(url);
     if scheme == "mailto" && app.session.settings.mail_links == "gmail" {
+        if !clicked {
+            return;
+        }
         let compose = gmail_compose(url);
         dispatch(Event::Tab { tab, ev: TabEvent::OpenUrl { url: compose, foreground: true } });
         return;

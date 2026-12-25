@@ -331,6 +331,10 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
             return true;
         }
         "quit" => {
+            let repeat = NSApplication::sharedApplication(app.mtm).currentEvent().is_some_and(|e| e.r#type() == objc2_app_kit::NSEventType::KeyDown && e.isARepeat());
+            if repeat {
+                return true;
+            }
             let target = win.or_else(|| app.target_window());
             let pressed = QUIT_PRESSED.get().is_some_and(|t| t.elapsed().as_secs_f64() < 2.0);
             match target.filter(|_| app.session.settings.confirm_quit && !pressed) {

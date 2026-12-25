@@ -33,6 +33,12 @@ pub fn with_extension(path: PathBuf, ext: &str) -> PathBuf {
     }
 }
 
+fn free_path(path: &std::path::Path) -> PathBuf {
+    let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let ext = path.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default();
+    (1..).map(|i| path.with_file_name(format!("{stem} ({i}).{ext}"))).find(|p| !p.exists()).unwrap_or_else(|| path.to_path_buf())
+}
+
 pub fn save(app: &App, win: Id, tab: Id) {
     let Some(webview) = app.runtime.get(&tab).and_then(|r| r.webview.clone()) else { return };
     let Some(window) = app.window(win).map(|w| w.window.clone()) else { return };
@@ -64,7 +70,9 @@ pub fn save(app: &App, win: Id, tab: Id) {
         let Some(path) = p.URL().and_then(|u| u.path()).map(|s| PathBuf::from(s.to_string())) else { return };
         let index = popup.indexOfSelectedItem().clamp(0, FORMATS.len() as isize - 1) as usize;
         LAST.set(index);
+        let chosen = path.clone();
         let path = with_extension(path, FORMATS[index].1);
+        let path = if path != chosen && path.exists() { free_path(&path) } else { path };
         export(&webview, index, path, win);
     });
     panel.beginSheetModalForWindow_completionHandler(&window, &block);
@@ -129,5 +137,11 @@ mod tests {
         assert_eq!(with_extension(PathBuf::from("/d/Page"), "pdf"), PathBuf::from("/d/Page.pdf"));
         assert_eq!(with_extension(PathBuf::from("/d/Page.webarchive"), "html"), PathBuf::from("/d/Page.html"));
         assert_eq!(with_extension(PathBuf::from("/d/v1.2 notes"), "pdf"), PathBuf::from("/d/v1.2 notes.pdf"));
+        let dir = std::env::temp_dir().join(format!("atlas-save-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let taken = dir.join("Page.pdf");
+        let _ = std::fs::write(&taken, b"x");
+        assert_eq!(free_path(&taken), dir.join("Page (1).pdf"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
