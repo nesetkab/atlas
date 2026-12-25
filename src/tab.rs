@@ -538,7 +538,7 @@ pub fn new_configuration(store: &WKWebsiteDataStore, mtm: MainThreadMarker) -> R
             crate::extensions::configure(&config);
         }
         let prefs = config.preferences();
-        prefs.setElementFullscreenEnabled(true);
+        prefs.setElementFullscreenEnabled(!crate::dev::background());
         prefs.setTabFocusesLinks(false);
         prefs.setFraudulentWebsiteWarningEnabled(true);
         if prefs.respondsToSelector(objc2::sel!(_setAllowsPictureInPictureMediaPlayback:)) {
@@ -564,6 +564,9 @@ pub fn make_webview(tab: Id, config: &WKWebViewConfiguration, mtm: MainThreadMar
     unsafe {
         webview.setAllowsBackForwardNavigationGestures(true);
         webview.setAllowsMagnification(true);
+        if crate::dev::background() {
+            crate::content::apply_mute(&webview, true);
+        }
         webview.setInspectable(true);
         webview.setWantsLayer(true);
         if let Some(layer) = webview.layer() {

@@ -229,7 +229,7 @@ pub fn set_muted(app: &mut App, tab: Id, muted: bool) {
     app.mark_tab(tab);
 }
 
-fn apply_mute(wv: &WKWebView, muted: bool) {
+pub fn apply_mute(wv: &WKWebView, muted: bool) {
     if wv.respondsToSelector(sel!(_setPageMuted:)) {
         let _: () = unsafe { msg_send![wv, _setPageMuted: if muted { 1usize } else { 0usize }] };
     }
@@ -237,6 +237,10 @@ fn apply_mute(wv: &WKWebView, muted: bool) {
 }
 
 fn pip(app: &App, win: Id, tab: Id) {
+    if crate::dev::background() {
+        eprintln!("pip: skipped in background mode");
+        return;
+    }
     let Some(wv) = webview(app, tab) else { return };
     eval_atlas(&wv, &PIP_JS.replace("AUTO", "false"), move |res| {
         if res.as_deref() == Some("none") {
@@ -546,7 +550,7 @@ pub fn on_select(app: &mut App, win: Id, prev: Option<Id>, next: Id) {
     }
     for t in shown.into_iter().filter(|t| !staying.contains(t)) {
         let playing = app.runtime.get(&t).is_some_and(|r| r.audio && !r.muted);
-        if app.session.settings.auto_pip && playing {
+        if app.session.settings.auto_pip && playing && !crate::dev::background() {
             if let Some(wv) = webview(app, t) {
                 eval_atlas(&wv, &PIP_JS.replace("AUTO", "true"), |_| {});
             }
