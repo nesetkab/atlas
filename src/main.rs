@@ -18,6 +18,7 @@ mod favicons;
 mod features;
 mod find;
 mod history;
+mod hotkey;
 mod import;
 mod library;
 mod hud;

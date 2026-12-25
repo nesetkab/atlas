@@ -81,12 +81,12 @@ fn install_monitor(mtm: MainThreadMarker) {
     MONITOR.with(|m| *m.borrow_mut() = monitor);
 }
 
-const CMD: u8 = 1;
+pub const CMD: u8 = 1;
 const SHIFT: u8 = 2;
-const OPT: u8 = 4;
-const CTRL: u8 = 8;
+pub const OPT: u8 = 4;
+pub const CTRL: u8 = 8;
 
-fn flags(m: u8) -> NSEventModifierFlags {
+pub fn flags(m: u8) -> NSEventModifierFlags {
     let mut f = NSEventModifierFlags::empty();
     if m & CMD != 0 {
         f |= NSEventModifierFlags::Command;
@@ -133,6 +133,30 @@ fn build(mtm: MainThreadMarker, title: &str, items: &[Item]) -> Retained<NSMenu>
         menu.addItem(&mi);
     }
     menu
+}
+
+pub fn set_key(command: &str, key: &str, mods: u8) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(bar) = NSApplication::sharedApplication(mtm).mainMenu() else { return };
+    for top in bar.itemArray().iter() {
+        let Some(menu) = top.submenu() else { continue };
+        for item in menu.itemArray().iter() {
+            let matches = item.representedObject().and_then(|o| o.downcast_ref::<NSString>().map(|s| s.to_string())).is_some_and(|s| s == command);
+            if matches {
+                item.setKeyEquivalent(&ns(key));
+                item.setKeyEquivalentModifierMask(flags(mods));
+            }
+        }
+    }
+}
+
+pub fn dock(mtm: MainThreadMarker, hidden_little: bool) -> Retained<NSMenu> {
+    let items: &[Item] = if hidden_little {
+        &[Cmd("Show Little Atlas", "toggleLittle", "", 0), Cmd("New Little Atlas", "littleArc", "", 0)]
+    } else {
+        &[Cmd("New Little Atlas", "littleArc", "", 0)]
+    };
+    build(mtm, "", items)
 }
 
 fn add_submenu(mtm: MainThreadMarker, bar: &NSMenu, menu: &NSMenu) {
@@ -327,6 +351,8 @@ pub fn install(mtm: MainThreadMarker) {
         &[
             Sys("Minimize", sel!(performMiniaturize:), "m", CMD),
             Sys("Zoom", sel!(performZoom:), "", 0),
+            Sep,
+            Cmd("Show or Hide Little Atlas", "toggleLittle", "", 0),
             Sep,
             Sys("Bring All to Front", sel!(arrangeInFront:), "", 0),
         ],

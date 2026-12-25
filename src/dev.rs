@@ -277,6 +277,9 @@ pub fn poll(app: &mut App) {
             crate::pdfedit::dev(app, &v);
         } else if let Some(out) = v["dumpState"].as_str() {
             let _ = std::fs::write(out, serde_json::to_string_pretty(&app.session).unwrap_or_default());
+        } else if let Some(out) = v["windows"].as_str() {
+            let list: Vec<_> = app.windows.iter().map(|w| serde_json::json!({ "id": w.id, "kind": w.kind.name(), "visible": w.window.isVisible(), "mini": w.window.isMiniaturized() })).collect();
+            let _ = std::fs::write(out, serde_json::to_string(&list).unwrap_or_default());
         }
     }
 }

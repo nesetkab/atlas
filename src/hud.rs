@@ -269,6 +269,10 @@ pub fn hide_hover(app: &App, win: Id) {
 }
 
 pub fn toast(app: &App, win: Id, text: &str) {
+    toast_for(app, win, text, 1.9);
+}
+
+pub fn toast_for(app: &App, win: Id, text: &str, seconds: f64) {
     let (sw, right) = (app.session.settings.sidebar_width, app.session.settings.sidebar_right);
     with_hud(app, win, |w, hud| {
         let rect = w.content_rect(sw, right);
@@ -291,7 +295,7 @@ pub fn toast(app: &App, win: Id, text: &str) {
         } else {
             fade(&hud.toast, 1.0, 0.15);
         }
-        after(1.9, move || {
+        after(seconds, move || {
             HUDS.with(|h| {
                 if let Some(hud) = h.borrow().get(&win).filter(|hud| hud.toast_gen == generation) {
                     fade(&hud.toast, 0.0, 0.25);

@@ -309,6 +309,10 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
             open_little(app, &url);
             return true;
         }
+        "toggleLittle" => {
+            toggle_little(app);
+            return true;
+        }
         "openFile" => {
             match win.filter(|w| app.window(*w).is_some_and(|w| w.kind == WindowKind::Little)) {
                 Some(w) => little_to_main(app, w),
@@ -839,6 +843,75 @@ pub fn restore_windows(app: &mut App) -> Option<Id> {
     last
 }
 
+thread_local! {
+    static LAST_LITTLE: Cell<Option<Id>> = const { Cell::new(None) };
+    static SUMMONED_FROM: RefCell<Option<Retained<objc2_app_kit::NSRunningApplication>>> = const { RefCell::new(None) };
+}
+
+pub fn hidden_little(app: &App) -> bool {
+    app.windows.iter().any(|w| w.kind == WindowKind::Little && (!w.window.isVisible() || w.window.isMiniaturized()))
+}
+
+pub fn toggle_little(app: &mut App) {
+    let nsapp = NSApplication::sharedApplication(app.mtm);
+    let little = |w: &&BrowserWindow| w.kind == WindowKind::Little;
+    let front = app.windows.iter().filter(little).find(|w| w.window.isVisible() && !w.window.isMiniaturized() && (w.window.isKeyWindow() || crate::dev::background())).map(|w| w.id);
+    if let Some(win) = front.filter(|_| nsapp.isActive() || crate::dev::background()) {
+        hide_little(app, win);
+        return;
+    }
+    if !nsapp.isActive() {
+        let me = std::process::id() as i32;
+        let prev = NSWorkspace::sharedWorkspace().frontmostApplication().filter(|a| a.processIdentifier() != me);
+        SUMMONED_FROM.with(|s| *s.borrow_mut() = prev);
+    }
+    let last = LAST_LITTLE.get().filter(|id| app.window(*id).is_some_and(|w| w.kind == WindowKind::Little));
+    let win = match last.or_else(|| app.windows.iter().filter(little).last().map(|w| w.id)) {
+        Some(win) => win,
+        None => open_little(app, ""),
+    };
+    LAST_LITTLE.set(Some(win));
+    if let Some(w) = app.window(win) {
+        if w.window.isMiniaturized() {
+            w.window.deminiaturize(None);
+        }
+        w.window.makeKeyAndOrderFront(None);
+    }
+    if !crate::dev::background() {
+        #[allow(deprecated)]
+        nsapp.activateIgnoringOtherApps(true);
+    }
+}
+
+fn hide_little(app: &mut App, win: Id) {
+    LAST_LITTLE.set(Some(win));
+    let Some(w) = app.window(win) else { return };
+    w.window.orderOut(None);
+    if let Some(prev) = SUMMONED_FROM.with(|s| s.borrow_mut().take()).filter(|p| !p.isTerminated()) {
+        prev.activateWithOptions(objc2_app_kit::NSApplicationActivationOptions::empty());
+        return;
+    }
+    let next = app.windows.iter().find(|w| w.id != win && w.window.isVisible() && !w.window.isMiniaturized());
+    match next {
+        Some(next) => next.window.makeKeyAndOrderFront(None),
+        None => NSApplication::sharedApplication(app.mtm).hide(None),
+    }
+}
+
+fn little_hint(app: &mut App, win: Id) {
+    let Some(choice) = crate::hotkey::choice(&app.session.settings.little_hotkey) else { return };
+    if app.session.settings.little_hints >= 3 || !crate::hotkey::ok() {
+        return;
+    }
+    app.session.settings.little_hints += 1;
+    app.request_save();
+    let keys = crate::pages::key_label(choice.key, crate::menu::flags(choice.menu_mods));
+    let text = format!("{keys} hides or brings back Little Atlas from any app");
+    crate::hud::after(0.8, move || {
+        dispatch(Event::Async(Box::new(move |app: &mut App| crate::hud::toast_for(app, win, &text, 4.5))));
+    });
+}
+
 pub fn open_little(app: &mut App, url: &str) -> Id {
     let space = app.session.main_space();
     let frame = cascade_frame(app, WindowKind::Little);
@@ -849,6 +922,8 @@ pub fn open_little(app: &mut App, url: &str) -> Id {
     }
     app.layout(win);
     app.mark_full();
+    LAST_LITTLE.set(Some(win));
+    little_hint(app, win);
     win
 }
 

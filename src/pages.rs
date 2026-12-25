@@ -159,6 +159,7 @@ pub fn settings_state(app: &App) -> Value {
         "arc": crate::import::arc_sidebar_path().exists(),
         "searchApp": crate::searchimport::available(),
         "notifications": crate::notify::sites(),
+        "hotkeyOk": crate::hotkey::ok(),
     })
 }
 
@@ -183,6 +184,9 @@ fn settings_op(app: &mut App, tab: Id, op: &str, p: &Value) {
             v[key] = p["value"].clone();
             if let Ok(s) = serde_json::from_value(v) {
                 app.session.settings = s;
+                if key == "littleHotkey" {
+                    crate::hotkey::sync(app);
+                }
                 app.mark_full();
                 broadcast(app, "atlas://settings", settings_state(app));
             }
@@ -264,7 +268,7 @@ pub fn is_default_browser() -> bool {
     handler.path().map(|p| p.to_string()) == ours.path().map(|p| p.to_string())
 }
 
-fn key_label(key: &str, mods: NSEventModifierFlags) -> String {
+pub fn key_label(key: &str, mods: NSEventModifierFlags) -> String {
     let mut out = String::new();
     for (flag, sym) in [
         (NSEventModifierFlags::Control, "⌃"),

@@ -5,7 +5,7 @@ use crate::window::{BrowserWindow, WindowKind};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{define_class, msg_send, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSApplicationTerminateReply, NSPasteboard, NSPasteboardTypeString};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSApplicationTerminateReply, NSMenu, NSPasteboard, NSPasteboardTypeString};
 use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSArray, NSNotification, NSObject, NSObjectProtocol, NSRect, NSURL};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 use serde_json::{json, Value};
@@ -168,6 +168,7 @@ impl App {
         match ev {
             Event::Launched => {
                 crate::sessioncookies::restore(self.mtm);
+                crate::hotkey::sync(self);
                 crate::hud::after(8.0, || dispatch(Event::Async(Box::new(|app: &mut App| crate::favicons::fill_missing(app)))));
                 let args: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
                 let pending: Vec<String> = LAUNCH_URLS.with(|l| std::mem::take(&mut *l.borrow_mut()));
@@ -1270,7 +1271,7 @@ impl App {
                 let w = self.open_window(WindowKind::Normal, self.session.main_space());
                 self.send_to(w, json!({ "type": "palette", "mode": "private" }));
                 self.set_overlay(w, true);
-            } else if name == "littleArc" || name == "openFile" {
+            } else if matches!(name, "littleArc" | "openFile" | "toggleLittle") {
                 crate::features::command(self, None, name, arg);
             } else if matches!(name, "reopenClosed" | "settings" | "shortcuts" | "history" | "downloads" | "archive" | "newNote") {
                 let w = self.open_window(WindowKind::Normal, self.session.main_space());
@@ -1644,6 +1645,12 @@ define_class!(
         fn should_handle_reopen(&self, _app: &NSApplication, _visible: bool) -> bool {
             dispatch(Event::Reopen);
             true
+        }
+
+        #[unsafe(method(applicationDockMenu:))]
+        fn dock_menu(&self, _app: &NSApplication) -> *mut NSMenu {
+            let hidden = APP.with(|a| a.try_borrow().ok().and_then(|a| a.as_ref().map(crate::views::hidden_little)).unwrap_or(false));
+            Retained::autorelease_return(crate::menu::dock(self.mtm(), hidden))
         }
 
         #[unsafe(method(applicationWillTerminate:))]

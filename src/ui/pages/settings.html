@@ -123,6 +123,15 @@ kbd + kbd { margin-left: 4px; }
             <div class="text"><div class="label">Default browser</div><div class="desc">Open links from other apps in Atlas.</div></div>
             <span id="default-status"></span>
           </div>
+          <div class="item" data-k="little atlas shortcut hotkey hide show global">
+            <div class="text"><div class="label">Show or hide Little Atlas</div><div class="desc" id="hotkey-desc">Works from any app.</div></div>
+            <select class="select" data-set="littleHotkey">
+              <option value="ctrl-opt-l">⌃⌥L</option>
+              <option value="opt-cmd-l">⌥⌘L</option>
+              <option value="ctrl-cmd-l">⌃⌘L</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
         </div>
       </section>
 
@@ -423,6 +432,7 @@ on('settings', (m) => {
   if ($('#import-search').textContent !== 'Done') $('#import-search').disabled = !m.searchApp;
   $('#search-desc').textContent = m.searchApp ? 'Brings over your logins, cookies, history, pinned tabs and folders.' : "Search's data wasn't found on this Mac.";
   $('#version').textContent = `Version ${m.version}`;
+  $('#hotkey-desc').textContent = m.hotkeyOk ? 'Works from any app.' : 'Another app is using this shortcut. Pick a different one.';
   const sites = m.notifications || [];
   $('#notify-wrap').hidden = !sites.length;
   $('#notify-list').innerHTML = sites.map(([origin, on]) => `<div class="item pw-never-row" data-k="notifications site ${esc(origin)}"><div class="text"><div class="label">${esc(origin.replace(/^https?:\/\//, ''))}</div><div class="desc">${on ? 'Allowed' : 'Blocked'}</div></div><button class="btn ghost" data-notify="${esc(origin)}">Remove</button></div>`).join('');
