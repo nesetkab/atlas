@@ -854,18 +854,13 @@ pub fn restore_little(app: &mut App) {
         let frame = NSRect::new(NSPoint::new(f[0], f[1]), NSSize::new(f[2], f[3]));
         let frame = (f[2] >= 300.0 && f[3] >= 240.0 && on_screen(frame, app.mtm)).then_some(frame);
         let space = app.session.main_space();
-        let win = app.open_window_with(WindowKind::Little, space, frame);
+        let win = app.open_window_shown(WindowKind::Little, space, frame, !saved.hidden);
         if let Some(w) = app.window_mut(win) {
             w.active = Some(id);
         }
         app.layout(win);
-        if let Some(w) = app.window(win) {
-            if saved.on_top {
-                w.window.setLevel(3);
-            }
-            if saved.hidden {
-                w.window.orderOut(None);
-            }
+        if let Some(w) = app.window(win).filter(|_| saved.on_top) {
+            w.window.setLevel(3);
         }
         LAST_LITTLE.set(Some(win));
     }

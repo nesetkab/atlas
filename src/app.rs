@@ -430,22 +430,32 @@ impl App {
     }
 
     pub fn open_window_with(&mut self, kind: WindowKind, space: Id, frame: Option<NSRect>) -> Id {
+        self.open_window_shown(kind, space, frame, true)
+    }
+
+    pub fn open_window_shown(&mut self, kind: WindowKind, space: Id, frame: Option<NSRect>, show: bool) -> Id {
         let id = self.session.alloc_id();
         crate::bench::mark("window-create");
         let (sw, right) = (self.session.settings.sidebar_width, self.session.settings.sidebar_right);
         let w = BrowserWindow::new(id, kind, space, frame, self.mtm, |window, backdrop, bounds| {
             let sidebar = kind == WindowKind::Normal;
             backdrop.layout(vec![crate::backdrop::Card { rect: crate::window::content_rect_in(kind, bounds, sidebar, sw, right), active: false }]);
+            if !show {
+                crate::dev::park(window);
+                return;
+            }
             crate::dev::front(window);
             window.displayIfNeeded();
             objc2_quartz_core::CATransaction::flush();
             crate::bench::mark("window-shown");
         });
         crate::bench::mark("window-built");
-        crate::dev::front(&w.window);
+        if show {
+            crate::dev::front(&w.window);
+            self.key_window = Some(id);
+        }
         crate::bench::mark("window");
         self.windows.push(w);
-        self.key_window = Some(id);
         self.mark_full();
         id
     }
