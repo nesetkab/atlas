@@ -216,6 +216,10 @@ impl App {
             Event::Tab { tab, ev } => self.on_tab(tab, ev),
             Event::Window { window, ev } => self.on_window(window, ev),
             Event::OpenUrls(urls) => {
+                let (apps, urls): (Vec<String>, Vec<String>) = urls.into_iter().partition(|u| u.starts_with("atlas-app:"));
+                for launch in &apps {
+                    crate::webapps::open(self, launch);
+                }
                 let urls = crate::atc::route_external(self, urls);
                 if urls.is_empty() {
                     return;

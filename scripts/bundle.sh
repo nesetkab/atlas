@@ -82,6 +82,16 @@ cat > "$APP/Contents/Info.plist" <<PLIST
         <string>https</string>
       </array>
     </dict>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>Atlas web app</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>atlas-app</string>
+      </array>
+    </dict>
   </array>
   <key>CFBundleDocumentTypes</key>
   <array>

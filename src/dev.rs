@@ -291,6 +291,9 @@ pub fn poll(app: &mut App) {
             use crate::ctxmenu::OpenIn;
             let mode = match mode { "window" => OpenIn::Window, "split" => OpenIn::Split, "little" => OpenIn::Little, "private" => OpenIn::Private, _ => OpenIn::Tab };
             crate::ctxmenu::set_pending(mode);
+        } else if let Some(list) = v["openUrls"].as_array() {
+            let urls: Vec<String> = list.iter().filter_map(|u| u.as_str().map(String::from)).collect();
+            crate::app::dispatch(crate::app::Event::OpenUrls(urls));
         } else if let Some(out) = v["tabMenu"].as_str() {
             if let Some(t) = v["tab"].as_u64().or(app.active_tab(win)) {
                 let _ = std::fs::write(out, crate::sidebar::dev_tab_menu(app, t).to_string());

@@ -53,6 +53,7 @@ mod tabstate;
 mod util;
 mod trust;
 mod views;
+mod webapps;
 mod window;
 
 fn main() {

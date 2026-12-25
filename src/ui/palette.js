@@ -37,6 +37,7 @@ const COMMANDS = [
   { name: 'New Note', cmd: 'newNote' },
   { name: 'New Document', cmd: 'newDocument' },
   { name: 'New Live Folder from This Site', cmd: 'newLiveFolder' },
+  { name: 'Make App for This Site', cmd: 'makeWebApp' },
   { name: 'Save Page As…', cmd: 'save', k: '⇧⌘S' },
   { name: 'Share…', cmd: 'share' },
   { name: 'Print', cmd: 'print', k: '⌘P' },

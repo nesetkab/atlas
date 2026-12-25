@@ -313,6 +313,12 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
             toggle_little(app);
             return true;
         }
+        "makeWebApp" => {
+            if let (Some(w), Some(t)) = (win, app.active_tab(win)) {
+                crate::webapps::create(app, w, t);
+            }
+            return true;
+        }
         "toggleOnTop" => {
             if let Some(w) = win.and_then(|w| app.window(w)) {
                 let on = w.window.level() == 0;

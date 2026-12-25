@@ -26,7 +26,7 @@ pub fn fill_missing(app: &App) {
     }
 }
 
-fn origin(url: &str) -> Option<String> {
+pub fn origin(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
     let host = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
     (!host.is_empty()).then(|| format!("{scheme}://{host}"))
@@ -96,6 +96,10 @@ fn attr(tag: &str, name: &str) -> Option<String> {
 }
 
 pub fn icon_in(html: &str, base: &str) -> Option<String> {
+    ranked_icon(html, base, false)
+}
+
+pub fn ranked_icon(html: &str, base: &str, touch_first: bool) -> Option<String> {
     let lower = html.to_ascii_lowercase();
     let head_end = lower.find("</head").unwrap_or(lower.len());
     let mut best: Option<(u8, String)> = None;
@@ -108,8 +112,8 @@ pub fn icon_in(html: &str, base: &str) -> Option<String> {
         let Some(rel) = attr(tag, "rel").map(|r| r.to_ascii_lowercase()) else { continue };
         let rank = match rel.split_whitespace().collect::<Vec<_>>().as_slice() {
             r if r.contains(&"mask-icon") => continue,
+            r if r.contains(&"apple-touch-icon") || r.contains(&"apple-touch-icon-precomposed") => if touch_first { 3 } else { 1 },
             r if r.contains(&"icon") => 2,
-            r if r.contains(&"apple-touch-icon") || r.contains(&"apple-touch-icon-precomposed") => 1,
             _ => continue,
         };
         let Some(href) = attr(tag, "href").filter(|h| !h.is_empty()) else { continue };
