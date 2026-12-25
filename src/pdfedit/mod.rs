@@ -650,10 +650,10 @@ fn sync_bar(tab: Id) {
         let color = if editing { e.canvas.color_for(Tool::Text) } else { picked.unwrap_or(color) };
         let show = editing || bar::tool_shows_colors(tool) || e.canvas.ivars().selected.borrow().is_some();
         e.bar.color.ivars().value.set(color);
-        e.bar.color.setHidden(!show);
+        e.bar.color.setHidden(!show || e.bar.squeezed.get());
         e.bar.color.setNeedsDisplay(true);
         let size = e.canvas.text_size_now();
-        e.bar.size.setHidden(size.is_none());
+        e.bar.size.setHidden(size.is_none() || e.bar.squeezed.get());
         if let Some(sz) = size {
             e.bar.size.ivars().value.set(sz.round() as usize);
         }
