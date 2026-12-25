@@ -319,7 +319,7 @@ fn zoom(app: &mut App, win: Id, tab: Id, name: &str) {
     }
     let url = app.session.tabs.get(&tab).map(|t| t.url.clone()).unwrap_or_default();
     let host = host_of(&url).to_string();
-    if !host.is_empty() && url.starts_with("http") {
+    if !host.is_empty() && url.starts_with("http") && !app.is_private(tab) {
         if (next - 1.0).abs() < 0.001 {
             app.session.settings.site_zoom.remove(&host);
         } else {
@@ -350,7 +350,8 @@ pub fn on_tab(app: &mut App, tab: Id, ev: &TabEvent) -> bool {
         TabEvent::Url(url) if !url.is_empty() => {
             let old = app.session.tabs.get(&tab).map(|t| t.url.clone()).unwrap_or_default();
             let ratio = webview(app, tab).map(|w| unsafe { w.pageZoom() }).unwrap_or(1.0);
-            if host_of(&old) != host_of(url) || (ratio - site_zoom(&app.session.settings, url)).abs() > 0.001 {
+            let drift = !app.is_private(tab) && (ratio - site_zoom(&app.session.settings, url)).abs() > 0.001;
+            if host_of(&old) != host_of(url) || drift {
                 apply_site_zoom(app, tab, url);
             }
             false
