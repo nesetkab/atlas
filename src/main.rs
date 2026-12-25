@@ -14,6 +14,7 @@ mod docedit;
 mod docx;
 mod downloads;
 mod extensions;
+mod favicons;
 mod features;
 mod find;
 mod history;

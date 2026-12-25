@@ -168,6 +168,7 @@ impl App {
         match ev {
             Event::Launched => {
                 crate::sessioncookies::restore(self.mtm);
+                crate::hud::after(8.0, || dispatch(Event::Async(Box::new(|app: &mut App| crate::favicons::fill_missing(app)))));
                 let args: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
                 let pending: Vec<String> = LAUNCH_URLS.with(|l| std::mem::take(&mut *l.borrow_mut()));
                 let w = match crate::views::restore_windows(self) {

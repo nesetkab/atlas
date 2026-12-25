@@ -8,26 +8,9 @@ use objc2_app_kit::{NSModalResponse, NSModalResponseOK, NSOpenPanel};
 use objc2_foundation::{NSData, NSError, NSHTTPURLResponse, NSURLRequest, NSURLResponse, NSURLSession, NSURL};
 use objc2_web_kit::WKWebExtension;
 use serde_json::Value;
-use std::ffi::c_void;
+use crate::util::on_main;
 use std::path::{Path, PathBuf};
 
-#[link(name = "System", kind = "dylib")]
-unsafe extern "C" {
-    static _dispatch_main_q: c_void;
-    fn dispatch_async_f(queue: *const c_void, context: *mut c_void, work: extern "C" fn(*mut c_void));
-}
-
-type MainJob = Box<dyn FnOnce() + Send>;
-
-extern "C" fn run_job(ctx: *mut c_void) {
-    let job = unsafe { Box::from_raw(ctx as *mut MainJob) };
-    job();
-}
-
-fn on_main(job: MainJob) {
-    let ctx = Box::into_raw(Box::new(job)) as *mut c_void;
-    unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_job) };
-}
 
 pub fn crx_to_zip(b: &[u8]) -> Option<&[u8]> {
     if b.starts_with(b"PK\x03\x04") {

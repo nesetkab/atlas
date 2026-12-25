@@ -97,6 +97,24 @@ pub fn resolve_input(input: &str, search_template: &str) -> String {
     }
 }
 
+#[link(name = "System", kind = "dylib")]
+unsafe extern "C" {
+    static _dispatch_main_q: std::ffi::c_void;
+    fn dispatch_async_f(queue: *const std::ffi::c_void, context: *mut std::ffi::c_void, work: extern "C" fn(*mut std::ffi::c_void));
+}
+
+pub type MainJob = Box<dyn FnOnce() + Send>;
+
+extern "C" fn run_job(ctx: *mut std::ffi::c_void) {
+    let job = unsafe { Box::from_raw(ctx as *mut MainJob) };
+    job();
+}
+
+pub fn on_main(job: MainJob) {
+    let ctx = Box::into_raw(Box::new(job)) as *mut std::ffi::c_void;
+    unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_job) };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
