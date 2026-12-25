@@ -24,7 +24,8 @@ pub fn quit(mtm: MainThreadMarker) {
         p.iter().filter_map(|s| s.sheetParent().map(|parent| (parent, s.clone()))).collect()
     });
     if open.is_empty() {
-        NSApplication::sharedApplication(mtm).terminate(None);
+        let nsapp = NSApplication::sharedApplication(mtm);
+        let _: () = unsafe { msg_send![&nsapp, performSelector: objc2::sel!(terminate:), withObject: Option::<&objc2::runtime::AnyObject>::None, afterDelay: 0.0f64] };
         return;
     }
     for (parent, sheet) in open {
