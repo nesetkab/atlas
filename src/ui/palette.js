@@ -14,6 +14,7 @@ const COMMANDS = [
   { name: 'Split View', cmd: 'splitView', k: '⌃⌘=' },
   { name: 'Find in Page', cmd: 'find', k: '⌘F' },
   { name: 'Clear Unpinned Tabs', cmd: 'clearUnpinned', k: '⇧⌘K' },
+  { name: 'Close Duplicate Tabs', cmd: 'closeDuplicates' },
   { name: 'History', cmd: 'history', k: '⌘Y' },
   { name: 'Tab Memory', cmd: 'tabMemory' },
   { name: 'Downloads', cmd: 'downloads', k: '⇧⌘J' },

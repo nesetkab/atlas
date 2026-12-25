@@ -403,6 +403,38 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
                 crate::livefolders::create_from_tab(app, w, t);
             }
         }
+        "closeDuplicates" => {
+            let space = window_space(app, win);
+            let active = app.active_tab(win);
+            let list = app.session.space(space).map(|s| s.unpinned.clone()).unwrap_or_default();
+            let key = |url: &str| url.split('#').next().unwrap_or(url).trim_end_matches('/').to_string();
+            let mut seen: std::collections::HashMap<String, Id> = std::collections::HashMap::new();
+            let mut dupes = Vec::new();
+            for id in list {
+                let Some(url) = app.session.tabs.get(&id).map(|t| key(&t.url)).filter(|u| !u.is_empty()) else { continue };
+                match seen.get(&url) {
+                    Some(_) if Some(id) != active => dupes.push(id),
+                    Some(&first) if Some(id) == active => {
+                        dupes.push(first);
+                        seen.insert(url, id);
+                    }
+                    _ => {
+                        seen.insert(url, id);
+                    }
+                }
+            }
+            for id in &dupes {
+                app.close_tab(*id);
+            }
+            if let Some(w) = win {
+                let text = match dupes.len() {
+                    0 => "No duplicate tabs".to_string(),
+                    1 => "Closed 1 duplicate tab".to_string(),
+                    n => format!("Closed {n} duplicate tabs"),
+                };
+                app.send_to(w, json!({ "type": "toast", "text": text }));
+            }
+        }
         "openInSafari" => {
             if let Some(url) = arg_tab(app, win, arg).and_then(|t| app.session.tabs.get(&t)).map(|t| t.url.clone()).filter(|u| u.starts_with("http")) {
                 crate::otherbrowsers::open(&url, "com.apple.Safari");
