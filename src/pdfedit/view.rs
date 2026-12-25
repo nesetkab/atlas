@@ -759,8 +759,14 @@ impl Canvas {
         let note = is_note(a);
         let r = self.view_rect(a, page);
         let r = doc_view.convertRect_fromView(r, Some(self));
+        let k = 1.0 / doc_view.convertSize_toView(NSSize::new(1.0, 1.0), Some(self)).width.max(0.01);
         let frame = if note {
-            NSRect::new(NSPoint::new(r.origin.x + r.size.width + 6.0, r.origin.y), NSSize::new(240.0, 110.0))
+            let (w, h, gap) = (240.0 * k, 110.0 * k, 6.0 * k);
+            let vis = doc_view.visibleRect();
+            let right = r.origin.x + r.size.width + gap;
+            let x = if right + w <= vis.origin.x + vis.size.width { right } else { (r.origin.x - gap - w).max(vis.origin.x) };
+            let y = r.origin.y.min(vis.origin.y + vis.size.height - h).max(vis.origin.y);
+            NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
         } else {
             NSRect::new(
                 NSPoint::new(r.origin.x - EDIT_PAD.0, r.origin.y - EDIT_PAD.1),
@@ -772,7 +778,7 @@ impl Canvas {
         tv.setString(&ns(&text));
         tv.setRichText(false);
         tv.setAllowsUndo(true);
-        let font = if note { NSFont::systemFontOfSize(13.0) } else { self.screen_font(font_size_of(a)) };
+        let font = if note { NSFont::systemFontOfSize(13.0 * k) } else { self.screen_font(font_size_of(a)) };
         tv.setFont(Some(&font));
         let color = if note { NSColor::labelColor() } else { NSColor::clearColor() };
         tv.setTextColor(Some(&color));
@@ -783,7 +789,7 @@ impl Canvas {
         }
         if note {
             tv.setBackgroundColor(&NSColor::colorWithSRGBRed_green_blue_alpha(1.0, 0.98, 0.86, 1.0));
-            tv.setTextContainerInset(NSSize::new(8.0, 8.0));
+            tv.setTextContainerInset(NSSize::new(8.0 * k, 8.0 * k));
         } else {
             tv.setDrawsBackground(false);
             tv.setTextContainerInset(NSSize::new(EDIT_PAD.0, EDIT_PAD.1));
@@ -795,9 +801,9 @@ impl Canvas {
         }
         tv.setWantsLayer(true);
         if let Some(layer) = tv.layer() {
-            layer.setBorderWidth(1.0);
+            layer.setBorderWidth(if note { k } else { 1.0 });
             layer.setBorderColor(Some(&accent().CGColor()));
-            layer.setCornerRadius(if note { 6.0 } else { 4.0 });
+            layer.setCornerRadius(if note { 6.0 * k } else { 4.0 });
         }
         tv.setVerticallyResizable(note);
         tv.setHorizontallyResizable(false);

@@ -621,7 +621,7 @@ function docBlocks(container) {
     if (c.classList.contains('chip') && c.dataset.raw !== undefined) out.push({ k: 'raw', xml: c.dataset.raw });
     else if (tag === 'UL' || tag === 'OL') docList(c, 0, { inst: ++docInst }, out);
     else if (tag === 'TABLE') out.push(docTable(c));
-    else if ((tag === 'DIV' || tag === 'BLOCKQUOTE' || tag === 'SECTION' || tag === 'ARTICLE') && [...c.children].some((x) => DOC_BLOCKS.has(x.tagName))) out.push(...docBlocks(c));
+    else if ((tag === 'DIV' || tag === 'P' || tag === 'BLOCKQUOTE' || tag === 'SECTION' || tag === 'ARTICLE') && [...c.children].some((x) => DOC_BLOCKS.has(x.tagName))) out.push(...docBlocks(c));
     else out.push(docPara(c));
   }
   flush();

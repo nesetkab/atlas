@@ -183,6 +183,9 @@ fn anchor() -> Option<(Id, [f64; 4])> {
 
 pub fn present_popup(action: &WKWebExtensionAction) {
     let Some(popover) = (unsafe { action.popupPopover() }) else { return };
+    if let Some(wv) = unsafe { action.popupWebView() } {
+        let _: () = unsafe { msg_send![&*wv, setValue: &*objc2_foundation::NSNumber::new_bool(true), forKey: &*ns("drawsBackground")] };
+    }
     let Some((win, r)) = anchor() else { return };
     let Some(chrome) = bridge::chrome_of(win) else { return };
     let view: &NSView = &chrome;

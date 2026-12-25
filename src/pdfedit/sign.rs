@@ -211,8 +211,8 @@ pub fn open_pad(app: &App, tab: Id) {
     content.addSubview(&pad);
     let target: Retained<PadTarget> = unsafe { msg_send![super(PadTarget::alloc(mtm).set_ivars(PadTargetIvars { tab: Cell::new(tab) })), init] };
     content.addSubview(&button("Clear", sel!(padClear:), &target, 14.0, 80.0, false, mtm));
-    content.addSubview(&button("Cancel", sel!(padCancel:), &target, size.width - 194.0, 86.0, false, mtm));
-    content.addSubview(&button("Use Signature", sel!(padSave:), &target, size.width - 112.0, 100.0, true, mtm));
+    content.addSubview(&button("Cancel", sel!(padCancel:), &target, size.width - 220.0, 86.0, false, mtm));
+    content.addSubview(&button("Use Signature", sel!(padSave:), &target, size.width - 126.0, 112.0, true, mtm));
     panel.setContentView(Some(&content));
     parent.beginSheet_completionHandler(&panel, None);
     PAD.with(|p| *p.borrow_mut() = Some(Sheet { panel, pad, parent, _target: target }));
