@@ -36,7 +36,10 @@ fn path() -> std::path::PathBuf {
 }
 
 pub fn init() {
-    let list: Vec<Boost> = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut list: Vec<Boost> = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    for b in &mut list {
+        b.host = site_of(&b.host).to_string();
+    }
     BOOSTS.with(|b| *b.borrow_mut() = list);
     install_scripts();
 }
@@ -182,10 +185,18 @@ fn run_js_live(app: &App, b: &Boost) {
     }
     let src = js_script(b);
     for (id, rt) in &app.runtime {
-        let matches = app.session.tabs.get(id).is_some_and(|t| host_matches(host_of(&t.url), &b.host));
+        let matches = app.session.tabs.get(id).is_some_and(|t| host_matches(site_of(&t.url), &b.host));
         if let (true, Some(wv)) = (matches, &rt.webview) {
             crate::tab::eval(wv, &src);
         }
+    }
+}
+
+fn site_of(url: &str) -> &str {
+    let h = host_of(url);
+    match h.rsplit_once(':') {
+        Some((name, port)) if port.bytes().all(|c| c.is_ascii_digit()) && (!name.contains(':') || name.ends_with(']')) => name,
+        _ => h,
     }
 }
 
@@ -194,7 +205,7 @@ pub fn host_matches(h: &str, host: &str) -> bool {
 }
 
 pub fn boost_for_url(url: &str) -> Option<Boost> {
-    let h = host_of(url);
+    let h = site_of(url);
     BOOSTS.with(|b| b.borrow().iter().find(|x| host_matches(h, &x.host)).cloned())
 }
 
@@ -234,7 +245,7 @@ fn site_host(app: &App, tab: Option<Id>) -> Option<String> {
     if !url.starts_with("http") {
         return None;
     }
-    let h = host_of(&url).to_string();
+    let h = site_of(&url).to_string();
     (!h.is_empty()).then_some(h)
 }
 
@@ -387,7 +398,7 @@ pub fn on_tab_message(app: &mut App, tab: Id, msg: &Value) {
         }
         "zap" => {
             let Some(sel) = msg["sel"].as_str().map(str::to_string) else { return };
-            let host = boost_for_url(&url).map(|b| b.host).unwrap_or_else(|| host_of(&url).to_string());
+            let host = boost_for_url(&url).map(|b| b.host).unwrap_or_else(|| site_of(&url).to_string());
             if host.is_empty() {
                 return;
             }
@@ -432,7 +443,7 @@ pub fn page_op(app: &mut App, op: &str, p: &Value) {
         }
         "create" => {
             let raw = p["host"].as_str().unwrap_or("").trim().to_lowercase();
-            let host = host_of(&raw).split(':').next().unwrap_or("").to_string();
+            let host = site_of(&raw).to_string();
             if !host.contains('.') {
                 return;
             }
@@ -441,4 +452,17 @@ pub fn page_op(app: &mut App, op: &str, p: &Value) {
         _ => {}
     }
     push(app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::site_of;
+
+    #[test]
+    fn site_drops_port() {
+        assert_eq!(site_of("http://127.0.0.1:8765/a"), "127.0.0.1");
+        assert_eq!(site_of("https://www.example.com/x"), "example.com");
+        assert_eq!(site_of("http://[::1]:3000/"), "[::1]");
+        assert_eq!(site_of("localhost:3000"), "localhost");
+    }
 }
