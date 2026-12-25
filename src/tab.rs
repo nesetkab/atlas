@@ -17,6 +17,7 @@ pub const PRIVATE_STORE: &str = "private";
 const OBSERVED: &[&str] = &["title", "URL", "estimatedProgress", "loading", "canGoBack", "canGoForward", "cameraCaptureState", "microphoneCaptureState"];
 
 const TAB_SCRIPT: &str = include_str!("ui/tab.js");
+const JSON_SCRIPT: &str = include_str!("ui/json.js");
 const PW_SCRIPT: &str = include_str!("ui/pw.js");
 
 pub struct TabDelegateIvars;
@@ -475,6 +476,14 @@ fn with_shared<R>(f: impl FnOnce(&Shared) -> R) -> R {
                     &world,
                 );
                 content.addUserScript(&script);
+                let json_script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
+                    WKUserScript::alloc(mtm),
+                    &ns(JSON_SCRIPT),
+                    WKUserScriptInjectionTime::AtDocumentEnd,
+                    true,
+                    &world,
+                );
+                content.addUserScript(&json_script);
                 let pw_script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
                     WKUserScript::alloc(mtm),
                     &ns(PW_SCRIPT),
