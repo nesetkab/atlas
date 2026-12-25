@@ -278,7 +278,8 @@ body.fullscreen .lights { width: 0; }
 .folder-head input ~ .count { display: none; }
 .folder-head.has-unread .count { opacity: 1; color: var(--accent); font-weight: 600; }
 .tab.unread .title { font-weight: 600; }
-.tab.unread .ico::after { content: ''; position: absolute; left: -7px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--accent); }
+.tab.unread:not(.active) .title { color: var(--fg); }
+.tab.unread .ico::after { content: ''; position: absolute; left: -8px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--accent); }
 .folder-head input, .space-head input {
   font: inherit;
   color: var(--fg);
