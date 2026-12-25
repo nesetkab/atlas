@@ -389,6 +389,10 @@ fn create_webview_for(webview: &WKWebView, config: &WKWebViewConfiguration, acti
             return None;
         }
     }
+    let position = unsafe { (features.x().map(|n| n.doubleValue()), features.y().map(|n| n.doubleValue())) };
+    if let (true, Some(x), Some(y)) = (popup, position.0, position.1) {
+        crate::views::request_popup_position(x, y);
+    }
     crate::app::create_popup_tab(opener, config, url, popup.then_some(size))
 }
 

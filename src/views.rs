@@ -1028,6 +1028,21 @@ fn little_to_main(app: &mut App, win: Id) {
     }
 }
 
+thread_local! {
+    static POPUP_POSITION: Cell<Option<(f64, f64)>> = const { Cell::new(None) };
+}
+
+pub fn request_popup_position(x: f64, y: f64) {
+    POPUP_POSITION.set(Some((x, y)));
+}
+
+fn requested_frame(w: f64, h: f64, mtm: MainThreadMarker) -> Option<NSRect> {
+    let (x, y) = POPUP_POSITION.take()?;
+    let top = NSScreen::screens(mtm).iter().next()?.frame();
+    let frame = NSRect::new(NSPoint::new(x.round(), (top.origin.y + top.size.height - y - h).round()), NSSize::new(w, h));
+    on_screen(frame, mtm).then_some(frame)
+}
+
 pub fn open_popup_window(app: &mut App, opener: Id, config: &WKWebViewConfiguration, url: &str, size: (Option<f64>, Option<f64>)) -> Option<Retained<WKWebView>> {
     let parent = app.windows.iter().find(|w| w.shown_tabs().contains(&opener)).or(app.windows.first());
     let (space, pf) = match parent {
@@ -1036,12 +1051,13 @@ pub fn open_popup_window(app: &mut App, opener: Id, config: &WKWebViewConfigurat
     };
     let w = size.0.unwrap_or(500.0).clamp(320.0, 1400.0);
     let h = size.1.unwrap_or(620.0).clamp(240.0, 1000.0) + POPUP_BAR;
-    let frame = pf.map(|f| {
+    let centered = pf.map(|f| {
         NSRect::new(
             NSPoint::new((f.origin.x + (f.size.width - w) / 2.0).round(), (f.origin.y + (f.size.height - h) / 2.0 + 40.0).round()),
             NSSize::new(w, h),
         )
     });
+    let frame = requested_frame(w, h, app.mtm).or(centered);
     let win = app.open_window_with(WindowKind::Popup, space, frame);
     let tab = app.session.new_tab(url);
     let private = app.is_private(opener);
