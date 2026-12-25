@@ -53,7 +53,7 @@ function displayUrl(url) {
   }
   if (url.startsWith('atlas://')) {
     const [, page = '', hash = ''] = /^atlas:\/\/([a-z]*)[^#]*#?(.*)$/.exec(url) || [];
-    const names = { settings: 'Settings', history: 'History', note: '', newtab: 'New Tab', library: { downloads: 'Downloads', archive: 'Archived Tabs', '': 'Library' }[hash] || 'Library' };
+    const names = { settings: 'Settings', history: 'History', note: '', newtab: 'New Tab', boosts: 'Boosts', atc: 'Air Traffic Control', library: { downloads: 'Downloads', archive: 'Archive', '': 'Library' }[hash] || 'Library' };
     return page in names ? names[page] : url;
   }
   if (url.startsWith('file://')) return decodeURIComponent(url.split('/').pop() || url);
@@ -71,12 +71,17 @@ const PAGE_ICONS = {
   settings: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><path d="M8 1.8v1.7M8 12.5v1.7M14.2 8h-1.7M3.5 8H1.8M12.4 3.6l-1.2 1.2M4.8 11.2l-1.2 1.2M12.4 12.4l-1.2-1.2M4.8 4.8 3.6 3.6"/><circle cx="8" cy="8" r="4.5"/></svg>',
   library: '<svg viewBox="0 0 16 16"><path d="M8 2.5v7m-3-3 3 3 3-3"/><path d="M2.5 10v1.5A1.5 1.5 0 0 0 4 13h8a1.5 1.5 0 0 0 1.5-1.5V10"/></svg>',
   note: '<svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12M6 8h4M6 10.5h3"/></svg>',
+  doc: '<svg viewBox="0 0 16 16"><rect x="3.5" y="2.5" width="9" height="11" rx="1.5"/><path d="M6 6h4M6 8.5h4M6 11h2.5"/></svg>',
+  archive: '<svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="3" rx="1"/><path d="M3 6v6.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6M6.5 8.5h3"/></svg>',
+  atc: '<svg viewBox="0 0 16 16"><path d="M8 14V8.5M8 8.5 4 4.5M8 8.5l4-4M4 7.5V4.5h3M12 7.5V4.5H9"/></svg>',
 };
 
 function internalIcon(url) {
   const m = /^atlas:\/\/([a-z]+)/.exec(url || '');
   if (!m) return '';
   if (m[1] === 'history') return ICONS.clock;
+  if (m[1] === 'boosts') return ICONS.bolt;
+  if (m[1] === 'library' && url.endsWith('#archive')) return PAGE_ICONS.archive;
   return PAGE_ICONS[m[1]] || '';
 }
 
