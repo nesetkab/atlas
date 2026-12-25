@@ -319,6 +319,7 @@ pub fn install(mtm: MainThreadMarker) {
             Cmd("Actual Size", "zoomReset", "0", CMD),
             Sep,
             Cmd("Reader Mode", "reader", "r", CMD | OPT | SHIFT),
+            Cmd("Darken This Site", "toggleDarken", "", 0),
             Cmd("Picture in Picture", "pip", "p", CMD | CTRL),
             Cmd("Toggle Blocking on This Site", "toggleBlocking", "", 0),
             Sep,

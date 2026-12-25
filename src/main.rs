@@ -9,6 +9,7 @@ mod capture;
 mod chrome;
 mod content;
 mod ctxmenu;
+mod darken;
 mod dev;
 mod dialogs;
 mod docedit;

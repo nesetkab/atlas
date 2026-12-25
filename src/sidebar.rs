@@ -90,6 +90,7 @@ fn tab_menu(app: &App, tab: Id) -> Vec<M> {
         out.push(item("Rename…", "renameTab", json!(tab)));
         if t.url.starts_with("http") {
             out.push(item(if app.keeps_awake(&t.url) { "Let Site Sleep" } else { "Keep Site Awake" }, "toggleAwake", json!(tab)));
+            out.push(item(if crate::darken::is_dark(app, &t.url) { "Stop Darkening Site" } else { "Darken Site" }, "toggleDarken", json!(tab)));
         }
     }
     out.push(item("Duplicate", "duplicateTab", json!(tab)));

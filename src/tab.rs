@@ -486,6 +486,7 @@ fn with_shared<R>(f: impl FnOnce(&Shared) -> R) -> R {
                 );
                 content.addScriptMessageHandler_contentWorld_name(ProtocolObject::from_ref(&*delegate), &WKContentWorld::pageWorld(mtm), &ns("atlasNotify"));
                 crate::notify::install(&content, mtm);
+                crate::darken::install(&content, mtm);
                 let _: () = msg_send![&*objc2_app_kit::NSApplication::sharedApplication(mtm), addObserver: &*delegate, forKeyPath: &*ns("effectiveAppearance"), options: 0usize, context: std::ptr::null_mut::<c_void>()];
             }
             Shared { delegate, content, scheme: SchemeHandler::new(mtm), stores: RefCell::new(HashMap::new()) }

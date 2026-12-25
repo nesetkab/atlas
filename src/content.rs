@@ -149,6 +149,11 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
                 print(app, win, t);
             }
         }
+        "toggleDarken" => {
+            if let Some(t) = arg.as_u64().or(active) {
+                crate::darken::toggle(app, win, t);
+            }
+        }
         "toggleCapture" => {
             if let Some(t) = arg.as_u64().or(active) {
                 toggle_capture(app, t);

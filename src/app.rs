@@ -177,6 +177,7 @@ impl App {
         match ev {
             Event::Launched => {
                 crate::sessioncookies::restore(self.mtm);
+                crate::darken::sync(self);
                 crate::hotkey::sync(self);
                 crate::applinks::adopt_search_mail(self);
                 crate::mediaperm::import_from_search();
