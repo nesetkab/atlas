@@ -137,6 +137,26 @@ fn with_webview(id: Id, f: impl FnOnce(&WKWebView)) {
     }
 }
 
+fn wake(app: &mut App, id: Id) -> Option<Retained<WKWebView>> {
+    let win = tab_info(id).and_then(|t| t.window).or(app.target_window())?;
+    let wv = app.ensure_webview(id, win)?;
+    if let Some(rt) = app.runtime.get_mut(&id) {
+        rt.last_shown = Some(std::time::Instant::now());
+    }
+    Some(wv)
+}
+
+fn with_awake_webview(id: Id, f: impl FnOnce(&WKWebView) + 'static) {
+    match tab_info(id).and_then(|t| t.webview) {
+        Some(wv) => f(&wv),
+        None => later(move |app| {
+            if let Some(wv) = wake(app, id) {
+                f(&wv);
+            }
+        }),
+    }
+}
+
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
@@ -256,25 +276,32 @@ define_class!(
                     app.unload_tab(id);
                 }
                 app.navigate(id, &url);
+                wake(app, id);
             });
             done(handler);
         }
 
         #[unsafe(method(reloadFromOrigin:forWebExtensionContext:completionHandler:))]
         fn reload(&self, from_origin: bool, _c: &WKWebExtensionContext, handler: &ErrBlock) {
-            with_webview(self.ivars().id, |wv| unsafe {
-                if from_origin {
-                    wv.reloadFromOrigin();
-                } else {
-                    wv.reload();
-                }
-            });
+            let id = self.ivars().id;
+            match tab_info(id).and_then(|t| t.webview) {
+                Some(wv) => unsafe {
+                    if from_origin {
+                        wv.reloadFromOrigin();
+                    } else {
+                        wv.reload();
+                    }
+                },
+                None => later(move |app| {
+                    wake(app, id);
+                }),
+            }
             done(handler);
         }
 
         #[unsafe(method(goBackForWebExtensionContext:completionHandler:))]
         fn go_back(&self, _c: &WKWebExtensionContext, handler: &ErrBlock) {
-            with_webview(self.ivars().id, |wv| unsafe {
+            with_awake_webview(self.ivars().id, |wv| unsafe {
                 wv.goBack();
             });
             done(handler);
@@ -282,7 +309,7 @@ define_class!(
 
         #[unsafe(method(goForwardForWebExtensionContext:completionHandler:))]
         fn go_forward(&self, _c: &WKWebExtensionContext, handler: &ErrBlock) {
-            with_webview(self.ivars().id, |wv| unsafe {
+            with_awake_webview(self.ivars().id, |wv| unsafe {
                 wv.goForward();
             });
             done(handler);
