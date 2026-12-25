@@ -11047,5 +11047,6 @@
 {"trigger":{"url-filter":"^[^:]+://+([^:/]+\\.)?static\\.hotjar\\.com/c/hotjar-","if-domain":["*mercadopublico.cl"]},"action":{"type":"ignore-previous-rules"}},
 {"trigger":{"url-filter":"^[^:]+://+([^:/]+\\.)?cdn\\.segmentify\\.com[:/]","if-domain":["*gratis.com"]},"action":{"type":"ignore-previous-rules"}},
 {"trigger":{"url-filter":"^[^:]+://+([^:/]+\\.)?gemius\\.pl/gplayer\\.js","if-domain":["*tsn.ua"]},"action":{"type":"ignore-previous-rules"}},
-{"trigger":{"url-filter":"^[^:]+://+([^:/]+\\.)?netcoresmartech\\.com/smartechclient\\.js","if-domain":["*cgv.vn"]},"action":{"type":"ignore-previous-rules"}}
+{"trigger":{"url-filter":"^[^:]+://+([^:/]+\\.)?netcoresmartech\\.com/smartechclient\\.js","if-domain":["*cgv.vn"]},"action":{"type":"ignore-previous-rules"}},
+{"trigger":{"url-filter":"^[^:]+://+([^:/]+\\.)?arc\\.msn\\.com/v4/api/selection","if-domain":["*xbox.com"]},"action":{"type":"ignore-previous-rules"}}
 ]
