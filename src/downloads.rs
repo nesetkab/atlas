@@ -93,6 +93,7 @@ fn downloads_dir() -> PathBuf {
 
 fn unique_path(name: &str) -> PathBuf {
     let dir = downloads_dir();
+    let _ = std::fs::create_dir_all(&dir);
     let clean: String = name.chars().map(|c| if c == '/' || c == ':' { '_' } else { c }).collect();
     let clean = if clean.trim().is_empty() { "download".to_string() } else { clean };
     let candidate = dir.join(&clean);
