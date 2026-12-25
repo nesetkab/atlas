@@ -10,7 +10,8 @@ fn dir() -> PathBuf {
 }
 
 fn kept(app: &App, id: Id) -> bool {
-    app.session.locate(id).is_some() && !app.is_private(id)
+    let little = app.windows.iter().any(|w| w.kind == crate::window::WindowKind::Little && w.active == Some(id));
+    (little || app.session.locate(id).is_some()) && !app.is_private(id)
 }
 
 pub fn load(tab: Id, url: &str) -> Option<Retained<AnyObject>> {

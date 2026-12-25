@@ -1,5 +1,5 @@
 use crate::app::{dispatch, App, Event};
-use crate::state::{Id, Location, SavedWindow};
+use crate::state::{Id, Location, SavedLittle, SavedWindow};
 use crate::util::{host_of, ns};
 use crate::window::{BrowserWindow, RootView, WindowKind, GAP, MIN_PANE, POPUP_BAR};
 use block2::RcBlock;
@@ -808,6 +808,48 @@ fn saved_window(w: &BrowserWindow) -> SavedWindow {
         ratios: w.split_ratios.clone(),
         vertical: w.split_vertical,
         sidebar_visible: w.sidebar_visible,
+    }
+}
+
+pub fn saved_little(app: &App) -> Vec<SavedLittle> {
+    app.windows
+        .iter()
+        .filter(|w| w.kind == WindowKind::Little)
+        .filter_map(|w| {
+            let t = app.session.tabs.get(&w.active?)?;
+            if t.private || t.url.is_empty() || t.url == "about:blank" {
+                return None;
+            }
+            let f = w.window.frame();
+            let hidden = !w.window.isVisible() || w.window.isMiniaturized();
+            Some(SavedLittle { frame: [f.origin.x, f.origin.y, f.size.width, f.size.height], tab: t.clone(), hidden })
+        })
+        .collect()
+}
+
+pub fn restore_little(app: &mut App) {
+    for saved in std::mem::take(&mut app.session.little) {
+        let mut tab = saved.tab;
+        if app.session.tabs.contains_key(&tab.id) || tab.id == 0 {
+            tab.id = app.session.alloc_id();
+        }
+        let id = tab.id;
+        app.session.tabs.insert(id, tab);
+        let f = saved.frame;
+        let frame = NSRect::new(NSPoint::new(f[0], f[1]), NSSize::new(f[2], f[3]));
+        let frame = (f[2] >= 300.0 && f[3] >= 240.0 && on_screen(frame, app.mtm)).then_some(frame);
+        let space = app.session.main_space();
+        let win = app.open_window_with(WindowKind::Little, space, frame);
+        if let Some(w) = app.window_mut(win) {
+            w.active = Some(id);
+        }
+        app.layout(win);
+        if saved.hidden {
+            if let Some(w) = app.window(win) {
+                w.window.orderOut(None);
+            }
+        }
+        LAST_LITTLE.set(Some(win));
     }
 }
 

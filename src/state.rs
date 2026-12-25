@@ -129,6 +129,15 @@ pub struct Session {
     pub archived: Vec<TabData>,
     pub closed: Vec<(TabData, Location)>,
     pub windows: Vec<SavedWindow>,
+    pub little: Vec<SavedLittle>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SavedLittle {
+    pub frame: [f64; 4],
+    pub tab: TabData,
+    pub hidden: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

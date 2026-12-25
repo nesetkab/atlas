@@ -185,6 +185,11 @@ impl App {
                         w
                     }
                 };
+                crate::views::restore_little(self);
+                if let Some(bw) = self.window(w) {
+                    bw.window.makeKeyAndOrderFront(None);
+                }
+                self.key_window = Some(w);
                 for a in args {
                     let url = self.resolve(&a);
                     self.open_in_new_tab(w, &url, true);
@@ -1579,6 +1584,7 @@ impl App {
         if !current.is_empty() {
             self.session.windows = current;
         }
+        self.session.little = crate::views::saved_little(self);
         self.session.without_private().save();
     }
 }
