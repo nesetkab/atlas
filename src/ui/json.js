@@ -49,12 +49,13 @@
   };
   const style = el('style');
   style.textContent = `
-    :root { color-scheme: light dark; --aj-bg: #fbfaf8; --aj-fg: #222; --aj-mute: #8a8693; --aj-key: #6e39c1; --aj-str: #1a7f4b; --aj-num: #b4530b; --aj-bool: #1d5fc4; --aj-bar: #f1eef6; }
-    @media (prefers-color-scheme: dark) { :root { --aj-bg: #1c1b20; --aj-fg: #e8e6ee; --aj-mute: #8d8899; --aj-key: #c4a8f0; --aj-str: #7fd6a4; --aj-num: #f2b072; --aj-bool: #8fb7ff; --aj-bar: #26242c; } }
+    :root { color-scheme: light dark; --aj-bg: #ffffff; --aj-fg: #1b1c1f; --aj-mute: #85818f; --aj-key: #6e39c1; --aj-str: #1a7f4b; --aj-num: #b4530b; --aj-bool: #1d5fc4; --aj-bar: #f7f7f8; --aj-line: rgba(0, 0, 0, 0.075); }
+    @media (prefers-color-scheme: dark) { :root { --aj-bg: #1d1e21; --aj-fg: #ececee; --aj-mute: #8d8899; --aj-key: #c4a8f0; --aj-str: #7fd6a4; --aj-num: #f2b072; --aj-bool: #8fb7ff; --aj-bar: #242528; --aj-line: rgba(255, 255, 255, 0.075); } }
     html, body { margin: 0; background: var(--aj-bg); color: var(--aj-fg); }
-    .aj-bar { position: sticky; top: 0; display: flex; gap: 6px; padding: 10px 16px; background: var(--aj-bar); font: 12px -apple-system, system-ui, sans-serif; z-index: 1; }
-    .aj-bar button { font: inherit; padding: 4px 10px; border-radius: 6px; border: 0; background: transparent; color: var(--aj-mute); cursor: pointer; }
-    .aj-bar button.on { background: var(--aj-bg); color: var(--aj-fg); }
+    .aj-bar { position: sticky; top: 0; display: flex; gap: 6px; padding: 8px 16px; background: var(--aj-bar); border-bottom: 1px solid var(--aj-line); font: 500 12px -apple-system, system-ui, sans-serif; z-index: 1; }
+    .aj-bar button { font: inherit; height: 24px; padding: 0 11px; border-radius: 6px; border: 0; background: transparent; color: var(--aj-mute); cursor: default; }
+    .aj-bar button:hover { color: var(--aj-fg); }
+    .aj-bar button.on { background: var(--aj-bg); color: var(--aj-fg); box-shadow: 0 0 0 0.5px var(--aj-line), 0 1px 2px rgba(0, 0, 0, 0.08); }
     .aj-view, .aj-raw { padding: 14px 18px 40px; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
     .aj-rows { padding-left: 18px; border-left: 1px solid color-mix(in oklab, var(--aj-mute) 25%, transparent); margin-left: 3px; }
     .aj-box > summary { cursor: pointer; list-style: none; display: inline; }
