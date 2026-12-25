@@ -234,7 +234,10 @@ impl App {
                     bw.window.makeKeyAndOrderFront(None);
                 }
             }
-            Event::DownloadsChanged => self.push_downloads(),
+            Event::DownloadsChanged => {
+                crate::downloads::sync_badge(self.mtm);
+                self.push_downloads();
+            }
             Event::Tick => self.tick(),
             Event::Reopen => {
                 if !self.windows.iter().any(|w| w.kind == WindowKind::Normal) {

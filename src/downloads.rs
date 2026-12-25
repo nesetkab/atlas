@@ -197,6 +197,15 @@ pub fn active() -> bool {
     ITEMS.with(|items| items.borrow().iter().any(|i| i.handle.is_some()))
 }
 
+pub fn sync_badge(mtm: objc2::MainThreadMarker) {
+    if crate::dev::background() {
+        return;
+    }
+    let n = ITEMS.with(|items| items.borrow().iter().filter(|i| i.handle.is_some() && !i.private).count());
+    let label = (n > 0).then(|| crate::util::ns(&n.to_string()));
+    objc2_app_kit::NSApplication::sharedApplication(mtm).dockTile().setBadgeLabel(label.as_deref());
+}
+
 pub fn cancel(id: u64) {
     let handle = ITEMS.with(|items| items.borrow().iter().find(|i| i.id == id).and_then(|i| i.handle.clone()));
     if let Some(h) = handle {
