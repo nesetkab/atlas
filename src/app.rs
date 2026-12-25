@@ -1597,6 +1597,7 @@ define_class!(
             APP.with(|a| *a.borrow_mut() = Some(App::new(mtm)));
             crate::bench::mark("session");
             crate::menu::install(mtm);
+            crate::notify::init(mtm);
             crate::bench::mark("menu");
             crate::history::init();
             crate::bench::mark("history");

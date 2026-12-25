@@ -255,6 +255,10 @@ define_class!(
                 let Some(tab) = tab_for(&webview) else { return };
                 let body = message.body();
                 let Some(text) = body.downcast_ref::<NSString>() else { return };
+                if message.name().to_string() == "atlasNotify" {
+                    crate::notify::on_message(&webview, tab, &text.to_string());
+                    return;
+                }
                 let Ok(msg) = serde_json::from_str::<TabScriptMsg>(&text.to_string()) else { return };
                 let name = message.name().to_string();
                 if name == "atlasInternal" {
@@ -436,6 +440,8 @@ fn with_shared<R>(f: impl FnOnce(&Shared) -> R) -> R {
                     &WKContentWorld::pageWorld(mtm),
                     &ns("atlasInternal"),
                 );
+                content.addScriptMessageHandler_contentWorld_name(ProtocolObject::from_ref(&*delegate), &WKContentWorld::pageWorld(mtm), &ns("atlasNotify"));
+                crate::notify::install(&content, mtm);
                 let _: () = msg_send![&*objc2_app_kit::NSApplication::sharedApplication(mtm), addObserver: &*delegate, forKeyPath: &*ns("effectiveAppearance"), options: 0usize, context: std::ptr::null_mut::<c_void>()];
             }
             Shared { delegate, content, scheme: SchemeHandler::new(mtm), stores: RefCell::new(HashMap::new()) }

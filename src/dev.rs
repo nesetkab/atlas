@@ -218,6 +218,8 @@ pub fn poll(app: &mut App) {
             if let Some(bw) = target {
                 bw.chrome.eval_js(js);
             }
+        } else if let (Some(choice), Some(w)) = (v["promptChoice"].as_u64(), win) {
+            crate::prompt::finish(app, w, Some(choice as usize));
         } else if let Some(js) = v["tabEval"].as_str() {
             crate::content::dev_eval(app, v["tab"].as_u64().or(app.active_tab(win)), js, v["out"].as_str().map(String::from), v["world"].as_str() == Some("page"));
         } else if let Some(out) = v["windowId"].as_str() {

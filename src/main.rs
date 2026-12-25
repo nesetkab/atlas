@@ -23,6 +23,7 @@ mod hud;
 mod memory;
 mod menu;
 mod minip;
+mod notify;
 mod mru;
 mod onboard;
 mod pages;

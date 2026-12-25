@@ -158,6 +158,7 @@ pub fn settings_state(app: &App) -> Value {
         "isDefault": is_default_browser(),
         "arc": crate::import::arc_sidebar_path().exists(),
         "searchApp": crate::searchimport::available(),
+        "notifications": crate::notify::sites(),
     })
 }
 
@@ -167,6 +168,12 @@ fn settings_op(app: &mut App, tab: Id, op: &str, p: &Value) {
     }
     match op {
         "get" => send(app, tab, settings_state(app)),
+        "notifyForget" => {
+            if let Some(origin) = p["origin"].as_str() {
+                crate::notify::forget(origin, app.mtm);
+            }
+            broadcast(app, "atlas://settings", settings_state(app));
+        }
         "set" => {
             let Some(key) = p["key"].as_str() else { return };
             let mut v = serde_json::to_value(&app.session.settings).unwrap_or_default();

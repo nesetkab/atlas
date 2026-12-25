@@ -197,6 +197,10 @@ kbd + kbd { margin-left: 4px; }
             </div>
           </div>
         </div>
+        <div id="notify-wrap" hidden>
+          <h3 style="margin:22px 0 0;font-size:13px;font-weight:600">Notifications</h3>
+          <div class="group" id="notify-list"></div>
+        </div>
       </section>
 
       <section id="passwords" data-icon="key" data-name="Passwords">
@@ -419,6 +423,9 @@ on('settings', (m) => {
   if ($('#import-search').textContent !== 'Done') $('#import-search').disabled = !m.searchApp;
   $('#search-desc').textContent = m.searchApp ? 'Brings over your logins, cookies, history, pinned tabs and folders.' : "Search's data wasn't found on this Mac.";
   $('#version').textContent = `Version ${m.version}`;
+  const sites = m.notifications || [];
+  $('#notify-wrap').hidden = !sites.length;
+  $('#notify-list').innerHTML = sites.map(([origin, on]) => `<div class="item pw-never-row" data-k="notifications site ${esc(origin)}"><div class="text"><div class="label">${esc(origin.replace(/^https?:\/\//, ''))}</div><div class="desc">${on ? 'Allowed' : 'Blocked'}</div></div><button class="btn ghost" data-notify="${esc(origin)}">Remove</button></div>`).join('');
   filter();
   if (!st.ready) {
     st.ready = true;
@@ -557,6 +564,11 @@ $('#pw-list').addEventListener('submit', (e) => {
 
 $('#pw-list').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && e.target.closest('.pw-form')) pwClose();
+});
+
+$('#notify-list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-notify]');
+  if (b) send('notifyForget', { origin: b.dataset.notify });
 });
 
 $('#pw-never').addEventListener('click', (e) => {
