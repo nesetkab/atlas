@@ -48,8 +48,24 @@ pub fn host_of(url: &str) -> &str {
     host.strip_prefix("www.").unwrap_or(host)
 }
 
+const FILE_EXTENSIONS: &[&str] = &[
+    "js", "mjs", "cjs", "jsx", "ts", "tsx", "html", "htm", "css", "scss", "json", "txt", "yml", "yaml", "toml", "lock", "exe", "dll", "dmg", "png", "jpg", "jpeg",
+    "gif", "svg", "webp", "heic", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "cpp", "hpp", "php", "vue", "sql", "ini", "cfg", "conf", "tmp", "tar",
+];
+
+fn scheme_url(s: &str) -> bool {
+    let Some((scheme, rest)) = s.split_once("://") else { return false };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        && !host.contains(char::is_whitespace)
+}
+
 pub fn looks_like_url(input: &str) -> bool {
     let s = input.trim();
+    if scheme_url(s) {
+        return true;
+    }
     if s.contains(char::is_whitespace) {
         return false;
     }
@@ -65,7 +81,9 @@ pub fn looks_like_url(input: &str) -> bool {
         return true;
     }
     match host.rsplit_once('.') {
-        Some((name, tld)) => !name.is_empty() && tld.len() >= 2 && tld.chars().all(|c| c.is_ascii_alphabetic()),
+        Some((name, tld)) => {
+            !name.is_empty() && tld.len() >= 2 && tld.chars().all(|c| c.is_ascii_alphabetic()) && (s.len() > host.len() || !FILE_EXTENSIONS.contains(&tld.to_ascii_lowercase().as_str()))
+        }
         None => false,
     }
 }
@@ -85,7 +103,9 @@ pub fn percent_encode(s: &str) -> String {
 pub fn resolve_input(input: &str, search_template: &str) -> String {
     let s = input.trim();
     if looks_like_url(s) {
-        if s.contains("://") || s.starts_with("about:") || s.starts_with("data:") || s.starts_with("atlas:") {
+        if scheme_url(s) {
+            s.chars().filter(|c| !matches!(c, '\n' | '\r' | '\t')).collect::<String>().replace(' ', "%20")
+        } else if s.contains("://") || s.starts_with("about:") || s.starts_with("data:") || s.starts_with("atlas:") {
             s.to_string()
         } else if s.starts_with("localhost") || s.split(['/', ':']).next().is_some_and(|h| h.parse::<std::net::Ipv4Addr>().is_ok()) {
             format!("http://{s}")
@@ -128,6 +148,12 @@ mod tests {
         assert!(!looks_like_url("hello world"));
         assert!(!looks_like_url("rust"));
         assert!(!looks_like_url("v1.2"));
+        assert!(!looks_like_url("node.js"));
+        assert!(!looks_like_url("index.html"));
+        assert!(looks_like_url("nodejs.org"));
+        assert!(looks_like_url("example.com:8080"));
+        assert!(!looks_like_url("what is https://x.com"));
+        assert_eq!(resolve_input("https://x.com/a b?q=c d", "x"), "https://x.com/a%20b?q=c%20d");
         assert_eq!(resolve_input("rust lang", "https://s/?q=%s"), "https://s/?q=rust+lang");
         assert_eq!(resolve_input("arc.net", "x"), "https://arc.net");
         assert_eq!(host_of("https://www.google.com/search?q=1"), "google.com");

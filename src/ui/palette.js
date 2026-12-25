@@ -78,12 +78,16 @@ function score(text, q) {
   return j === q.length ? 0.5 : 0;
 }
 
+const PALETTE_FILE_EXTS = new Set('js mjs cjs jsx ts tsx html htm css scss json txt yml yaml toml lock exe dll dmg png jpg jpeg gif svg webp heic pdf doc docx xls xlsx ppt pptx csv cpp hpp php vue sql ini cfg conf tmp tar'.split(' '));
+
 function looksLikeUrl(s) {
   s = s.trim();
+  if (/^[a-z][a-z0-9+.-]*:\/\/[^/?#\s]*([/?#].*)?$/is.test(s)) return true;
   if (/\s/.test(s)) return false;
-  if (/^[a-z]+:\/\//i.test(s) || /^(about|atlas|data):/i.test(s) || /^localhost/.test(s)) return true;
+  if (/^(about|atlas|data):/i.test(s) || /^localhost/.test(s)) return true;
   if (/^\d{1,3}(\.\d{1,3}){3}([:/?#].*)?$/.test(s)) return true;
-  return /^[^/?#\s]+\.[a-z]{2,}([:/?#].*)?$/i.test(s);
+  const m = s.match(/^[^/?#\s]+\.([a-z]{2,})([:/?#].*)?$/i);
+  return !!m && (!!m[2] || !PALETTE_FILE_EXTS.has(m[1].toLowerCase()));
 }
 
 function bareUrl(url) {
