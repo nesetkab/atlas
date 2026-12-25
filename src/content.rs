@@ -9,6 +9,9 @@ use objc2_app_kit::{NSPrintInfo, NSPrintingPaginationMode};
 use objc2_foundation::{NSError, NSNumber, NSString};
 use objc2_web_kit::{WKContentWorld, WKWebView};
 use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 const READER_JS: &str = include_str!("ui/reader.js");
 const ERROR_HTML: &str = include_str!("ui/pages/error.html");
@@ -369,8 +372,13 @@ pub fn on_tab(app: &mut App, tab: Id, ev: &TabEvent) -> bool {
             let visible = app.windows.iter().any(|w| w.visible_tabs().contains(&tab));
             if visible {
                 let url = app.session.tabs.get(&tab).map(|t| t.url.clone()).unwrap_or_default();
+                let again = RECENT_CRASH.with(|c| c.borrow_mut().insert(tab, Instant::now())).is_some_and(|t| t.elapsed() < Duration::from_secs(30));
                 if let Some(wv) = webview(app, tab) {
-                    show_error(&wv, &url, CRASH, "");
+                    if again || url.is_empty() {
+                        show_error(&wv, &url, CRASH, "");
+                    } else {
+                        unsafe { wv.reload() };
+                    }
                 }
             } else {
                 app.unload_tab(tab);
@@ -387,6 +395,10 @@ pub fn on_tab(app: &mut App, tab: Id, ev: &TabEvent) -> bool {
 }
 
 const CRASH: isize = isize::MIN;
+
+thread_local! {
+    static RECENT_CRASH: RefCell<HashMap<Id, Instant>> = RefCell::new(HashMap::new());
+}
 
 const ICON_OFFLINE: &str = r#"<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5 12.9a10 10 0 0 1 4.2-2.6"/><path d="M14.8 10.3A10 10 0 0 1 19 12.9"/><path d="M2 9.3a15 15 0 0 1 4.2-2.7"/><path d="M10.7 5.1A15 15 0 0 1 22 9.3"/><circle cx="12" cy="20" r=".6" fill="currentColor"/></svg>"#;
 const ICON_PAGE: &str = r#"<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>"#;

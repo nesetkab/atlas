@@ -228,6 +228,14 @@ pub fn poll(app: &mut App) {
             let _ = std::fs::write(out, id.to_string());
         } else if v["quit"].as_bool() == Some(true) {
             crate::quit::quit(app.mtm);
+        } else if let Some(out) = v["webPid"].as_str() {
+            let tab = app.active_tab(app.target_window());
+            if let Some(wv) = tab.and_then(|t| app.runtime.get(&t)).and_then(|rt| rt.webview.clone()) {
+                if wv.respondsToSelector(objc2::sel!(_webProcessIdentifier)) {
+                    let pid: i32 = unsafe { objc2::msg_send![&*wv, _webProcessIdentifier] };
+                    let _ = std::fs::write(out, pid.to_string());
+                }
+            }
         } else if let Some(out) = v["shot"].as_str() {
             shot(app, &v, out);
         } else if let Some(out) = v["hit"].as_str() {
