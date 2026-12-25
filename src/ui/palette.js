@@ -157,7 +157,35 @@ function paletteConvert(src) {
   return `${out.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${label}`;
 }
 
+const PALETTE_ZONES = { est: 'America/New_York', edt: 'America/New_York', et: 'America/New_York', eastern: 'America/New_York', cst: 'America/Chicago', cdt: 'America/Chicago', ct: 'America/Chicago', mst: 'America/Denver', mdt: 'America/Denver', pst: 'America/Los_Angeles', pdt: 'America/Los_Angeles', pt: 'America/Los_Angeles', pacific: 'America/Los_Angeles', gmt: 'Europe/London', bst: 'Europe/London', uk: 'Europe/London', cet: 'Europe/Paris', cest: 'Europe/Paris', ist: 'Asia/Kolkata', jst: 'Asia/Tokyo', kst: 'Asia/Seoul', aest: 'Australia/Sydney', utc: 'UTC', trt: 'Europe/Istanbul' };
+
+function paletteZoneOffset(zone, date) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(date);
+  const get = (t) => Number(parts.find((p) => p.type === t).value);
+  return (Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute')) - date.getTime()) / 60000;
+}
+
+function paletteZoneConvert(src) {
+  const m = src.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+([a-z]{2,8})\s+(?:to|in)\s+([a-z]{2,8})$/i);
+  if (!m) return null;
+  const from = PALETTE_ZONES[m[4].toLowerCase()];
+  const to = PALETTE_ZONES[m[5].toLowerCase()];
+  let hour = Number(m[1]);
+  const minute = Number(m[2] || 0);
+  if (!from || !to || hour > 23 || minute > 59) return null;
+  const mer = (m[3] || '').toLowerCase();
+  if (mer === 'pm' && hour < 12) hour += 12;
+  if (mer === 'am' && hour === 12) hour = 0;
+  const now = new Date();
+  const guess = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hour, minute));
+  const instant = new Date(guess.getTime() - paletteZoneOffset(from, guess) * 60000);
+  const time = instant.toLocaleTimeString('en-US', { timeZone: to, hour: 'numeric', minute: '2-digit' });
+  return { time: `${time} ${m[5].toUpperCase()}`, zone: `${m[1]}${m[2] ? ':' + m[2] : ''}${mer ? ' ' + mer : ''} ${m[4].toUpperCase()}` };
+}
+
 function paletteTime(src) {
+  const converted = paletteZoneConvert(src);
+  if (converted) return converted;
   const m = src.trim().match(/^(?:time|clock)\s+(?:in|at)\s+([a-z .'-]{2,40})$/i);
   if (!m) return null;
   const want = m[1].trim().toLowerCase().replace(/\s+/g, '_');
