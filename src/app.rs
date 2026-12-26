@@ -1374,7 +1374,7 @@ impl App {
                 let w = self.open_window(WindowKind::Normal, self.session.main_space());
                 self.send_to(w, json!({ "type": "palette", "mode": "private" }));
                 self.set_overlay(w, true);
-            } else if matches!(name, "littleArc" | "openFile" | "toggleLittle" | "quit") {
+            } else if matches!(name, "littleArc" | "openFile" | "toggleLittle" | "quit" | "setDefaultBrowser") {
                 crate::features::command(self, None, name, arg);
             } else if matches!(name, "reopenClosed" | "settings" | "shortcuts" | "history" | "downloads" | "archive" | "newNote") {
                 let w = self.open_window(WindowKind::Normal, self.session.main_space());
