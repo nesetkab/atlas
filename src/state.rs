@@ -443,6 +443,15 @@ impl Session {
         out
     }
 
+    pub fn last_used(&self, space: Id, skip: &std::collections::HashSet<Id>) -> Option<Id> {
+        self.space_tabs(space)
+            .into_iter()
+            .filter(|t| !skip.contains(t))
+            .filter_map(|t| self.tabs.get(&t).filter(|d| d.last_active > d.created).map(|d| (d.last_active, t)))
+            .max()
+            .map(|(_, t)| t)
+    }
+
     pub fn space_tab_order(&self, space: Id) -> Vec<Id> {
         let mut out = self.favorites.clone();
         if let Some(s) = self.space(space) {
@@ -625,6 +634,27 @@ mod tests {
         assert!(!json.contains("secret.com"));
         let full = serde_json::to_string(&s).unwrap();
         assert!(!full.contains("\"private\""));
+    }
+
+    #[test]
+    fn last_used_skips_tabs_never_viewed() {
+        let mut s = Session::default();
+        s.repair();
+        let space = s.spaces[0].id;
+        let viewed = s.new_tab("https://a.com");
+        let background = s.new_tab("https://b.com");
+        let shown = s.new_tab("https://c.com");
+        for t in [viewed, background, shown] {
+            s.attach(t, &Location::Unpinned { space, index: 0 });
+        }
+        s.tabs.get_mut(&viewed).unwrap().last_active += 10;
+        s.tabs.get_mut(&shown).unwrap().last_active += 20;
+        s.tabs.get_mut(&background).unwrap().created += 30;
+        s.tabs.get_mut(&background).unwrap().last_active += 30;
+        let skip: std::collections::HashSet<Id> = [shown].into_iter().collect();
+        assert_eq!(s.last_used(space, &skip), Some(viewed));
+        let skip: std::collections::HashSet<Id> = [shown, viewed].into_iter().collect();
+        assert_eq!(s.last_used(space, &skip), None);
     }
 
     #[test]
