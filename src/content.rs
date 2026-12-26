@@ -305,18 +305,17 @@ fn print(app: &App, win: Id, tab: Id) {
 fn clear_site_data(app: &App, win: Id, tab: Id) {
     let Some(wv) = webview(app, tab) else { return };
     let Some(url) = app.session.tabs.get(&tab).map(|t| t.url.clone()).filter(|u| u.starts_with("http")) else { return };
-    let host = host_of(&url).split(':').next().unwrap_or("").to_string();
-    let parts: Vec<&str> = host.split('.').collect();
-    let site = if parts.len() > 2 { parts[parts.len() - 2..].join(".") } else { host.clone() };
+    let host = crate::util::nsurl(&url).and_then(|u| u.host()).map(|h| h.to_string().to_lowercase()).unwrap_or_default();
     let mtm = app.mtm;
     let store = unsafe { wv.configuration().websiteDataStore() };
     let types = unsafe { objc2_web_kit::WKWebsiteDataStore::allWebsiteDataTypes(mtm) };
     let (s2, t2) = (store.clone(), types.clone());
     let block = RcBlock::new(move |records: std::ptr::NonNull<NSArray<objc2_web_kit::WKWebsiteDataRecord>>| {
         let records = unsafe { records.as_ref() };
+        let owns = |name: &str| host == name || host.ends_with(&format!(".{name}"));
+        let site = records.iter().map(|r| unsafe { r.displayName() }.to_string()).filter(|n| owns(n)).max_by_key(|n| n.len()).unwrap_or_else(|| host.clone());
         let matching: Vec<_> = records.iter().filter(|r| unsafe { r.displayName() }.to_string() == site).collect();
         let list = NSArray::from_retained_slice(&matching);
-        let site = site.clone();
         let wv = wv.clone();
         let done = RcBlock::new(move || {
             unsafe { wv.reload() };
