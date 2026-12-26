@@ -2,7 +2,7 @@ use crate::app::{dispatch, App, Event};
 use crate::state::{find_folder, find_folder_mut, Folder, Id, Node};
 use crate::util::{now_ms, nsurl, on_main};
 use block2::RcBlock;
-use objc2_foundation::{NSData, NSError, NSHTTPURLResponse, NSMutableURLRequest, NSURLResponse, NSURLSession};
+use objc2_foundation::{NSData, NSError, NSHTTPURLResponse, NSMutableURLRequest, NSURLRequestCachePolicy, NSURLResponse, NSURLSession};
 
 const MAX_ITEMS: usize = 15;
 const REFRESH_MS: u64 = 30 * 60 * 1000;
@@ -222,6 +222,7 @@ fn fetch(folder: Id, feed: String) {
     let Some(u) = nsurl(&feed) else { return };
     let request = NSMutableURLRequest::requestWithURL(&u);
     request.setTimeoutInterval(20.0);
+    request.setCachePolicy(NSURLRequestCachePolicy::ReloadIgnoringLocalCacheData);
     let handler = RcBlock::new(move |data: *mut NSData, resp: *mut NSURLResponse, err: *mut NSError| {
         let status = unsafe { resp.as_ref() }.and_then(|r| r.downcast_ref::<NSHTTPURLResponse>()).map_or(0, |r| r.statusCode());
         let body = unsafe { data.as_ref() }.filter(|_| err.is_null() && (200..300).contains(&status)).map(|d| String::from_utf8_lossy(&d.to_vec()).into_owned());
