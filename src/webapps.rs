@@ -106,8 +106,7 @@ fn tile(bytes: &[u8]) -> Option<Vec<u8>> {
     NSColor::whiteColor().setFill();
     path.fill();
     path.addClip();
-    let src = source.size();
-    let full = src.width >= 120.0 && src.height >= 120.0;
+    let full = big_enough(bytes);
     let side = if full { size - inset * 2.0 } else { (size - inset * 2.0) * 0.6 };
     let target = NSRect::new(NSPoint::new((size - side) / 2.0, (size - side) / 2.0), NSSize::new(side, side));
     source.drawInRect_fromRect_operation_fraction(target, NSRect::ZERO, NSCompositingOperation::SourceOver, 1.0);
@@ -163,19 +162,22 @@ fn get(url: &str, done: impl Fn(Option<Vec<u8>>, String) + 'static) {
 
 fn big_enough(bytes: &[u8]) -> bool {
     use objc2::AnyThread;
-    objc2_app_kit::NSImage::initWithData(objc2_app_kit::NSImage::alloc(), &NSData::with_bytes(bytes)).is_some_and(|i| i.size().width >= 120.0)
+    let Some(image) = objc2_app_kit::NSImage::initWithData(objc2_app_kit::NSImage::alloc(), &NSData::with_bytes(bytes)) else { return false };
+    let pixels = image.representations().iter().map(|r| r.pixelsWide().min(r.pixelsHigh())).max().unwrap_or(0) as f64;
+    let size = image.size();
+    pixels.max(size.width.min(size.height)) >= 120.0
 }
 
 fn install_icon(dir: PathBuf, bytes: Vec<u8>) {
     crate::util::on_main(Box::new(move || {
-        let bytes = tile(&bytes).unwrap_or(bytes);
+        let Some(bytes) = tile(&bytes) else { return };
         std::thread::spawn(move || {
             let png = dir.join("Contents/Resources/icon-source.png");
             let icns = dir.join("Contents/Resources/icon.icns");
             if std::fs::write(&png, bytes).is_ok() && make_icon(&png, &icns) {
-                let _ = std::fs::remove_file(&png);
                 let _ = std::process::Command::new("/usr/bin/touch").arg(&dir).status();
             }
+            let _ = std::fs::remove_file(&png);
         });
     }));
 }
