@@ -198,7 +198,7 @@ pub fn open(app: &mut App, win: Id) {
         with_bar(win, |bar| {
             raise(w, &bar.view);
             if !was_open {
-                crate::hud::rise(&bar.view, -6.0, 0.18);
+                crate::hud::rise(&bar.view, -6.0, crate::hud::BASE);
             }
             w.window.makeFirstResponder(Some(&bar.field));
             unsafe { bar.field.selectText(None) };
@@ -323,8 +323,8 @@ pub fn close(app: &mut App, win: Id, refocus: bool) {
         let t = b.tab.take();
         if b.open {
             b.open = false;
-            crate::hud::fade(&b.view, 0.0, 0.12);
-            crate::hud::after(0.13, move || {
+            crate::hud::fade(&b.view, 0.0, crate::hud::FAST);
+            crate::hud::after(crate::hud::FAST + 0.01, move || {
                 with_bar(win, |b| {
                     if !b.open {
                         b.view.setHidden(true);

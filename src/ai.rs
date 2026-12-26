@@ -261,9 +261,9 @@ pub fn close(app: &mut App, win: Id) {
         p.seq += 1;
         stop(p.child.take());
         p.history.clear();
-        crate::hud::fade(&p.view, 0.0, 0.12);
+        crate::hud::fade(&p.view, 0.0, crate::hud::FAST);
         let view = p.view.clone();
-        crate::hud::after(0.13, move || view.setHidden(true));
+        crate::hud::after(crate::hud::FAST + 0.01, move || view.setHidden(true));
     });
     if let Some(w) = app.window(win) {
         w.focus_content();

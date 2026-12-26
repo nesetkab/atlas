@@ -130,7 +130,7 @@ pub fn show(app: &mut App, win: Id, tab: Id, spec: Spec, on: impl FnOnce(&mut Ap
     if let Some(w) = app.window(win) {
         raise(w, &view);
     }
-    crate::hud::fade(&view, 1.0, 0.18);
+    crate::hud::fade(&view, 1.0, crate::hud::BASE);
 }
 
 pub fn finish(app: &mut App, win: Id, choice: Option<usize>) {

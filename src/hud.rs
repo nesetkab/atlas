@@ -8,7 +8,7 @@ use objc2::runtime::NSObjectProtocol;
 use objc2::{define_class, msg_send, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSAnimatablePropertyContainer, NSAnimationContext, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSBezierPath, NSColor,
-    NSFont, NSFontWeightMedium, NSFontWeightRegular, NSLineBreakMode, NSTextField, NSView, NSWindowOrderingMode,
+    NSFont, NSFontWeightMedium, NSFontWeightRegular, NSLineBreakMode, NSTextField, NSView, NSWindowOrderingMode, NSWorkspace,
 };
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize};
 use objc2_quartz_core::CAMediaTimingFunction;
@@ -139,26 +139,38 @@ pub fn raise(w: &BrowserWindow, view: &NSView) {
     }
 }
 
-pub fn rise(view: &NSView, dy: f64, duration: f64) {
-    let to = view.frame().origin;
-    view.setAlphaValue(0.0);
-    view.setFrameOrigin(NSPoint::new(to.x, to.y + dy));
+pub const SNAP: f64 = 0.08;
+pub const FAST: f64 = 0.12;
+pub const BASE: f64 = 0.18;
+
+pub fn reduce_motion() -> bool {
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+pub fn animate(duration: f64, changes: impl Fn()) {
     let block = RcBlock::new(|ctx: NonNull<NSAnimationContext>| {
         let ctx = unsafe { ctx.as_ref() };
         ctx.setDuration(duration);
         ctx.setTimingFunction(Some(&CAMediaTimingFunction::functionWithControlPoints(0.2, 0.8, 0.2, 1.0)));
-        view.animator().setAlphaValue(1.0);
-        view.animator().setFrameOrigin(to);
+        changes();
     });
     NSAnimationContext::runAnimationGroup(&block);
 }
 
-pub fn fade(view: &NSView, to: f64, duration: f64) {
-    let block = RcBlock::new(|ctx: NonNull<NSAnimationContext>| {
-        unsafe { ctx.as_ref() }.setDuration(duration);
-        view.animator().setAlphaValue(to);
+pub fn rise(view: &NSView, dy: f64, duration: f64) {
+    let to = view.frame().origin;
+    view.setAlphaValue(0.0);
+    if !reduce_motion() {
+        view.setFrameOrigin(NSPoint::new(to.x, to.y + dy));
+    }
+    animate(duration, || {
+        view.animator().setAlphaValue(1.0);
+        view.animator().setFrameOrigin(to);
     });
-    NSAnimationContext::runAnimationGroup(&block);
+}
+
+pub fn fade(view: &NSView, to: f64, duration: f64) {
+    animate(duration, || view.animator().setAlphaValue(to));
 }
 
 struct Hud {
@@ -243,7 +255,7 @@ fn show_bubble(w: &BrowserWindow, hud: &mut Hud, frame: NSRect, url: &str) {
         hud.bubble.setHidden(false);
     }
     hud.bubble.setNeedsDisplay(true);
-    fade(&hud.bubble, 1.0, 0.08);
+    fade(&hud.bubble, 1.0, SNAP);
 }
 
 fn hide_bubble(win: Id, hud: &mut Hud) {
@@ -255,7 +267,7 @@ fn hide_bubble(win: Id, hud: &mut Hud) {
     after(0.12, move || {
         HUDS.with(|h| {
             if let Some(hud) = h.borrow().get(&win).filter(|hud| hud.hover_gen == generation) {
-                fade(&hud.bubble, 0.0, 0.15);
+                fade(&hud.bubble, 0.0, FAST);
             }
         })
     });
@@ -291,14 +303,14 @@ pub fn toast_for(app: &App, win: Id, text: &str, seconds: f64) {
         hud.toast.setHidden(false);
         hud.toast.setNeedsDisplay(true);
         if hud.toast.alphaValue() < 0.05 {
-            rise(&hud.toast, 8.0, 0.2);
+            rise(&hud.toast, 8.0, BASE);
         } else {
-            fade(&hud.toast, 1.0, 0.15);
+            fade(&hud.toast, 1.0, FAST);
         }
         after(seconds, move || {
             HUDS.with(|h| {
                 if let Some(hud) = h.borrow().get(&win).filter(|hud| hud.toast_gen == generation) {
-                    fade(&hud.toast, 0.0, 0.25);
+                    fade(&hud.toast, 0.0, BASE);
                 }
             })
         });

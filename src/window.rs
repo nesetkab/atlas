@@ -8,7 +8,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{define_class, msg_send, AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAnimatablePropertyContainer, NSAppearanceCustomization, NSApplication, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath, NSButton, NSColor, NSCursor, NSEvent,
+    NSAppearanceCustomization, NSApplication, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath, NSButton, NSColor, NSCursor, NSEvent,
     NSTrackingArea, NSTrackingAreaOptions, NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowDelegate, NSWindowAnimationBehavior, NSWindowButton, NSWindowOrderingMode, NSWindowStyleMask,
     NSWindowTitleVisibility,
 };
@@ -521,7 +521,7 @@ impl BrowserWindow {
                 self.root.addSubview_positioned_relativeTo(wv, NSWindowOrderingMode::Above, Some(&self.chrome));
                 if staying && frames.len() > 1 {
                     wv.setAlphaValue(0.0);
-                    crate::hud::fade(wv, 1.0, 0.2);
+                    crate::hud::fade(wv, 1.0, crate::hud::BASE);
                 }
             }
             follow_system(wv);
@@ -700,7 +700,7 @@ impl BrowserWindow {
             if b.isHidden() {
                 b.setAlphaValue(0.0);
                 b.setHidden(false);
-                b.animator().setAlphaValue(1.0);
+                crate::hud::fade(b, 1.0, crate::hud::BASE);
             }
         }
     }

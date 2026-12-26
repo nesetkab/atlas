@@ -7,7 +7,7 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAnimationContext, NSAnimatablePropertyContainer, NSApplication, NSBezelStyle,
+    NSAnimatablePropertyContainer, NSApplication, NSBezelStyle,
     NSBezierPath, NSButton, NSCellImagePosition, NSColor, NSEvent, NSEventMask, NSEventModifierFlags, NSFont, NSFontWeightMedium,
     NSImage, NSImageSymbolConfiguration, NSLineBreakMode, NSScreen, NSTextField, NSView, NSWorkspace,
 };
@@ -229,14 +229,14 @@ impl Peek {
         self.backdrop.setAlphaValue(0.0);
         self.card.setAlphaValue(0.0);
         let frame = self.card.frame();
-        self.card.setFrameOrigin(NSPoint::new(frame.origin.x, frame.origin.y + 14.0));
-        NSAnimationContext::beginGrouping();
-        let ctx = NSAnimationContext::currentContext();
-        ctx.setDuration(0.18);
-        self.backdrop.animator().setAlphaValue(1.0);
-        self.card.animator().setAlphaValue(1.0);
-        self.card.animator().setFrameOrigin(frame.origin);
-        NSAnimationContext::endGrouping();
+        if !crate::hud::reduce_motion() {
+            self.card.setFrameOrigin(NSPoint::new(frame.origin.x, frame.origin.y + 14.0));
+        }
+        crate::hud::animate(crate::hud::BASE, || {
+            self.backdrop.animator().setAlphaValue(1.0);
+            self.card.animator().setAlphaValue(1.0);
+            self.card.animator().setFrameOrigin(frame.origin);
+        });
     }
 
     fn remove(&self) {
