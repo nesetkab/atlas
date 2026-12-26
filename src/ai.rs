@@ -214,10 +214,31 @@ pub fn pretty(text: &str) -> String {
 }
 
 fn show_text(panel: &mut Panel, text: &str, dim: bool) {
-    panel.text.setString(&ns(&pretty(text)));
+    let shown = pretty(text);
+    panel.text.setString(&ns(&shown));
     let color = if dim { NSColor::secondaryLabelColor() } else { NSColor::labelColor() };
     panel.text.setTextColor(Some(&color));
+    indent_bullets(&panel.text, &shown);
     resize(panel);
+}
+
+fn indent_bullets(view: &NSTextView, shown: &str) {
+    let Some(storage) = (unsafe { view.textStorage() }) else { return };
+    let font = NSFont::systemFontOfSize(13.0);
+    let key = unsafe { objc2_app_kit::NSFontAttributeName };
+    let attrs = objc2_foundation::NSDictionary::<objc2_foundation::NSString, AnyObject>::from_slices(&[key], &[font.as_ref()]);
+    let size: NSSize = unsafe { msg_send![&*ns("•  "), sizeWithAttributes: &*attrs] };
+    let style = objc2_app_kit::NSMutableParagraphStyle::new();
+    style.setHeadIndent(size.width.ceil());
+    let mut start = 0;
+    for line in shown.split('\n') {
+        let len = line.encode_utf16().count();
+        if line.starts_with("•  ") {
+            let range = objc2_foundation::NSRange::new(start, len);
+            unsafe { storage.addAttribute_value_range(objc2_app_kit::NSParagraphStyleAttributeName, &style, range) };
+        }
+        start += len + 1;
+    }
 }
 
 pub fn layout(app: &App, win: Id) {
