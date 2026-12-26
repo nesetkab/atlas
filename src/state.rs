@@ -191,21 +191,44 @@ impl Session {
     }
 
     pub fn load() -> Session {
-        Self::load_from_bytes(&std::fs::read(Self::path()).unwrap_or_default())
+        Self::load_at(&Self::path())
+    }
+
+    fn load_at(path: &std::path::Path) -> Session {
+        let bytes = std::fs::read(path).unwrap_or_default();
+        if let Some(s) = Self::parse(&bytes) {
+            return s;
+        }
+        if !bytes.is_empty() {
+            let _ = std::fs::rename(path, path.with_extension(format!("json.broken-{}", now_ms())));
+        }
+        Self::load_from_bytes(&std::fs::read(path.with_extension("json.bak")).unwrap_or_default())
+    }
+
+    fn parse(bytes: &[u8]) -> Option<Session> {
+        let mut s = serde_json::from_slice::<Session>(bytes).ok()?;
+        s.repair();
+        Some(s)
     }
 
     pub fn load_from_bytes(bytes: &[u8]) -> Session {
-        let mut s = serde_json::from_slice::<Session>(bytes).unwrap_or_default();
-        s.repair();
-        s
+        Self::parse(bytes).unwrap_or_else(|| {
+            let mut s = Session::default();
+            s.repair();
+            s
+        })
     }
 
     pub fn save(&self) {
-        let path = Self::path();
+        self.save_at(&Self::path());
+    }
+
+    fn save_at(&self, path: &std::path::Path) {
         let tmp = path.with_extension("json.tmp");
         if let Ok(bytes) = serde_json::to_vec(self) {
             if std::fs::write(&tmp, bytes).is_ok() {
-                let _ = std::fs::rename(&tmp, &path);
+                let _ = std::fs::rename(path, path.with_extension("json.bak"));
+                let _ = std::fs::rename(&tmp, path);
             }
         }
     }
@@ -602,6 +625,27 @@ mod tests {
         assert!(!json.contains("secret.com"));
         let full = serde_json::to_string(&s).unwrap();
         assert!(!full.contains("\"private\""));
+    }
+
+    #[test]
+    fn unreadable_session_is_kept_and_backup_used() {
+        let dir = std::env::temp_dir().join(format!("atlas-state-{}-{}", std::process::id(), now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("session.json");
+        let mut s = Session::load_at(&path);
+        let space = s.spaces[0].id;
+        let a = s.new_tab("https://a.com");
+        s.attach(a, &Location::Unpinned { space, index: 0 });
+        s.save_at(&path);
+        s.save_at(&path);
+        std::fs::write(&path, br#"{"spaces":[{"pinned":[{"kind":"future"}]}]}"#).unwrap();
+        let loaded = Session::load_at(&path);
+        assert_eq!(loaded.space(space).unwrap().unpinned, vec![a]);
+        let kept = std::fs::read_dir(&dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("session.json.broken-"));
+        assert!(kept);
+        std::fs::write(&path, b"").unwrap();
+        assert_eq!(Session::load_at(&path).space(space).unwrap().unpinned, vec![a]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
