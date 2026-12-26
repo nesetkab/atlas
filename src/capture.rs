@@ -4,7 +4,7 @@ use crate::util::ns;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::AllocAnyThread;
-use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeTIFF};
+use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSPasteboardTypePNG, NSPasteboardTypeTIFF};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSDate, NSDateFormatter, NSDictionary, NSError};
 use objc2_web_kit::{WKSnapshotConfiguration, WKWebView};
@@ -107,7 +107,7 @@ fn deliver(img: &NSImage) -> bool {
     let Some(rep) = NSBitmapImageRep::initWithData(NSBitmapImageRep::alloc(), &tiff) else { return false };
     let props: Retained<NSDictionary<_, objc2::runtime::AnyObject>> = NSDictionary::new();
     let Some(png) = (unsafe { rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &props) }) else { return false };
-    let pb = NSPasteboard::generalPasteboard();
+    let pb = crate::dev::pasteboard();
     pb.clearContents();
     unsafe {
         pb.setData_forType(Some(&png), NSPasteboardTypePNG);

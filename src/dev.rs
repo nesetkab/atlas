@@ -133,6 +133,14 @@ pub fn background() -> bool {
     std::env::var("ATLAS_BACKGROUND").is_ok()
 }
 
+pub fn pasteboard() -> objc2::rc::Retained<objc2_app_kit::NSPasteboard> {
+    if background() {
+        objc2_app_kit::NSPasteboard::pasteboardWithName(&crate::util::ns("dev.atlas.test"))
+    } else {
+        objc2_app_kit::NSPasteboard::generalPasteboard()
+    }
+}
+
 thread_local! {
     static SHOOTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
