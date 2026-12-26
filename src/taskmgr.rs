@@ -54,7 +54,7 @@ pub fn snapshot(app: &App) -> Value {
         let shown = app.windows.iter().any(|w| w.shown_tabs().contains(id));
         rows.push(json!({
             "id": id,
-            "title": if t.title.is_empty() { t.url.clone() } else { t.title.clone() },
+            "title": t.name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| if t.title.is_empty() { t.url.clone() } else { t.title.clone() }),
             "host": if t.url.starts_with("atlas:") { "Atlas" } else { crate::util::host_of(&t.url) },
             "mb": mb(bytes),
             "shared": bytes == 0 && pid.is_some(),
@@ -72,7 +72,7 @@ pub fn page_op(app: &mut App, tab: Id, op: &str, p: &Value) {
     match op {
         "get" => crate::pages::send_to_tab(app, tab, snapshot(app)),
         "sleep" => {
-            if let Some(id) = p["id"].as_u64() {
+            if let Some(id) = p["id"].as_u64().filter(|id| !app.windows.iter().any(|w| w.shown_tabs().contains(id))) {
                 app.unload_tab(id);
                 app.mark_full();
             }
