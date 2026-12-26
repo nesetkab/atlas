@@ -151,7 +151,10 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
         }
         "summarizePage" => crate::ai::ask(app, win, None),
         "tidyTitles" => crate::ai::tidy_titles(app, win),
-        "askPage" => crate::ai::ask(app, win, arg.as_str().filter(|q| !q.trim().is_empty()).map(String::from)),
+        "askPage" => match arg.as_str().filter(|q| !q.trim().is_empty()) {
+            Some(q) => crate::ai::ask(app, win, Some(q.to_string())),
+            None => crate::ai::open(app, win),
+        },
         "muteOthers" => {
             let keep = arg.as_u64().or(active);
             let playing: Vec<Id> = app.runtime.iter().filter(|(t, r)| Some(**t) != keep && r.audio && !r.muted).map(|(t, _)| *t).collect();

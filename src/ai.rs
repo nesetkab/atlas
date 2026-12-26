@@ -274,17 +274,37 @@ fn open_panel(app: &mut App, win: Id, tab: Id) -> bool {
     fresh
 }
 
-pub fn ask(app: &mut App, win: Id, question: Option<String>) {
-    let Some(tab) = app.active_tab(Some(win)) else { return };
+fn ready(app: &mut App, win: Id) -> Option<(bool, Retained<objc2_web_kit::WKWebView>)> {
+    let tab = app.active_tab(Some(win))?;
     let Some(wv) = app.runtime.get(&tab).and_then(|r| r.webview.clone()) else {
         crate::hud::toast(app, win, "Open a page first");
-        return;
+        return None;
     };
     if helper().is_none() {
         crate::hud::toast(app, win, "Page answers need the Atlas AI helper, which is missing from this build");
-        return;
+        return None;
     }
-    open_panel(app, win, tab);
+    Some((open_panel(app, win, tab), wv))
+}
+
+pub fn open(app: &mut App, win: Id) {
+    let Some((fresh, _)) = ready(app, win) else { return };
+    with_panel(win, |p| {
+        if fresh {
+            p.seq += 1;
+            stop(p.child.take());
+            p.answer.clear();
+            p.title.setStringValue(&ns("Ask About This Page"));
+            show_text(p, "Type a question and press Return.", true);
+        }
+        if let Some(w) = p.view.window() {
+            w.makeFirstResponder(Some(&p.field));
+        }
+    });
+}
+
+pub fn ask(app: &mut App, win: Id, question: Option<String>) {
+    let Some((_, wv)) = ready(app, win) else { return };
     let summary = question.is_none();
     let q = question.unwrap_or_default();
     let seq = with_panel(win, |p| {
