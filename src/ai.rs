@@ -107,6 +107,13 @@ fn with_panel<R>(win: Id, f: impl FnOnce(&mut Panel) -> R) -> Option<R> {
     PANELS.with(|p| p.borrow_mut().get_mut(&win).map(f))
 }
 
+fn stop(child: Option<Child>) {
+    if let Some(mut c) = child {
+        let _ = c.kill();
+        std::thread::spawn(move || c.wait());
+    }
+}
+
 fn helper() -> Option<std::path::PathBuf> {
     if let Ok(p) = std::env::var("ATLAS_AI_HELPER") {
         return Some(p.into());
@@ -231,9 +238,7 @@ pub fn close(app: &mut App, win: Id) {
     with_panel(win, |p| {
         p.open = false;
         p.seq += 1;
-        if let Some(mut c) = p.child.take() {
-            let _ = c.kill();
-        }
+        stop(p.child.take());
         p.history.clear();
         crate::hud::fade(&p.view, 0.0, 0.12);
         let view = p.view.clone();
@@ -284,9 +289,7 @@ pub fn ask(app: &mut App, win: Id, question: Option<String>) {
     let q = question.unwrap_or_default();
     let seq = with_panel(win, |p| {
         p.seq += 1;
-        if let Some(mut c) = p.child.take() {
-            let _ = c.kill();
-        }
+        stop(p.child.take());
         p.question = if summary { "Summarize this page".into() } else { q.clone() };
         p.answer.clear();
         p.title.setStringValue(&ns(if summary { "Summary" } else { &q }));
@@ -337,18 +340,25 @@ fn start(win: Id, seq: u64, page: Value, summary: bool, question: String) {
         });
     }
     let Some(stdout) = child.stdout.take() else { return };
-    with_panel(win, |p| {
-        if p.seq == seq {
-            p.child = Some(child);
-            p.page = page;
-            p.summary = summary;
-            show_text(p, "Thinking…", true);
+    let stale = with_panel(win, |p| {
+        if p.seq != seq {
+            return Some(child);
         }
+        p.child = Some(child);
+        p.page = page;
+        p.summary = summary;
+        show_text(p, "Thinking…", true);
+        None
     });
+    if let Some(Some(stale)) = stale {
+        stop(Some(stale));
+        return;
+    }
     std::thread::spawn(move || {
         for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
             on_main(Box::new(move || deliver(win, seq, &line)));
         }
+        on_main(Box::new(move || deliver(win, seq, r#"{"end":true}"#)));
     });
 }
 
@@ -358,12 +368,21 @@ fn deliver(win: Id, seq: u64, line: &str) {
         if p.seq != seq || !p.open {
             return None;
         }
+        if msg["end"].as_bool() == Some(true) {
+            if p.child.is_some() {
+                stop(p.child.take());
+                if p.answer.trim().is_empty() {
+                    show_text(p, "The on-device model stopped before answering.", true);
+                }
+            }
+            return None;
+        }
         if let Some(d) = msg["delta"].as_str() {
             p.answer.push_str(d);
         } else if let Some(r) = msg["replace"].as_str() {
             p.answer = r.to_string();
         } else if let Some(e) = msg["error"].as_str() {
-            p.child = None;
+            stop(p.child.take());
             let text = p.page["text"].as_str().unwrap_or("");
             let len = text.chars().count();
             if msg["tooLong"].as_bool() == Some(true) && p.answer.is_empty() && len > 600 {
@@ -375,7 +394,7 @@ fn deliver(win: Id, seq: u64, line: &str) {
             return None;
         }
         if msg["done"].as_bool() == Some(true) {
-            p.child = None;
+            stop(p.child.take());
             let entry = (p.question.clone(), p.answer.trim().to_string());
             p.history.push(entry);
         }
