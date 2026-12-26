@@ -59,16 +59,33 @@
     const t = S.data.tabs?.[S.win.active] || {};
     const h = host(t.url);
     const secure = (t.url || '').startsWith('https:');
-    const loading = !!t.loading;
-    const progress = loading ? Math.max(8, (t.progress || 0) * 100) : 0;
     const onTop = !!S.win.onTop;
-    const sig = [k, h, secure, t.back, t.forward, loading, Math.round(progress), onTop].join('|');
-    if (sig === barSig) return;
-    barSig = sig;
-    if (k === 'popup') {
-      bar.innerHTML = `<div class="vbar-title" data-drag>${secure ? VI.lock : ''}<span>${esc(h || 'Loading…')}</span></div>` +
-        `<div class="vbar-progress${loading ? ' on' : ''}" style="width:${progress}%"></div>`;
+    const sig = [k, h, secure, t.back, t.forward, onTop].join('|');
+    if (sig !== barSig) {
+      barSig = sig;
+      buildBar(k, t, h, secure, onTop);
       sendDragRects();
+    }
+    renderProgress(t);
+  }
+
+  function renderProgress(t) {
+    const el = bar.querySelector('.vbar-progress');
+    if (!el) return;
+    const loading = !!t.loading;
+    if (loading && !el.classList.contains('on')) {
+      el.style.transition = 'none';
+      el.style.width = '0%';
+      el.offsetWidth;
+      el.style.transition = '';
+    }
+    el.classList.toggle('on', loading);
+    el.style.width = (loading ? Math.max(8, (t.progress || 0) * 100) : 100) + '%';
+  }
+
+  function buildBar(k, t, h, secure, onTop) {
+    if (k === 'popup') {
+      bar.innerHTML = `<div class="vbar-title" data-drag>${secure ? VI.lock : ''}<span>${esc(h || 'Loading…')}</span></div><div class="vbar-progress"></div>`;
       return;
     }
     bar.innerHTML =
@@ -81,8 +98,7 @@
       `<button class="vbtn${onTop ? ' on' : ''}" data-vcmd="toggleOnTop" title="${onTop ? 'Stop keeping on top' : 'Keep on top of other windows'}">${VI.pin}</button>` +
       `<button class="vbar-open" data-vui="littleToMain" title="Move to the main window (⌘O)"${t.url ? '' : ' disabled'}>${VI.expand}<span>Open in Atlas</span></button>` +
       `<button class="vbtn" data-vcmd="closeWindow" title="Close (⌘W)">${VI.close}</button>` +
-      `<div class="vbar-progress${loading ? ' on' : ''}" style="width:${progress}%"></div>`;
-    sendDragRects();
+      `<div class="vbar-progress"></div>`;
   }
 
   function maybePrompt() {
