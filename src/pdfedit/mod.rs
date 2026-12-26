@@ -132,10 +132,11 @@ fn follow_link(app: &mut App, tab: Id, url: &str, new_tab: bool) {
         dispatch(Event::Tab { tab, ev: TabEvent::OpenUrl { url: url.to_string(), foreground: false } });
         return;
     }
-    if url.starts_with("http") || url.starts_with("file:") {
+    let page = app.session.tabs.get(&tab).map(|t| t.url.clone()).unwrap_or_default();
+    if url.starts_with("http") || (url.starts_with("file:") && page.starts_with("file:")) {
         app.navigate(tab, url);
-    } else if let Some(u) = crate::util::nsurl(url) {
-        objc2_app_kit::NSWorkspace::sharedWorkspace().openURL(&u);
+    } else if !url.starts_with("file:") {
+        crate::applinks::open(app, tab, &page, url, true);
     }
 }
 
