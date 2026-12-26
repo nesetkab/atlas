@@ -846,6 +846,22 @@ impl App {
     }
 
     fn neighbor_after_close(&self, tab: Id) -> Option<Id> {
+        let space = self.session.space_of_tab(tab).or_else(|| self.windows.iter().find(|w| w.active == Some(tab)).map(|w| w.space));
+        let shown: HashSet<Id> = self.windows.iter().filter_map(|w| w.active).collect();
+        let recent = space.and_then(|space| {
+            self.session
+                .space_tabs(space)
+                .into_iter()
+                .filter(|t| *t != tab && !shown.contains(t))
+                .filter_map(|t| self.session.tabs.get(&t).map(|d| (d.last_active, t)))
+                .filter(|(at, _)| *at > 0)
+                .max()
+                .map(|(_, t)| t)
+        });
+        recent.or_else(|| self.position_after_close(tab))
+    }
+
+    fn position_after_close(&self, tab: Id) -> Option<Id> {
         match self.session.locate(tab)? {
             Location::Unpinned { space, index } => {
                 let list = &self.session.space(space)?.unpinned;

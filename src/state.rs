@@ -411,6 +411,15 @@ impl Session {
         }
     }
 
+    pub fn space_tabs(&self, space: Id) -> Vec<Id> {
+        let mut out = self.favorites.clone();
+        if let Some(s) = self.space(space) {
+            collect_nodes(&s.pinned, &mut out);
+            out.extend(s.unpinned.iter().copied());
+        }
+        out
+    }
+
     pub fn space_tab_order(&self, space: Id) -> Vec<Id> {
         let mut out = self.favorites.clone();
         if let Some(s) = self.space(space) {
