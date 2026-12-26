@@ -847,18 +847,9 @@ impl App {
 
     fn neighbor_after_close(&self, tab: Id) -> Option<Id> {
         let space = self.session.space_of_tab(tab).or_else(|| self.windows.iter().find(|w| w.active == Some(tab)).map(|w| w.space));
-        let shown: HashSet<Id> = self.windows.iter().filter_map(|w| w.active).collect();
-        let recent = space.and_then(|space| {
-            self.session
-                .space_tabs(space)
-                .into_iter()
-                .filter(|t| *t != tab && !shown.contains(t))
-                .filter_map(|t| self.session.tabs.get(&t).map(|d| (d.last_active, t)))
-                .filter(|(at, _)| *at > 0)
-                .max()
-                .map(|(_, t)| t)
-        });
-        recent.or_else(|| self.position_after_close(tab))
+        let mut skip: HashSet<Id> = self.windows.iter().flat_map(|w| w.shown_tabs()).collect();
+        skip.insert(tab);
+        space.and_then(|space| self.session.last_used(space, &skip)).or_else(|| self.position_after_close(tab))
     }
 
     fn position_after_close(&self, tab: Id) -> Option<Id> {
@@ -1374,7 +1365,7 @@ impl App {
                 let w = self.open_window(WindowKind::Normal, self.session.main_space());
                 self.send_to(w, json!({ "type": "palette", "mode": "private" }));
                 self.set_overlay(w, true);
-            } else if matches!(name, "littleArc" | "openFile" | "toggleLittle") {
+            } else if matches!(name, "littleArc" | "openFile" | "toggleLittle" | "quit" | "setDefaultBrowser") {
                 crate::features::command(self, None, name, arg);
             } else if matches!(name, "reopenClosed" | "settings" | "shortcuts" | "history" | "downloads" | "archive" | "newNote") {
                 let w = self.open_window(WindowKind::Normal, self.session.main_space());
