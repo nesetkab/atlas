@@ -463,6 +463,9 @@ pub fn on_tab(app: &mut App, tab: Id, ev: &TabEvent) -> bool {
             if host_of(&old) != host_of(url) || drift {
                 apply_site_zoom(app, tab, url);
             }
+            if old.split('#').next() != url.split('#').next() {
+                crate::ai::on_navigate(app, tab);
+            }
             false
         }
         TabEvent::Finished => {

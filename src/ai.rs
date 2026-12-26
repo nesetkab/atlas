@@ -501,6 +501,13 @@ pub fn tidy_titles(app: &mut App, win: Id) {
     });
 }
 
+pub fn on_navigate(app: &mut App, tab: Id) {
+    let wins: Vec<Id> = PANELS.with(|p| p.borrow().iter().filter(|(_, p)| p.open && p.tab == Some(tab)).map(|(w, _)| *w).collect());
+    for win in wins {
+        close(app, win);
+    }
+}
+
 pub fn is_open(win: Id) -> bool {
     with_panel(win, |p| p.open).unwrap_or(false)
 }
