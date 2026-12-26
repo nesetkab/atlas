@@ -13,7 +13,7 @@ use objc2_user_notifications::{
 use objc2_web_kit::{WKContentWorld, WKUserScript, WKUserScriptInjectionTime, WKWebView};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, VecDeque};
 
 const SCRIPT: &str = include_str!("ui/notify.js");
 
@@ -25,7 +25,7 @@ enum Perm {
 
 thread_local! {
     static PERMS: RefCell<Option<BTreeMap<String, bool>>> = const { RefCell::new(None) };
-    static SENT: RefCell<HashMap<String, (Id, u64)>> = RefCell::new(HashMap::new());
+    static SENT: RefCell<VecDeque<(String, (Id, u64))>> = const { RefCell::new(VecDeque::new()) };
     static DELEGATE: RefCell<Option<Retained<NotifyDelegate>>> = const { RefCell::new(None) };
     static AUTHORIZED: Cell<bool> = const { Cell::new(false) };
     static STATE_SCRIPT: RefCell<Option<Retained<WKUserScript>>> = const { RefCell::new(None) };
@@ -184,17 +184,27 @@ pub fn on_message(webview: &WKWebView, tab: Id, text: &str) {
             let tag = msg["tag"].as_str().unwrap_or("");
             let host = crate::util::host_of(&origin).to_string();
             let ident = if tag.is_empty() { format!("{origin}#{tab}.{id}.{}", crate::util::now_ms()) } else { format!("{origin}#tag:{tag}") };
-            SENT.with(|s| s.borrow_mut().insert(ident.clone(), (tab, id)));
+            SENT.with(|s| remember(&mut s.borrow_mut(), ident.clone(), (tab, id)));
             authorize();
             post(&ident, &title, &host, &body);
         }
         "close" => {
-            let ident = SENT.with(|s| s.borrow().iter().find(|(_, v)| **v == (tab, id)).map(|(k, _)| k.clone()));
+            let ident = SENT.with(|s| s.borrow().iter().rev().find(|(_, v)| *v == (tab, id)).map(|(k, _)| k.clone()));
             if let (Some(ident), Some(center)) = (ident, center()) {
                 center.removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&[ns(&ident)]));
             }
         }
         _ => {}
+    }
+}
+
+const KEEP_SENT: usize = 200;
+
+fn remember(sent: &mut VecDeque<(String, (Id, u64))>, ident: String, value: (Id, u64)) {
+    sent.retain(|(k, _)| *k != ident);
+    sent.push_back((ident, value));
+    while sent.len() > KEEP_SENT {
+        sent.pop_front();
     }
 }
 
@@ -267,7 +277,7 @@ fn clicked(app: &mut App, ident: &str) {
         objc2_app_kit::NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
         return;
     }
-    let Some((tab, id)) = SENT.with(|s| s.borrow().get(ident).copied()) else { return };
+    let Some((tab, id)) = SENT.with(|s| s.borrow().iter().find(|(k, _)| k == ident).map(|(_, v)| *v)) else { return };
     if !app.session.tabs.contains_key(&tab) {
         return;
     }
@@ -299,4 +309,21 @@ pub fn allows_url(url: &str) -> bool {
     let host = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
     let host = host.rsplit_once('@').map_or(host, |(_, h)| h);
     perm(&format!("{scheme}://{host}")) == Some(Perm::Granted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sent_notifications_stay_bounded() {
+        let mut sent = VecDeque::new();
+        for i in 0..KEEP_SENT as u64 + 50 {
+            remember(&mut sent, format!("https://a.com#1.{i}"), (1, i));
+        }
+        remember(&mut sent, "https://a.com#tag:x".into(), (1, 1));
+        remember(&mut sent, "https://a.com#tag:x".into(), (1, 2));
+        assert_eq!(sent.len(), KEEP_SENT);
+        assert_eq!(sent.back(), Some(&("https://a.com#tag:x".to_string(), (1, 2))));
+    }
 }

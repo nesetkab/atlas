@@ -18,6 +18,8 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::ptr::NonNull;
 
+const MAX_ICONS: usize = 256;
+
 thread_local! {
     static ICONS: RefCell<HashMap<(String, Id), String>> = RefCell::new(HashMap::new());
     static SENT: RefCell<HashMap<Id, String>> = RefCell::new(HashMap::new());
@@ -94,7 +96,13 @@ fn icon_for(id: &str, ctx: &WKWebExtensionContext, action: Option<&WKWebExtensio
         .or_else(|| unsafe { ctx.webExtension().actionIconForSize(size) })
         .or_else(|| unsafe { ctx.webExtension().iconForSize(size) });
     let url = img.and_then(|i| png(&i)).unwrap_or_default();
-    ICONS.with(|i| i.borrow_mut().insert(key, url.clone()));
+    ICONS.with(|i| {
+        let mut i = i.borrow_mut();
+        if i.len() >= MAX_ICONS {
+            i.clear();
+        }
+        i.insert(key, url.clone());
+    });
     url
 }
 

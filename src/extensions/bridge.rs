@@ -450,8 +450,10 @@ define_class!(
         fn focus(&self, _c: &WKWebExtensionContext, handler: &ErrBlock) {
             if let Some(w) = win_info(self.ivars().id) {
                 w.window.makeKeyAndOrderFront(None);
-                #[allow(deprecated)]
-                NSApplication::sharedApplication(mtm()).activateIgnoringOtherApps(true);
+                if !crate::dev::background() {
+                    #[allow(deprecated)]
+                    NSApplication::sharedApplication(mtm()).activateIgnoringOtherApps(true);
+                }
             }
             done(handler);
         }

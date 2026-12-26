@@ -9,7 +9,7 @@ use objc2::{define_class, msg_send, sel, AllocAnyThread, MainThreadMarker, MainT
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSDragOperation, NSDraggingContext, NSDraggingItem,
     NSDraggingSession, NSDraggingSource, NSEvent, NSEventModifierFlags, NSEventType, NSImage, NSImageCompressionFactor, NSMenu, NSMenuItem,
-    NSPasteboard, NSPasteboardItem, NSPasteboardTypeFileURL, NSPasteboardTypePNG, NSPasteboardTypeTIFF, NSPasteboardWriting, NSView, NSWorkspace,
+    NSPasteboardItem, NSPasteboardTypeFileURL, NSPasteboardTypePNG, NSPasteboardTypeTIFF, NSPasteboardWriting, NSView, NSWorkspace,
 };
 use objc2_core_foundation::CGSize;
 use objc2_core_graphics::CGImage;
@@ -328,7 +328,7 @@ fn run(app: &mut App, win: Id, op: &str, path: &str) {
 }
 
 fn copy(path: &str) {
-    let pb = NSPasteboard::generalPasteboard();
+    let pb = crate::dev::pasteboard();
     pb.clearContents();
     let item = NSPasteboardItem::new();
     let url = file_url(path);

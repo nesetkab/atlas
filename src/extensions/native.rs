@@ -104,6 +104,13 @@ fn error(text: &str) -> Retained<NSError> {
     unsafe { NSError::initWithDomain_code_userInfo(NSError::alloc(), &domain, 1, Some(&info)) }
 }
 
+fn next_key() -> usize {
+    NEXT.with(|n| {
+        n.set(n.get() + 1);
+        n.get()
+    })
+}
+
 fn extension_id(context: &WKWebExtensionContext) -> String {
     unsafe { context.uniqueIdentifier() }.to_string()
 }
@@ -125,10 +132,7 @@ pub fn send_once(app_id: Option<&NSString>, message: &AnyObject, context: &WKWeb
         Err(e) => return fail(&e),
     };
     let (Some(mut stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else { return fail("Native host has no pipes") };
-    let key = NEXT.with(|n| {
-        n.set(n.get() + 1);
-        n.get()
-    });
+    let key = next_key();
     REPLIES.with(|r| r.borrow_mut().insert(key, reply));
     std::thread::spawn(move || {
         let _ = stdin.write_all(&frame(&body));
@@ -163,7 +167,7 @@ pub fn connect(port: &WKWebExtensionMessagePort, context: &WKWebExtensionContext
         }
     };
     let (Some(mut stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else { return };
-    let key = port as *const WKWebExtensionMessagePort as usize;
+    let key = next_key();
     let (tx, rx) = channel::<Vec<u8>>();
     std::thread::spawn(move || {
         for body in rx {

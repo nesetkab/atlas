@@ -149,7 +149,7 @@ pub fn create_from_tab(app: &mut App, win: Id, tab: Id) {
     let icon = app.session.tabs.get(&tab).and_then(|t| t.favicon.clone());
     crate::content::eval_in(&wv, FIND_FEED, false, move |res| {
         dispatch(Event::Async(Box::new(move |app: &mut App| {
-            let found = res.as_deref().filter(|r| !r.is_empty()).and_then(|r| serde_json::from_str::<serde_json::Value>(r).ok());
+            let found = res.as_deref().filter(|r| !r.is_empty()).and_then(|r| serde_json::from_str::<serde_json::Value>(r).ok()).filter(|f| f["feed"].as_str().is_some_and(is_web));
             let Some(found) = found else {
                 crate::hud::toast(app, win, "This site doesn't publish a feed");
                 return;
@@ -239,8 +239,12 @@ pub fn refresh(app: &App, folder: Id) {
     }
 }
 
+fn is_web(url: &str) -> bool {
+    url.starts_with("https://") || url.starts_with("http://")
+}
+
 fn fetch(folder: Id, feed: String) {
-    let Some(u) = nsurl(&feed) else { return };
+    let Some(u) = nsurl(&feed).filter(|_| is_web(&feed)) else { return };
     let request = NSMutableURLRequest::requestWithURL(&u);
     request.setTimeoutInterval(20.0);
     request.setCachePolicy(NSURLRequestCachePolicy::ReloadIgnoringLocalCacheData);
@@ -344,5 +348,7 @@ mod tests {
         assert_eq!(prs[0].title, "#7 Fix it");
         assert_eq!(prs[0].link, "https://github.com/a/b/pull/7");
         assert_eq!(site_name("The Verge"), "The Verge");
+        assert!(is_web("https://a.com/feed.xml"));
+        assert!(!is_web("file:///etc/hosts"));
     }
 }

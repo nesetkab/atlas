@@ -109,13 +109,13 @@ impl Fmt {
             .and_then(|h| h.attr("w:val"))
             .and_then(highlight_hex)
             .map(String::from)
-            .or_else(|| r.child("w:shd").and_then(|s| s.attr("w:fill")).filter(|f| *f != "auto" && f.len() == 6).map(String::from));
+            .or_else(|| r.child("w:shd").and_then(|s| s.attr("w:fill")).and_then(hex6));
         Fmt {
             b: on("w:b"),
             i: on("w:i"),
             u: r.child("w:u").map(|u| u.attr("w:val") != Some("none")),
             s: on("w:strike").or(on("w:dstrike")),
-            color: r.child_attr("w:color", "w:val").filter(|c| *c != "auto" && c.len() == 6).map(String::from),
+            color: r.child_attr("w:color", "w:val").and_then(hex6),
             bg,
             size: r.child_attr("w:sz", "w:val").and_then(|v| v.parse::<f64>().ok()).map(|v| v / 2.0),
             font,
@@ -1500,6 +1500,13 @@ mod tests {
                 { "cells": [{ "blocks": [{ "k": "p", "runs": [{ "t": "text", "text": "A1" }] }] }, { "blocks": [{ "k": "p", "runs": [{ "t": "text", "text": "B1" }] }] }] }
             ] }
         ] })
+    }
+
+    #[test]
+    fn run_colors_must_be_hex() {
+        let r = xml::parse(r#"<w:rPr><w:color w:val="&quot;&gt;&lt;a/x"/><w:shd w:fill="ff00aa"/></w:rPr>"#).unwrap();
+        let css = Fmt::from(Some(&r), &Theme::default()).css();
+        assert_eq!(css, "background-color:#FF00AA;");
     }
 
     #[test]

@@ -429,7 +429,8 @@ fn deliver(win: Id, seq: u64, line: &str) {
             if msg["tooLong"].as_bool() == Some(true) && p.answer.is_empty() && len > 600 {
                 let mut page = p.page.clone();
                 page["text"] = Value::from(text.chars().take(len / 2).collect::<String>());
-                return Some((page, p.summary, p.question.clone()));
+                p.seq += 1;
+                return Some((page, p.summary, p.question.clone(), p.seq));
             }
             show_text(p, e, true);
             return None;
@@ -445,7 +446,7 @@ fn deliver(win: Id, seq: u64, line: &str) {
         }
         None
     });
-    if let Some(Some((page, summary, question))) = retry {
+    if let Some(Some((page, summary, question, seq))) = retry {
         start(win, seq, page, summary, question);
     }
 }
