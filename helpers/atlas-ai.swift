@@ -41,6 +41,8 @@ do {
         sent = text
     }
     emit(["done": true])
+} catch LanguageModelSession.GenerationError.exceededContextWindowSize {
+    emit(["error": "This page is too long for the on-device model.", "tooLong": true])
 } catch {
     emit(["error": error.localizedDescription])
 }

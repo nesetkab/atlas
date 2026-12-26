@@ -27,7 +27,13 @@ const INSTRUCTIONS: &str = "You help someone understand the web page they are re
 const PAGE_JS: &str = r#"(() => {
   const pick = document.querySelector('article') || document.querySelector('main') || document.querySelector('[role=main]') || document.body;
   const text = (pick ? pick.innerText : '').replace(/\n{3,}/g, '\n\n').trim();
-  return JSON.stringify({ title: document.title, url: location.href, text: text.slice(0, LIMIT) });
+  let used = 0, end = 0;
+  for (const ch of text) {
+    used += ch.charCodeAt(0) < 128 ? 1 : 4;
+    if (used > LIMIT) break;
+    end += ch.length;
+  }
+  return JSON.stringify({ title: document.title, url: location.href, text: text.slice(0, end) });
 })()"#;
 
 pub struct AskIvars {
@@ -86,6 +92,8 @@ struct Panel {
     history: Vec<(String, String)>,
     question: String,
     child: Option<Child>,
+    page: Value,
+    summary: bool,
     seq: u64,
     open: bool,
     tab: Option<Id>,
@@ -162,7 +170,7 @@ fn create(win: Id, mtm: MainThreadMarker) -> Panel {
     view.addSubview(&well);
     view.addSubview(&field);
     view.setHidden(true);
-    Panel { view, title, scroll, text, field, well, _delegate: delegate, answer: String::new(), history: Vec::new(), question: String::new(), child: None, seq: 0, open: false, tab: None }
+    Panel { view, title, scroll, text, field, well, _delegate: delegate, answer: String::new(), history: Vec::new(), question: String::new(), child: None, page: Value::Null, summary: false, seq: 0, open: false, tab: None }
 }
 
 fn resize(panel: &Panel) {
@@ -332,6 +340,8 @@ fn start(win: Id, seq: u64, page: Value, summary: bool, question: String) {
     with_panel(win, |p| {
         if p.seq == seq {
             p.child = Some(child);
+            p.page = page;
+            p.summary = summary;
             show_text(p, "Thinking…", true);
         }
     });
@@ -344,19 +354,25 @@ fn start(win: Id, seq: u64, page: Value, summary: bool, question: String) {
 
 fn deliver(win: Id, seq: u64, line: &str) {
     let Ok(msg) = serde_json::from_str::<Value>(line) else { return };
-    with_panel(win, |p| {
+    let retry = with_panel(win, |p| {
         if p.seq != seq || !p.open {
-            return;
+            return None;
         }
         if let Some(d) = msg["delta"].as_str() {
             p.answer.push_str(d);
         } else if let Some(r) = msg["replace"].as_str() {
             p.answer = r.to_string();
         } else if let Some(e) = msg["error"].as_str() {
-            let text = e.to_string();
-            show_text(p, &text, true);
             p.child = None;
-            return;
+            let text = p.page["text"].as_str().unwrap_or("");
+            let len = text.chars().count();
+            if msg["tooLong"].as_bool() == Some(true) && p.answer.is_empty() && len > 600 {
+                let mut page = p.page.clone();
+                page["text"] = Value::from(text.chars().take(len / 2).collect::<String>());
+                return Some((page, p.summary, p.question.clone()));
+            }
+            show_text(p, e, true);
+            return None;
         }
         if msg["done"].as_bool() == Some(true) {
             p.child = None;
@@ -367,7 +383,11 @@ fn deliver(win: Id, seq: u64, line: &str) {
         if !answer.is_empty() {
             show_text(p, &answer, false);
         }
+        None
     });
+    if let Some(Some((page, summary, question))) = retry {
+        start(win, seq, page, summary, question);
+    }
 }
 
 fn run_blocking(instructions: &str, prompt: &str) -> Result<String, String> {
