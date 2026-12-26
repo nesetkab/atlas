@@ -17,10 +17,12 @@
     if (active.length) {
       const p = active.reduce((a, d) => a + (d.progress || 0), 0) / active.length;
       const off = C * (1 - Math.max(0.04, Math.min(1, p)));
-      btn.innerHTML = `<svg viewBox="0 0 16 16" class="dl-ring"><circle cx="8" cy="8" r="${R}" class="dl-track"/><circle cx="8" cy="8" r="${R}" class="dl-bar" stroke-dasharray="${C}" stroke-dashoffset="${off}"/><path d="M8 5.2v5M5.9 8.3 8 10.4l2.1-2.1" class="dl-arrow"/></svg>`;
+      const bar = btn.querySelector('.dl-bar');
+      if (bar) bar.setAttribute('stroke-dashoffset', off);
+      else btn.innerHTML = `<svg viewBox="0 0 16 16" class="dl-ring"><circle cx="8" cy="8" r="${R}" class="dl-track"/><circle cx="8" cy="8" r="${R}" class="dl-bar" stroke-dasharray="${C}" stroke-dashoffset="${off}"/><path d="M8 5.2v5M5.9 8.3 8 10.4l2.1-2.1" class="dl-arrow"/></svg>`;
       btn.title = active.length === 1 ? `Downloading ${active[0].filename || 'file'} (${Math.round(p * 100)}%)` : `Downloading ${active.length} files`;
     } else {
-      btn.innerHTML = base + '<span class="dl-dot"></span>';
+      if (!btn.querySelector('.dl-dot')) btn.innerHTML = base + '<span class="dl-dot"></span>';
       btn.title = unseen ? 'Library (download finished)' : 'Library';
     }
   }
