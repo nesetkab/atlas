@@ -847,7 +847,7 @@ impl App {
 
     fn neighbor_after_close(&self, tab: Id) -> Option<Id> {
         let space = self.session.space_of_tab(tab).or_else(|| self.windows.iter().find(|w| w.active == Some(tab)).map(|w| w.space));
-        let shown: HashSet<Id> = self.windows.iter().filter_map(|w| w.active).collect();
+        let shown: HashSet<Id> = self.windows.iter().flat_map(|w| w.shown_tabs()).collect();
         let recent = space.and_then(|space| {
             self.session
                 .space_tabs(space)
