@@ -465,8 +465,9 @@ pub fn clean_label(text: &str) -> Option<String> {
 }
 
 pub fn tidy_titles(app: &mut App, win: Id) {
+    let feeds = crate::livefolders::feed_tabs(&app.session);
     let mut ids: Vec<Id> = app.session.all_placed_tabs();
-    ids.retain(|id| app.session.tabs.get(id).is_some_and(|t| t.name.is_none() && !t.private && t.title.chars().count() > 24));
+    ids.retain(|id| !feeds.contains(id) && app.session.tabs.get(id).is_some_and(|t| t.name.is_none() && !t.private && t.title.chars().count() > 24));
     ids.truncate(24);
     if ids.is_empty() {
         crate::hud::toast(app, win, "Your tab titles are already short");

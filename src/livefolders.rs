@@ -187,6 +187,23 @@ fn live_folders(nodes: &[Node], out: &mut Vec<(Id, String, u64)>) {
     }
 }
 
+pub fn feed_tabs(session: &crate::state::Session) -> Vec<Id> {
+    fn walk(nodes: &[Node], in_feed: bool, out: &mut Vec<Id>) {
+        for n in nodes {
+            match n {
+                Node::Tab { id } if in_feed => out.push(*id),
+                Node::Folder(f) => walk(&f.children, in_feed || f.feed.is_some(), out),
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for space in &session.spaces {
+        walk(&space.pinned, false, &mut out);
+    }
+    out
+}
+
 pub fn tick(app: &App) {
     let mut all = Vec::new();
     for space in &app.session.spaces {
