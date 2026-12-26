@@ -9,7 +9,7 @@
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--fg) 8%, transparent);
-  animation: lib-dot 0.32s var(--spring);
+  animation: lib-dot var(--slow) var(--spring);
 }
 @keyframes lib-dot { from { transform: scale(0.3); opacity: 0; } }
 
@@ -27,7 +27,7 @@
   pointer-events: auto;
   opacity: 0;
   transform: translateY(6px) scale(0.985);
-  transition: opacity 0.16s var(--ease), transform 0.16s var(--ease);
+  transition: opacity var(--base) var(--ease), transform var(--base) var(--ease);
   overflow: hidden;
 }
 .lib.show .lib-panel { opacity: 1; transform: none; }
@@ -50,7 +50,7 @@
   font-size: 12px;
   font-weight: 500;
   color: color-mix(in oklab, var(--panel-fg) 58%, transparent);
-  transition: color 0.15s;
+  transition: color var(--fast);
 }
 .lib-seg button.on { color: var(--panel-fg); }
 .lib-pill {
@@ -62,12 +62,12 @@
   border-radius: 6px;
   background: var(--panel);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
-  transition: transform 0.2s var(--ease);
+  transition: transform var(--base) var(--ease);
 }
 .lib-panel[data-sec="shots"] .lib-pill { transform: translateX(100%); }
 
 .lib-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 6px 6px; overscroll-behavior: contain; }
-.lib-body.swap > * { animation: lib-swap 0.14s var(--ease); }
+.lib-body.swap > * { animation: lib-swap var(--fast) var(--ease); }
 @keyframes lib-swap { from { opacity: 0; transform: translateY(3px); } }
 .lib-body::-webkit-scrollbar { width: 0; }
 
@@ -92,7 +92,7 @@
   border-radius: 6px;
   overflow: hidden;
 }
-.lib-icon img { width: 32px; height: 32px; object-fit: contain; opacity: 0; transition: opacity 0.15s; -webkit-user-drag: none; }
+.lib-icon img { width: 32px; height: 32px; object-fit: contain; opacity: 0; transition: opacity var(--fast); -webkit-user-drag: none; }
 .lib-icon img.in { opacity: 1; }
 .lib-generic {
   position: relative;
@@ -126,7 +126,7 @@
 .lib-name { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-sub { font-size: 11px; color: color-mix(in oklab, var(--panel-fg) 50%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .lib-bar { height: 3px; border-radius: 2px; background: var(--panel-2); overflow: hidden; margin-top: 2px; }
-.lib-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.3s var(--ease); }
+.lib-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
 .lib-act {
   width: 26px;
   height: 26px;
@@ -137,7 +137,7 @@
   justify-content: center;
   color: color-mix(in oklab, var(--panel-fg) 60%, transparent);
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--fast);
 }
 .lib-act svg { width: 14px; height: 14px; }
 .lib-row:hover .lib-act, .lib-row.active .lib-act { opacity: 1; }
@@ -157,7 +157,7 @@
   justify-content: center;
 }
 .lib-thumb::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 0.5px var(--panel-line); pointer-events: none; }
-.lib-thumb img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.18s; -webkit-user-drag: none; }
+.lib-thumb img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--base); -webkit-user-drag: none; }
 .lib-thumb img.in { opacity: 1; }
 .lib-thumb .lib-generic { border-radius: 0; background: none; }
 .lib-cap { font-size: 10.5px; color: color-mix(in oklab, var(--panel-fg) 50%, transparent); padding: 5px 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }

@@ -2,7 +2,7 @@
 
 .x-layer { position: fixed; inset: 0; z-index: 26; display: none; }
 .x-layer.on { display: block; }
-.x-layer.x-scrim { background: rgba(20, 21, 24, 0.32); animation: x-fade 0.2s var(--ease); }
+.x-layer.x-scrim { background: rgba(20, 21, 24, 0.32); animation: x-fade var(--base) var(--ease); }
 @keyframes x-fade { from { opacity: 0; } }
 
 .x-boost {
@@ -15,7 +15,7 @@
   color: var(--panel-fg);
   box-shadow: 0 22px 70px rgba(0, 0, 0, 0.26), 0 2px 8px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.14);
   padding: 14px;
-  animation: popin 0.18s var(--ease);
+  animation: popin var(--base) var(--ease);
   transform-origin: 0 100%;
 }
 .x-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
@@ -26,11 +26,11 @@
 .x-title span { font-size: 11.5px; color: color-mix(in oklab, var(--panel-fg) 55%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .x-switch { position: relative; width: 32px; height: 19px; flex: none; }
 .x-switch input { position: absolute; inset: 0; opacity: 0; margin: 0; }
-.x-switch span { position: absolute; inset: 0; border-radius: 10px; background: color-mix(in oklab, var(--panel-fg) 18%, transparent); transition: background 0.15s; pointer-events: none; }
-.x-switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.18s var(--ease); }
+.x-switch span { position: absolute; inset: 0; border-radius: 10px; background: color-mix(in oklab, var(--panel-fg) 18%, transparent); transition: background var(--fast); pointer-events: none; }
+.x-switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
 .x-switch input:checked + span { background: var(--accent); }
 .x-switch input:checked + span::after { transform: translateX(13px); }
-.x-body { transition: opacity 0.15s; }
+.x-body { transition: opacity var(--fast); }
 .x-body.off { opacity: 0.5; }
 .x-label { font-size: 11.5px; font-weight: 600; color: color-mix(in oklab, var(--panel-fg) 50%, transparent); margin: 0 0 7px; display: flex; align-items: baseline; justify-content: space-between; }
 .x-label span { font-weight: 450; font-size: 11px; }
@@ -69,8 +69,8 @@
 .x-icon:disabled { opacity: 0.35; pointer-events: none; }
 
 .x-mini { flex: none; display: none; padding: 0 0 6px; }
-.x-mini.on { display: block; animation: x-rise 0.22s var(--ease); }
-.x-mini.leaving { animation: x-sink 0.17s ease-in forwards; pointer-events: none; }
+.x-mini.on { display: block; animation: x-rise var(--slow) var(--ease); }
+.x-mini.leaving { animation: x-sink var(--fast) var(--ease-in) forwards; pointer-events: none; }
 @keyframes x-sink { to { opacity: 0; transform: translateY(6px) scale(0.98); } }
 @keyframes x-rise { from { opacity: 0; transform: translateY(6px); } }
 .x-mini-card {
@@ -108,7 +108,7 @@
   color: var(--panel-fg);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--fast);
 }
 .x-mini-x svg { width: 11px; height: 11px; }
 .x-mini-card:hover .x-mini-x { opacity: 1; }
@@ -125,7 +125,7 @@
   background: var(--panel);
   color: var(--panel-fg);
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.14);
-  animation: x-pop 0.14s var(--ease);
+  animation: x-pop var(--fast) var(--ease);
 }
 @keyframes x-pop { from { opacity: 0; transform: translate(-50%, -50%) scale(0.97); } }
 .x-mru-row { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px; border-radius: 9px; }
@@ -158,7 +158,7 @@
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
   cursor: default;
   white-space: nowrap;
-  animation: x-rise 0.18s var(--ease);
+  animation: x-rise var(--base) var(--ease);
 }
 .x-cap-bar > span:first-child svg { width: 16px; height: 16px; display: block; }
 .x-cap-bar b { font-weight: 600; }
@@ -175,7 +175,7 @@
   background: var(--panel);
   color: var(--panel-fg);
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
-  animation: x-pop 0.22s var(--ease);
+  animation: x-pop var(--slow) var(--ease);
 }
 .x-ob-mark { width: 40px; height: 40px; border-radius: 9px; margin-bottom: 18px; background: linear-gradient(#23212a, #111014); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 1px 3px rgba(0, 0, 0, 0.25); }
 .x-ob-mark svg { display: block; width: 40px; height: 40px; fill: none; stroke: #fff; }
@@ -193,12 +193,12 @@
 .x-ob-actions .btn { height: 34px; padding: 0 18px; }
 
 #btn-library { position: relative; }
-#btn-library .dl-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: 0; transform: scale(0.4); transition: opacity 0.2s, transform 0.2s; }
+#btn-library .dl-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: 0; transform: scale(0.4); transition: opacity var(--base), transform var(--base); }
 #btn-library.dl-unseen .dl-dot { opacity: 1; transform: scale(1); }
 #btn-library.dl-active { color: var(--fg); }
 #btn-library .dl-ring { width: 18px; height: 18px; transform: rotate(-90deg); }
 #btn-library .dl-track { opacity: 0.22; }
-#btn-library .dl-bar { stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; transition: stroke-dashoffset 0.35s ease; }
+#btn-library .dl-bar { stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; transition: stroke-dashoffset var(--slow) var(--ease); }
 #btn-library .dl-arrow { transform: rotate(90deg); transform-origin: 8px 8px; animation: dl-nudge 1.2s ease-in-out infinite; }
 #btn-library.dl-bump { animation: dl-bump 0.5s cubic-bezier(.3,1.6,.5,1); }
 @keyframes dl-nudge { 0%, 100% { translate: -0.6px 0; } 50% { translate: 0.8px 0; } }

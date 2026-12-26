@@ -225,7 +225,7 @@
       body.innerHTML = '';
       if (typeof releaseOverlay === 'function') releaseOverlay();
       else setOverlay(false);
-    }, now ? 0 : 150);
+    }, now ? 0 : 180);
   }
 
   window.libraryOpen = () => L.open || !!L.closing;

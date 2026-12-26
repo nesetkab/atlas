@@ -253,7 +253,7 @@ function withMotion(mutate) {
   }
   if (moved.length) document.body.offsetWidth;
   for (const [el] of moved) {
-    el.style.transition = 'transform 0.22s var(--ease)';
+    el.style.transition = 'transform var(--slow) var(--ease)';
     el.style.transform = '';
     settle(el);
   }
@@ -455,8 +455,8 @@ function hidePeek() {
   document.body.classList.remove('peek');
   peekLights(false);
   clearTimeout(UI.peekCard);
-  UI.peekCard = setTimeout(() => { if (!document.body.classList.contains('peek')) document.body.classList.remove('peek-card'); }, 240);
-  releaseOverlay(240);
+  UI.peekCard = setTimeout(() => { if (!document.body.classList.contains('peek')) document.body.classList.remove('peek-card'); }, 260);
+  releaseOverlay(260);
 }
 
 function sidebarShowPeek() {
@@ -653,7 +653,7 @@ function flip(mutate) {
     if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) { el.style.transform = `translate(${dx}px, ${dy}px)`; moved.push(el); }
   });
   document.body.offsetWidth;
-  for (const el of moved) { el.style.transition = 'transform 0.2s var(--ease)'; el.style.transform = ''; }
+  for (const el of moved) { el.style.transition = 'transform var(--base) var(--ease)'; el.style.transform = ''; }
 }
 
 function clearHighlights() {
@@ -752,7 +752,7 @@ function endDrag(cancel) {
   if (!cancel && sent && sameKind) {
     const r = ph.getBoundingClientRect();
     ghost.style.animation = 'none';
-    ghost.style.transition = 'left 0.18s var(--ease), top 0.18s var(--ease), transform 0.18s var(--ease), box-shadow 0.18s, opacity 0.18s';
+    ghost.style.transition = 'left var(--base) var(--ease), top var(--base) var(--ease), transform var(--base) var(--ease), box-shadow var(--base), opacity var(--base)';
     ghost.style.left = r.left + 'px';
     ghost.style.top = r.top + 'px';
     ghost.style.transform = 'scale(1)';
@@ -763,7 +763,7 @@ function endDrag(cancel) {
     setTimeout(() => { ghost.remove(); d.moving.style.visibility = ''; }, 180);
   } else {
     ghost.style.animation = 'none';
-    ghost.style.transition = 'opacity 0.15s, transform 0.15s';
+    ghost.style.transition = 'opacity var(--fast), transform var(--fast)';
     ghost.style.opacity = '0';
     ghost.style.transform = 'scale(0.94)';
     setTimeout(() => ghost.remove(), 160);

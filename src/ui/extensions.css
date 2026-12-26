@@ -42,7 +42,7 @@
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
-  transition: background-color 0.12s;
+  transition: background-color var(--fast);
 }
 .ext-chip span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .ext-chip:hover { background: color-mix(in oklab, var(--accent) 38%, var(--press)); }
