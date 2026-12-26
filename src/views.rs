@@ -239,6 +239,17 @@ impl Peek {
         });
     }
 
+    fn animate_out(self, done: impl FnOnce() + 'static) {
+        crate::hud::animate(crate::hud::FAST, || {
+            self.backdrop.animator().setAlphaValue(0.0);
+            self.card.animator().setAlphaValue(0.0);
+        });
+        crate::hud::after(crate::hud::FAST + 0.01, move || {
+            self.remove();
+            done();
+        });
+    }
+
     fn remove(&self) {
         self.backdrop.removeFromSuperview();
         self.card.removeFromSuperview();
@@ -691,8 +702,8 @@ pub fn open_peek(app: &mut App, win: Id, url: &str) {
 
 pub fn close_peek(app: &mut App, win: Id) -> bool {
     let Some(peek) = app.window_mut(win).and_then(|w| w.peek.take()) else { return false };
-    peek.remove();
-    discard_tab(app, peek.tab);
+    let tab = peek.tab;
+    peek.animate_out(move || dispatch(Event::Async(Box::new(move |app| discard_tab(app, tab)))));
     if let Some(w) = app.window(win) {
         w.focus_content();
     }
