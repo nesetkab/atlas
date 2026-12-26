@@ -107,6 +107,12 @@ fn with_panel<R>(win: Id, f: impl FnOnce(&mut Panel) -> R) -> Option<R> {
     PANELS.with(|p| p.borrow_mut().get_mut(&win).map(f))
 }
 
+impl Drop for Panel {
+    fn drop(&mut self) {
+        stop(self.child.take());
+    }
+}
+
 fn stop(child: Option<Child>) {
     if let Some(mut c) = child {
         let _ = c.kill();
