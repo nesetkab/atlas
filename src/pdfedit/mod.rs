@@ -172,12 +172,11 @@ pub(crate) fn percent_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
-                i += 3;
-                continue;
-            }
+        if b[i] == b'%' && i + 2 < b.len() && b[i + 1].is_ascii_hexdigit() && b[i + 2].is_ascii_hexdigit() {
+            let hex = |c: u8| (c as char).to_digit(16).unwrap_or(0) as u8;
+            out.push(hex(b[i + 1]) << 4 | hex(b[i + 2]));
+            i += 3;
+            continue;
         }
         out.push(b[i]);
         i += 1;
@@ -1427,6 +1426,7 @@ mod tests {
         assert_eq!(file_path("https://x.com/a.pdf"), None);
         assert!(looks_pdf("https://x.com/a.PDF?x=1"));
         assert!(!looks_pdf("https://x.com/a.html"));
+        assert_eq!(percent_decode("%a\u{e9}%41%+1"), "%a\u{e9}A%+1");
     }
 
     #[test]
