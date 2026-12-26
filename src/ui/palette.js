@@ -157,7 +157,8 @@ function paletteConvert(src) {
   }
   const out = Number(v.toPrecision(8));
   const label = from.group === 'temp' ? { c: '°C', f: '°F', k: 'K' }[to.factor] : m[3];
-  return `${out.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${label}`;
+  const text = out !== 0 && Math.abs(out) < 1e-4 ? String(Number(out.toPrecision(4))) : out.toLocaleString('en-US', { maximumFractionDigits: 6 });
+  return `${text} ${label}`;
 }
 
 const PALETTE_ZONES = { est: 'America/New_York', edt: 'America/New_York', et: 'America/New_York', eastern: 'America/New_York', cst: 'America/Chicago', cdt: 'America/Chicago', ct: 'America/Chicago', mst: 'America/Denver', mdt: 'America/Denver', pst: 'America/Los_Angeles', pdt: 'America/Los_Angeles', pt: 'America/Los_Angeles', pacific: 'America/Los_Angeles', gmt: 'Europe/London', bst: 'Europe/London', uk: 'Europe/London', cet: 'Europe/Paris', cest: 'Europe/Paris', ist: 'Asia/Kolkata', jst: 'Asia/Tokyo', kst: 'Asia/Seoul', aest: 'Australia/Sydney', utc: 'UTC', trt: 'Europe/Istanbul' };
