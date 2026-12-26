@@ -474,7 +474,7 @@ pub fn tidy_titles(app: &mut App, win: Id) {
         return;
     }
     let titles: Vec<String> = ids.iter().map(|id| app.session.tabs[id].title.chars().take(140).collect()).collect();
-    crate::hud::toast_for(app, win, "Tidying tab titles…", 8.0);
+    crate::hud::toast_for(app, win, "Tidying tab titles…", (titles.len() as f64 * 2.0).clamp(4.0, 60.0));
     std::thread::spawn(move || {
         let instructions = "You write very short labels for browser tabs. Reply with only the label: 1 to 4 words, no quotes, no punctuation at the end. Keep course codes (like EECE 2160) and the product name (like Heroku or Gradescope) when they matter.";
         let names: Vec<Option<String>> = titles.iter().map(|t| run_blocking(instructions, &format!("Label for a browser tab titled: {t}")).ok().and_then(|r| clean_label(&r))).collect();
