@@ -126,7 +126,11 @@ pub fn github_repo(url: &str) -> Option<(String, String)> {
     let rest = url.strip_prefix("https://github.com/")?;
     let mut parts = rest.split(['/', '?', '#']).filter(|p| !p.is_empty());
     let (owner, repo) = (parts.next()?, parts.next()?);
-    let reserved = ["settings", "orgs", "marketplace", "explore", "topics", "notifications", "login", "search", "pulls", "issues", "sponsors", "features"];
+    let reserved = [
+        "settings", "orgs", "organizations", "users", "marketplace", "explore", "topics", "trending", "collections", "notifications", "login", "logout", "signup", "join", "sessions",
+        "search", "pulls", "issues", "sponsors", "features", "apps", "codespaces", "new", "enterprise", "pricing", "about", "security", "stars", "dashboard", "watching", "copilot",
+        "solutions", "resources", "customer-stories", "readme", "site", "contact", "team",
+    ];
     (!reserved.contains(&owner)).then(|| (owner.to_string(), repo.trim_end_matches(".git").to_string()))
 }
 
@@ -317,6 +321,8 @@ mod tests {
         assert_eq!(github_repo("https://github.com/rust-lang/rust/pulls"), Some(("rust-lang".into(), "rust".into())));
         assert_eq!(github_repo("https://github.com/settings/profile"), None);
         assert_eq!(github_repo("https://github.com/nesetkab"), None);
+        assert_eq!(github_repo("https://github.com/trending/rust"), None);
+        assert_eq!(github_repo("https://github.com/apps/dependabot"), None);
         let prs = parse_json(r#"[{"number":7,"title":"Fix it","html_url":"https://github.com/a/b/pull/7"}]"#);
         assert_eq!(prs[0].title, "#7 Fix it");
         assert_eq!(prs[0].link, "https://github.com/a/b/pull/7");
