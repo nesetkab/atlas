@@ -407,11 +407,11 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
             let space = window_space(app, win);
             let active = app.active_tab(win);
             let list = app.session.space(space).map(|s| s.unpinned.clone()).unwrap_or_default();
-            let key = |url: &str| url.split('#').next().unwrap_or(url).trim_end_matches('/').to_string();
+            let key = |url: &str, private: bool| format!("{}{}", if private { "p:" } else { "" }, url.trim_end_matches('#').trim_end_matches('/'));
             let mut seen: std::collections::HashMap<String, Id> = std::collections::HashMap::new();
             let mut dupes = Vec::new();
             for id in list {
-                let Some(url) = app.session.tabs.get(&id).map(|t| key(&t.url)).filter(|u| !u.is_empty()) else { continue };
+                let Some(url) = app.session.tabs.get(&id).filter(|t| !t.url.is_empty()).map(|t| key(&t.url, t.private)) else { continue };
                 match seen.get(&url) {
                     Some(_) if Some(id) != active => dupes.push(id),
                     Some(&first) if Some(id) == active => {
