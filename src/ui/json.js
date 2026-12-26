@@ -38,10 +38,14 @@
     sum.append(el('span', 'aj-count', ` ${entries.length} ${list ? (entries.length === 1 ? 'item' : 'items') : (entries.length === 1 ? 'key' : 'keys')} `), el('span', 'aj-punct', close));
     box.append(sum);
     const rows = el('div', 'aj-rows');
-    for (const [k, x] of entries) {
+    for (const [i, [k, x]] of entries.entries()) {
+      if (budget <= 0) {
+        rows.append(el('div', 'aj-row aj-count', `… ${entries.length - i} more`));
+        break;
+      }
       const row = el('div', 'aj-row');
       if (!list) row.append(el('span', 'aj-key', JSON.stringify(k)), el('span', 'aj-punct', ': '));
-      row.append(budget > 0 ? value(x, depth + 1) : el('span', 'aj-count', '…'));
+      row.append(value(x, depth + 1));
       rows.append(row);
     }
     box.append(rows, el('div', 'aj-punct aj-close', close));
