@@ -134,12 +134,24 @@ pub fn send_once(app_id: Option<&NSString>, message: &AnyObject, context: &WKWeb
     let (Some(mut stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else { return fail("Native host has no pipes") };
     let key = next_key();
     REPLIES.with(|r| r.borrow_mut().insert(key, reply));
+    let child = std::sync::Arc::new(std::sync::Mutex::new(child));
+    let watched = child.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(120));
+        if let Ok(mut c) = watched.lock() {
+            if matches!(c.try_wait(), Ok(None)) {
+                let _ = c.kill();
+            }
+        }
+    });
     std::thread::spawn(move || {
         let _ = stdin.write_all(&frame(&body));
         drop(stdin);
         let answer = read_frame(&mut stdout);
-        let _ = child.kill();
-        let _ = child.wait();
+        if let Ok(mut c) = child.lock() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
         on_main(Box::new(move || finish_once(key, answer)));
     });
 }
