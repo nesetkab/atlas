@@ -146,6 +146,7 @@ thread_local! {
 }
 
 fn hide(window: &objc2_app_kit::NSWindow) {
+    window.setLevel(-2147483624);
     window.setAlphaValue(0.0);
     window.setIgnoresMouseEvents(true);
     if !window.isSheet() && window.parentWindow().is_none() {
@@ -254,6 +255,8 @@ pub fn poll(app: &mut App) {
                     let _ = std::fs::write(out, pid.to_string());
                 }
             }
+        } else if let Some(out) = v["floatSnap"].as_str() {
+            crate::floatplayer::dev_snapshot(out.to_string());
         } else if let Some(out) = v["shot"].as_str() {
             shot(app, &v, out);
         } else if let Some(out) = v["hit"].as_str() {
