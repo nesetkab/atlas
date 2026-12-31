@@ -362,7 +362,7 @@ pub fn install(mtm: MainThreadMarker) {
             Cmd("Add to Favorites", "favorite", "d", CMD | SHIFT),
             Cmd("Archive Tab", "archiveTab", "", 0),
             Cmd("Duplicate Tab", "duplicateTab", "", 0),
-            Cmd("Mute Tab", "muteTab", "m", CMD | SHIFT),
+            Cmd("Mute Tab", "muteTab", "", 0),
             Cmd("Clear Unpinned Tabs", "clearUnpinned", "k", CMD | SHIFT),
             Sep,
             Cmd("Next Tab", "nextTab", "\u{F701}", CMD | OPT),
