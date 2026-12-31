@@ -18,6 +18,7 @@ const OBSERVED: &[&str] = &["title", "URL", "estimatedProgress", "loading", "can
 
 const TAB_SCRIPT: &str = include_str!("ui/tab.js");
 const JSON_SCRIPT: &str = include_str!("ui/json.js");
+const YT_SCRIPT: &str = include_str!("ui/ytads.js");
 const PW_SCRIPT: &str = include_str!("ui/pw.js");
 
 pub struct TabDelegateIvars;
@@ -489,6 +490,14 @@ fn with_shared<R>(f: impl FnOnce(&Shared) -> R) -> R {
                     &world,
                 );
                 content.addUserScript(&json_script);
+                let yt_script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
+                    WKUserScript::alloc(mtm),
+                    &ns(YT_SCRIPT),
+                    WKUserScriptInjectionTime::AtDocumentStart,
+                    true,
+                    &world,
+                );
+                content.addUserScript(&yt_script);
                 let pw_script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
                     WKUserScript::alloc(mtm),
                     &ns(PW_SCRIPT),
