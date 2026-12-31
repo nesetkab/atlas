@@ -16,35 +16,6 @@ use std::time::{Duration, Instant};
 const READER_JS: &str = include_str!("ui/reader.js");
 const ERROR_HTML: &str = include_str!("ui/pages/error.html");
 
-const PIP_JS: &str = r#"(() => {
-  if (document.pictureInPictureElement) { document.exitPictureInPicture(); return 'exit'; }
-  const vids = [...document.querySelectorAll('video')].filter((v) => v.readyState > 0 && v.videoWidth > 0);
-  const inPip = vids.find((v) => v.webkitPresentationMode === 'picture-in-picture');
-  if (inPip) { inPip.webkitSetPresentationMode('inline'); return 'exit'; }
-  const area = (v) => { const r = v.getBoundingClientRect(); return r.width * r.height; };
-  const playing = vids.filter((v) => !v.paused && !v.ended);
-  const pool = (playing.length ? playing : vids).sort((a, b) => area(b) - area(a));
-  const v = pool[0];
-  if (!v) return 'none';
-  if (AUTO && (!playing.length || v.muted)) return 'none';
-  v.disablePictureInPicture = false;
-  const fallback = () => { if (v.webkitSetPresentationMode) v.webkitSetPresentationMode('picture-in-picture'); };
-  if (v.requestPictureInPicture) v.requestPictureInPicture().catch(fallback); else fallback();
-  if (AUTO) window.__atlasAutoPip = true;
-  return 'enter';
-})()"#;
-
-const UNPIP_JS: &str = r#"(() => {
-  if (!window.__atlasAutoPip) return '';
-  window.__atlasAutoPip = false;
-  const vids = [...document.querySelectorAll('video')].filter((v) => v === document.pictureInPictureElement || v.webkitPresentationMode === 'picture-in-picture');
-  const playing = vids.filter((v) => !v.paused);
-  if (document.pictureInPictureElement) document.exitPictureInPicture();
-  for (const v of vids) if (v.webkitPresentationMode === 'picture-in-picture') v.webkitSetPresentationMode('inline');
-  setTimeout(() => playing.forEach((v) => v.paused && v.play().catch(() => {})), 400);
-  return 'exit';
-})()"#;
-
 const SOURCE_JS: &str = "(document.doctype ? new XMLSerializer().serializeToString(document.doctype) + '\\n' : '') + document.documentElement.outerHTML";
 
 pub fn init() {
@@ -136,7 +107,7 @@ pub fn command(app: &mut App, win: Option<Id>, name: &str, arg: &Value) -> bool 
         }
         "pip" => {
             if let Some(t) = active {
-                pip(app, win, t);
+                crate::floatplayer::toggle(app, win, t);
             }
         }
         "reader" => {
@@ -265,18 +236,6 @@ pub fn apply_mute(wv: &WKWebView, muted: bool) {
     eval_atlas(wv, &format!("window.atlasMute && atlasMute({muted})"), |_| {});
 }
 
-fn pip(app: &App, win: Id, tab: Id) {
-    if crate::dev::background() {
-        eprintln!("pip: skipped in background mode");
-        return;
-    }
-    let Some(wv) = webview(app, tab) else { return };
-    eval_atlas(&wv, &PIP_JS.replace("AUTO", "false"), move |res| {
-        if res.as_deref() == Some("none") {
-            dispatch(Event::Async(Box::new(move |app: &mut App| toast(app, win, "No video on this page"))));
-        }
-    });
-}
 
 fn reader(app: &App, win: Id, tab: Id) {
     let Some(wv) = webview(app, tab) else { return };
@@ -608,17 +567,13 @@ pub fn on_select(app: &mut App, win: Id, prev: Option<Id>, next: Id) {
     if let Some(p) = prev.filter(|p| !shown.contains(p)) {
         shown.push(p);
     }
-    for t in shown.into_iter().filter(|t| !staying.contains(t)) {
-        let playing = app.runtime.get(&t).is_some_and(|r| r.audio && !r.muted);
-        if app.session.settings.auto_pip && playing && !crate::dev::background() {
-            if let Some(wv) = webview(app, t) {
-                eval_atlas(&wv, &PIP_JS.replace("AUTO", "true"), |_| {});
-            }
-        }
+    if crate::floatplayer::tab().is_some_and(|t| staying.contains(&t)) {
+        crate::floatplayer::close(app, false);
     }
-    for t in staying {
-        if let Some(wv) = webview(app, t) {
-            eval_atlas(&wv, UNPIP_JS, |_| {});
+    for t in shown.into_iter().filter(|t| !staying.contains(t) && crate::floatplayer::tab() != Some(*t)) {
+        let playing = app.runtime.get(&t).is_some_and(|r| r.audio && !r.muted);
+        if app.session.settings.auto_pip && playing {
+            crate::floatplayer::open(app, win, t, true);
         }
     }
 }

@@ -593,6 +593,7 @@ impl App {
     }
 
     pub fn unload_tab(&mut self, tab: Id) {
+        crate::floatplayer::release(self, tab);
         for w in self.windows.iter_mut() {
             w.unmount(tab);
         }
@@ -1641,7 +1642,7 @@ impl App {
     }
 
     pub fn hibernate_idle(&mut self, idle: std::time::Duration, keep: usize, spare_notifiers: bool) -> usize {
-        let visible: HashSet<Id> = self.windows.iter().flat_map(|w| w.shown_tabs()).collect();
+        let visible: HashSet<Id> = self.windows.iter().flat_map(|w| w.shown_tabs()).chain(crate::floatplayer::tab()).collect();
         let mut loaded: Vec<(Id, Instant)> = self
             .runtime
             .iter()
@@ -1657,7 +1658,7 @@ impl App {
     }
 
     pub fn hibernate_background(&mut self) {
-        let visible: HashSet<Id> = self.windows.iter().flat_map(|w| w.shown_tabs()).collect();
+        let visible: HashSet<Id> = self.windows.iter().flat_map(|w| w.shown_tabs()).chain(crate::floatplayer::tab()).collect();
         let idle: Vec<Id> = self
             .runtime
             .iter()

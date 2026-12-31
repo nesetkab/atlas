@@ -814,7 +814,7 @@ pub fn cascade_frame(app: &App, kind: WindowKind) -> Option<NSRect> {
     Some(NSRect::new(NSPoint::new(f.origin.x + 26.0, f.origin.y - 26.0), f.size))
 }
 
-fn on_screen(frame: NSRect, mtm: MainThreadMarker) -> bool {
+pub fn on_screen(frame: NSRect, mtm: MainThreadMarker) -> bool {
     NSScreen::screens(mtm).iter().any(|s| {
         let v = s.visibleFrame();
         let w = (frame.origin.x + frame.size.width).min(v.origin.x + v.size.width) - frame.origin.x.max(v.origin.x);

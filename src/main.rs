@@ -20,6 +20,7 @@ mod extensions;
 mod favicons;
 mod features;
 mod find;
+mod floatplayer;
 mod handoff;
 mod history;
 mod hotkey;
